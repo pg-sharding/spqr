@@ -2,3 +2,4 @@ test: tsa_5node
 test: priority
 test: recheck_hosts
 test: primary_unavailable
+test: tsa_promote
