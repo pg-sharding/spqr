@@ -54,7 +54,7 @@ COPY ./docker/shard/bin/ /usr/local/bin/
 
 RUN chmod a+x /usr/local/bin/entrypoint.sh
 
-RUN git clone https://github.com/munakoiso/pg_comment_stats.git && \
+RUN git clone https://github.com/pg-sharding/pg_comment_stats.git && \
     cd pg_comment_stats && \
     make && make install && \
     cd .. && git clone https://github.com/pg-sharding/spqrguard.git && \
