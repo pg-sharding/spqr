@@ -35,6 +35,7 @@ SELECT count(i) FROM r_pp;
 SELECT count(i), count(1), count(*) FROM r_pp;
 
 SELECT SUM(length(i)) FROM r_pp;
+-- check null semantics
 SELECT SUM(id) FROM r_pp;
 
 SELECT SUM(DISTINCT length(i)) FROM r_pp;
