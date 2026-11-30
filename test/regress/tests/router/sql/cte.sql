@@ -141,6 +141,9 @@ select __spqr__ctid ('table2');
 
 TRUNCATE table2;
 
+with vals (z) as (values (1), (188)) insert into table2 (a) select z from vals /* XXX: improve error location report */ limit 1;
+select __spqr__ctid ('table2');
+
 with vals (i) as (values (201), (288)),
 	z as (insert into table2 (a)
 		select i from vals returning *) table z;
@@ -179,6 +182,9 @@ TRUNCATE table2;
 with vals( b,c, a,d) as (values ( 1, 2, 233, 4), ( 1, 2, 133, 4), ( 1, 2, 132, 4), ( 1, 2, 33, 4)) insert into table2 (b,a) select b,a from vals returning *;
 
 select __spqr__ctid ('table2');
+
+WITH d AS (INSERT INTO table2 (a) VALUES (21) RETURNING a)
+INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
 
 DROP TABLE table1;
 DROP TABLE table2;
