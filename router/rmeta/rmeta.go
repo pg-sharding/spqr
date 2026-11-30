@@ -14,6 +14,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/plan"
+	"github.com/pg-sharding/spqr/pkg/prepstatement"
 	"github.com/pg-sharding/spqr/pkg/session"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/qdb"
@@ -86,7 +87,8 @@ type RoutingMetadataContext struct {
 	IsSplitUpdate bool
 	IsSPQRCTID    bool
 
-	LastResultFormatCodes []int16
+	PreparedStatementDefinition *prepstatement.PreparedStatementDefinition
+	LastResultFormatCodes       []int16
 
 	MetaCache *MetadataCache
 
@@ -394,7 +396,6 @@ func (rm *RoutingMetadataContext) DeparseKeyWithRangesInternal(_ context.Context
 func (rm *RoutingMetadataContext) ResolveKeyShard(
 	ctx context.Context,
 	distrib *distributions.Distribution, val string) (kr.ShardKey, error) {
-
 	krs, err := rm.Mgr.ListKeyRanges(ctx, distrib.Id)
 	if err != nil {
 		return kr.ShardKey{}, err
@@ -402,11 +403,19 @@ func (rm *RoutingMetadataContext) ResolveKeyShard(
 
 	// TODO: fix this
 	compositeKey, err := kr.KeyRangeBoundFromStrings(distrib.ColTypes, []string{val})
-
 	if err != nil {
 		return kr.ShardKey{}, err
 	}
 
+	return rm.resolveKeyShardWithRanges(ctx, distrib, compositeKey, krs)
+}
+
+func (rm *RoutingMetadataContext) resolveKeyShardWithRanges(
+	ctx context.Context,
+	distrib *distributions.Distribution,
+	compositeKey []any,
+	krs []*kr.KeyRange,
+) (kr.ShardKey, error) {
 	dRelGuc, err := rm.SPH.FindStrGUC(session.SPQR_DISTRIBUTED_RELATION)
 	if err != nil {
 		return kr.ShardKey{}, err
@@ -494,7 +503,8 @@ func (rm *RoutingMetadataContext) ResolveRouteHint(ctx context.Context) (plan.Pl
 	if err != nil {
 		return nil, err
 	}
-	if val := shardingGuc.Get(rm.SPH); val != "" {
+	val := shardingGuc.Get(rm.SPH)
+	if val != "" {
 		spqrlog.Zero.Debug().Str("sharding key", val).Msg("checking hint key")
 
 		dsId := rm.SPH.Distribution()
@@ -511,7 +521,26 @@ func (rm *RoutingMetadataContext) ResolveRouteHint(ctx context.Context) (plan.Pl
 			return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "sharding key hints require a single-column distribution")
 		}
 
-		et, err := rm.ResolveKeyShard(ctx, distrib, val)
+		var param int
+		/* XXX: check if hint is bounded in xproto */
+		if len(rm.SPH.BindParams()) != 0 && val[0] == '$' {
+			def := rm.PreparedStatementDefinition
+			if def != nil && val == def.ParsedShardingKeyHint {
+				param = def.ShardingKeyParam
+			} else {
+				/* XXX: runtime sharding key value may differ from parse-time value in query */
+				param, err = session.ParseShardingKeyRef(val)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		var et kr.ShardKey
+		if param != 0 {
+			et, err = rm.resolveBoundKeyShard(ctx, distrib, param)
+		} else {
+			et, err = rm.ResolveKeyShard(ctx, distrib, val)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -521,6 +550,31 @@ func (rm *RoutingMetadataContext) ResolveRouteHint(ctx context.Context) (plan.Pl
 	}
 
 	return nil, nil
+}
+
+func (rm *RoutingMetadataContext) resolveBoundKeyShard(
+	ctx context.Context, distrib *distributions.Distribution, param int) (kr.ShardKey, error) {
+	params := rm.SPH.BindParams()
+	if param > len(params) {
+		return kr.ShardKey{}, spqrerror.Newf(spqrerror.SPQR_VALUE_ERROR, "sharding key parameter $%d is not bound", param)
+	}
+	index := param - 1
+	if params[index] == nil {
+		return kr.ShardKey{}, spqrerror.Newf(spqrerror.SPQR_VALUE_ERROR, "sharding key parameter $%d is NULL", param)
+	}
+	formats, err := prepstatement.GetParams(rm.SPH.BindParamFormatCodes(), params)
+	if err != nil {
+		return kr.ShardKey{}, err
+	}
+	key, err := plan.ParseResolveParamValue(formats[index], index, distrib.ColTypes[0], params)
+	if err != nil {
+		return kr.ShardKey{}, err
+	}
+	krs, err := rm.Mgr.ListKeyRanges(ctx, distrib.Id)
+	if err != nil {
+		return kr.ShardKey{}, err
+	}
+	return rm.resolveKeyShardWithRanges(ctx, distrib, []any{key}, krs)
 }
 
 func (rm *RoutingMetadataContext) GetDistributionKeyOffsetType(resolvedRelation *rfqn.RelationFQN, colname string) (int, string) {
