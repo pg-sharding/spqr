@@ -1012,8 +1012,7 @@ func ConsoleFunctionCall(
 		if err != nil {
 			return nil, err
 		}
-		ch, _ := rm.SPH.(icp.ICPContextHolder)
-		gids, err := wd.CleanUpOldTXs(ctx, ch)
+		gids, err := wd.CleanUpOldTXs(ctx)
 		if err != nil {
 			return nil, err
 		}
