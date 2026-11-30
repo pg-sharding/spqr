@@ -2,6 +2,8 @@ package console
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/pg-sharding/spqr/pkg/catalog"
@@ -229,6 +231,8 @@ func (l *LocalInstanceConsole) Serve(ctx context.Context, rc rclient.RouterClien
 	mgr := l.entityMgr
 	sess := meta.NewConsoleSession(mgr)
 
+	prepared := map[string]string{}
+
 	for {
 		msg, err := rc.Receive()
 
@@ -242,6 +246,30 @@ func (l *LocalInstanceConsole) Serve(ctx context.Context, rc rclient.RouterClien
 				_ = rc.ReplyErr(err)
 				// continue to consume input
 			}
+		case *pgproto3.Parse:
+			prepared[v.Name] = v.Query
+			_ = rc.Send(&pgproto3.ParseComplete{})
+		case *pgproto3.Bind:
+			prepared[""] = prepared[v.PreparedStatement]
+			_ = rc.Send(&pgproto3.BindComplete{})
+		case *pgproto3.Describe:
+			_ = rc.Send(&pgproto3.NoData{})
+		case *pgproto3.Execute:
+			switch q := prepared[""]; {
+			case strings.Contains(q, "pg_isolation_test_session_is_blocked"):
+				_ = replyImitatedRow(rc, "pg_isolation_test_session_is_blocked", "f")
+			case strings.Contains(q, "set_config"):
+				_ = replyImitatedRow(rc, "set_config", "on")
+			default:
+				_ = rc.ReplyErr(spqrerror.Newf(spqrerror.SPQR_UNEXPECTED,
+					"extended protocol is not supported by the console"))
+			}
+		case *pgproto3.Sync:
+			_ = rc.Send(&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)})
+		case *pgproto3.Flush:
+			_ = rc.Flush()
+		case *pgproto3.Close:
+			_ = rc.Send(&pgproto3.CloseComplete{})
 		case *pgproto3.Terminate:
 			return nil
 		default:
@@ -252,7 +280,17 @@ func (l *LocalInstanceConsole) Serve(ctx context.Context, rc rclient.RouterClien
 				Msg("unexpected postgresql proto message with type")
 		}
 	}
+}
 
+func replyImitatedRow(rc rclient.RouterClient, header, value string) error {
+	cli := clientinteractor.NewPSQLInteractor(rc)
+	if err := cli.WriteHeader(header); err != nil {
+		return err
+	}
+	if err := cli.WriteDataRow(value); err != nil {
+		return err
+	}
+	return rc.Send(&pgproto3.CommandComplete{CommandTag: fmt.Appendf(nil, "SELECT 1")})
 }
 func (l *LocalInstanceConsole) Qlog() qlog.Qlog {
 	return l.qlogger
