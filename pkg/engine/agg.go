@@ -101,7 +101,7 @@ func (s *SumAggregate) Init(oid int) error {
 	}
 }
 
-/* XXX: we need to further denormalize this to make support for new types more flexible */
+/* XXX: we need a more flexible representation here to support new types */
 func (s *SumAggregate) Aggregate(v []byte) error {
 	if v == nil {
 		return nil
