@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/pg-sharding/lyx/lyx"
@@ -49,7 +50,7 @@ func (qr *ProxyQrouter) addLimitToPlan(
 
 		q, ok := selectLim.LimitCount.(*lyx.AExprIConst)
 
-		if !ok {
+		if !ok || selectLim.LimitOption == lyx.LIMIT_OPTION_WITH_TIES {
 			/* no support */
 			return p, nil
 		}
@@ -306,11 +307,24 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 		}
 
 		anyAgg := false
+		/* XXX: sic! best effort fast-check only, will not detect complex SQL with non-top-level-query aggregates */
 		for _, tle := range stmt.TargetList {
-			switch q := tle.(type) {
+			expr := tle
+			if rt, ok := tle.(*lyx.ResTarget); ok {
+				expr = rt.Value
+			}
+			switch q := expr.(type) {
 			case *lyx.FuncApplication:
 				/* thats ok */
 				if engine.EngineV2AggregateFunction(q.Name) {
+					if q.Distinct {
+						return nil, spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
+							"in-router postprocessing for DISTINCT aggregate is not supported")
+					}
+					anyAgg = true
+				}
+			case *lyx.SubLink:
+				if engine.EngineV2AggregateFunction(strings.ToLower(string(q.Type))) {
 					anyAgg = true
 				}
 			default:
@@ -338,6 +352,21 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 							Detail(fmt.Sprintf("target list entry index %d, function name %s", i, q.Name))
 				} else {
 					aggState, err := engine.CreateAggregate(q.Name, q.Args)
+					if err != nil {
+						return nil, err
+					}
+					aggStates = append(aggStates, aggState)
+				}
+			case *lyx.SubLink:
+				/* thats ok */
+				aggType := strings.ToLower(string(q.Type))
+				if !engine.EngineV2AggregateFunction(aggType) {
+					return nil,
+						spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
+							"not supported query aggregate function").
+							Detail(fmt.Sprintf("target list entry index %d, sublink %s", i, string(q.Type)))
+				} else {
+					aggState, err := engine.CreateAggregate(aggType, nil)
 					if err != nil {
 						return nil, err
 					}
