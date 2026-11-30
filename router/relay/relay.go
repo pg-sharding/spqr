@@ -585,7 +585,18 @@ func (rst *RelayStateImpl) relayParsePrepared(
 	startTime := time.Now()
 
 	// analyze statement and maybe rewrite query
-	stmts, _, err := rst.Parse(query, true)
+	stmts, comments, err := rst.Parse(query, true)
+	if err != nil {
+		return nil, err
+	}
+	hints := parseQueryHints(comments)
+	var shardingKey string
+	for _, hint := range hints {
+		if value, ok := hint[session.SPQR_SHARDING_KEY]; ok {
+			shardingKey = value
+		}
+	}
+	shardingKeyParam, err := session.ParseShardingKeyRef(shardingKey)
 	if err != nil {
 		return nil, err
 	}
@@ -601,13 +612,16 @@ func (rst *RelayStateImpl) relayParsePrepared(
 	/* From now, our cached portal description is stale */
 	delete(rst.savedPortalDesc, name)
 
-	rst.savedRM[name] = rm
-
 	def := &prepstatement.PreparedStatementDefinition{
-		Name:          name,
-		Query:         query,
-		ParameterOIDs: parameterOIDs,
+		Name:                  name,
+		Query:                 query,
+		ParameterOIDs:         parameterOIDs,
+		Hints:                 hints,
+		ParsedShardingKeyHint: shardingKey,
+		ShardingKeyParam:      shardingKeyParam,
 	}
+	rm.PreparedStatementDefinition = def
+	rst.savedRM[name] = rm
 
 	/* XXX: very stupid here - is query exactly like insert into ref_rel values()
 	* or select __spqr__virtual_func()? ?*/
@@ -681,7 +695,7 @@ func (rst *RelayStateImpl) relayParsePrepared(
 	/* TODO: refactor code to make this less ugly */
 	saveTxStatus := rst.qse.TxStatus()
 
-	_, retMsg, err := rst.gangDeployPrepStmtByName(name)
+	desc, retMsg, err := rst.gangDeployPrepStmtByName(name)
 	if err != nil {
 		return nil, err
 	}
@@ -697,6 +711,14 @@ func (rst *RelayStateImpl) relayParsePrepared(
 
 	if errResp, ok := retMsg.(*pgproto3.ErrorResponse); ok {
 		rst.QueryExecutor().FailStatement(errResp)
+	} else if shardingKeyParam != 0 {
+		_, internalParam := def.OverwriteRemoveParamIDs[shardingKeyParam]
+		if internalParam || desc == nil || desc.ParamDesc == nil || shardingKeyParam > len(desc.ParamDesc.ParameterOIDs) {
+			rst.Client().ClosePreparedStatement(name)
+			delete(rst.savedRM, name)
+			return nil, spqrerror.Newf(spqrerror.SPQR_VALUE_ERROR,
+				"sharding key parameter $%d does not exist in the prepared statement", shardingKeyParam)
+		}
 	}
 
 	spqrlog.SLogger.ReportStatement(spqrlog.StmtTypeParse, query, time.Since(startTime))
@@ -961,7 +983,7 @@ func (rst *RelayStateImpl) BindPrepared(
 		rst.executeMp[destinationPortal] = emptyExecFunc
 	}
 
-	pd, err := rst.ProcQueryAdvancedTx(def.Query, func() error {
+	pd, err := rst.procPreparedQueryAdvancedTx(def, func() error {
 		var bnd *pgproto3.Bind
 
 		if destinationPortal == "" {
@@ -974,7 +996,6 @@ func (rst *RelayStateImpl) BindPrepared(
 		bnd.DestinationPortal = destinationPortal
 
 		rm := rst.savedRM[preparedStatement]
-
 		rm.LastResultFormatCodes = resultFormatCodes
 
 		hash := rst.Client().PreparedStatementQueryHashByName(preparedStatement)
