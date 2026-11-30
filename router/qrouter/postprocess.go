@@ -342,7 +342,11 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 		/* Current implementation restriction is all-aggregate in query result relation
 		target list. Check that.  */
 		for i, tle := range stmt.TargetList {
-			switch q := tle.(type) {
+			expr := tle
+			if rt, ok := tle.(*lyx.ResTarget); ok {
+				expr = rt.Value
+			}
+			switch q := expr.(type) {
 			case *lyx.FuncApplication:
 
 				/* thats ok */
