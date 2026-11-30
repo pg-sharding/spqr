@@ -172,6 +172,13 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
   13
 (1 row)
 
+SELECT SUM(id) FROM r_pp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ sum 
+-----
+     
+(1 row)
+
 SELECT SUM(DISTINCT length(i)) FROM r_pp;
 ERROR:  in-router postprocessing for DISTINCT aggregate is not supported
 QUERY:  SELECT SUM(DISTINCT length(i)) FROM r_pp;
