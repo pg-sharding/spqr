@@ -183,6 +183,9 @@ with vals( b,c, a,d) as (values ( 1, 2, 233, 4), ( 1, 2, 133, 4), ( 1, 2, 132, 4
 
 select __spqr__ctid ('table2');
 
+WITH d AS (INSERT INTO table2 (a) VALUES (21) RETURNING a)
+INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+
 DROP TABLE table1;
 DROP TABLE table2;
 DROP TABLE ref_rel_1;

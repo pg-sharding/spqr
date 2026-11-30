@@ -164,7 +164,8 @@ func (qr *ProxyQrouter) planInsertV1(
 	switch subS := selectStmt.(type) {
 	case *lyx.Select:
 
-		p, _ = qr.planQueryV1(ctx, rm, subS)
+		subPlan, _ := qr.planQueryV1(ctx, rm, subS)
+		p = plan.Combine(p, subPlan)
 
 		if len(subS.FromClause) == 1 {
 

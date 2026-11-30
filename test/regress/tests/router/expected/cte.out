@@ -421,6 +421,14 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  shard sh3    | 233 | 1 |  
 (4 rows)
 
+WITH d AS (INSERT INTO table2 (a) VALUES (21) RETURNING a)
+INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+NOTICE: send query to shard(s) : sh1
+ a  
+----
+ 21
+(1 row)
+
 DROP TABLE table1;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
