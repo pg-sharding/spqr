@@ -1199,9 +1199,10 @@ func TestCTE(t *testing.T) {
 	assert := assert.New(t)
 
 	type tcase struct {
-		query string
-		exp   plan.Plan
-		err   error
+		query          string
+		distributionID string
+		exp            plan.Plan
+		err            error
 	}
 	/* TODO: fix by adding configurable setting */
 	db, _ := qdb.NewMemQDB(MemQDBPath)
@@ -1269,6 +1270,50 @@ func TestCTE(t *testing.T) {
 	assert.NoError(err)
 	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
+	expressionDistribution := "dd_expr"
+	chunk, err = db.CreateDistribution(ctx, &qdb.Distribution{
+		ID:       expressionDistribution,
+		ColTypes: []string{qdb.ColumnTypeUinteger},
+		Relations: map[string]*qdb.DistributedRelation{
+			"t_expr": {
+				Name: "t_expr",
+				DistributionKey: []qdb.DistributionKeyEntry{
+					{
+						HashFunction: "murmur",
+						Expr: qdb.RoutingExpr{
+							ColRefs: []qdb.TypedColRef{
+								{ColName: "id1", ColType: qdb.ColumnTypeInteger},
+								{ColName: "id2", ColType: qdb.ColumnTypeVarcharHashed},
+							},
+						},
+					},
+				},
+			},
+		},
+	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, chunk))
+
+	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+		ShardID:      "sh1",
+		Distribution: expressionDistribution,
+		ID:           "expr_id1",
+		LowerBound:   kr.KeyRangeBound{uint64(0)},
+		ColumnTypes:  []string{qdb.ColumnTypeUinteger},
+	}).ToDB())
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, statements))
+
+	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+		ShardID:      "sh2",
+		Distribution: expressionDistribution,
+		ID:           "expr_id2",
+		LowerBound:   kr.KeyRangeBound{uint64(2147483648)},
+		ColumnTypes:  []string{qdb.ColumnTypeUinteger},
+	}).ToDB())
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, statements))
+
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
 		"sh2": {ID: "sh2"},
@@ -1283,6 +1328,92 @@ func TestCTE(t *testing.T) {
 	assert.NoError(err)
 
 	for _, tt := range []tcase{
+		{
+			query: `
+		WITH vals (x) AS (
+			INSERT INTO t (i) VALUES (1), (202) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`,
+			err: nil,
+			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{
+					H: planopts.PlanOpts{
+						AutoLinearize: true,
+					},
+				},
+				SubPlan: &plan.ModifyTable{},
+				OverwriteQuery: map[string]string{"sh1": `
+		WITH vals (x) AS (
+			INSERT INTO t (i) VALUES (1) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`, "sh3": `
+		WITH vals (x) AS (
+			INSERT INTO t (i) VALUES (202) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`},
+				ExecTargets: []kr.ShardKey{
+					{
+						Name: "sh1",
+					},
+					{
+						Name: "sh3",
+					},
+				},
+			},
+		},
+
+		{
+			query: `
+		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (1,6,7), (202,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`,
+			err: nil,
+			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{
+					H: planopts.PlanOpts{
+						AutoLinearize: true,
+					},
+				},
+				SubPlan: &plan.ModifyTable{},
+				OverwriteQuery: map[string]string{"sh1": `
+		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (1,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`, "sh3": `
+		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (202,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`},
+				ExecTargets: []kr.ShardKey{
+					{
+						Name: "sh1",
+					},
+					{
+						Name: "sh3",
+					},
+				},
+			},
+		},
+
 		{
 			query: `
 		WITH vals (x) AS (
@@ -1437,6 +1568,19 @@ func TestCTE(t *testing.T) {
 			},
 		},
 		{
+			query:          `WITH vals (x) AS (INSERT INTO t_expr (id1, id2, val) VALUES (5, 'jidw', 6), (100, 'jidw', 6) RETURNING *) SELECT * FROM vals;`,
+			distributionID: expressionDistribution,
+			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true}},
+				SubPlan:  &plan.ModifyTable{},
+				OverwriteQuery: map[string]string{
+					"sh1": `WITH vals (x) AS (INSERT INTO t_expr (id1, id2, val) VALUES (100, 'jidw', 6) RETURNING *) SELECT * FROM vals;`,
+					"sh2": `WITH vals (x) AS (INSERT INTO t_expr (id1, id2, val) VALUES (5, 'jidw', 6) RETURNING *) SELECT * FROM vals;`,
+				},
+				ExecTargets: []kr.ShardKey{{Name: "sh1"}, {Name: "sh2"}},
+			},
+		},
+		{
 			query: `
 			WITH xxxx AS (
 				SELECT * from t where i = 1
@@ -1512,7 +1656,11 @@ func TestCTE(t *testing.T) {
 		assert.NoError(err, "query %s", tt.query)
 
 		dh := session.NewSimpleHandler(config.TargetSessionAttrsRW, false, "")
-		dh.SetDistribution(session.VirtualParamLevelTxBlock, distribution)
+		testDistribution := tt.distributionID
+		if testDistribution == "" {
+			testDistribution = distribution
+		}
+		dh.SetDistribution(session.VirtualParamLevelTxBlock, testDistribution)
 
 		stmt := parserRes[0]
 
