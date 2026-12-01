@@ -1374,6 +1374,49 @@ func TestCTE(t *testing.T) {
 		{
 			query: `
 		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (1,6,7), (202,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`,
+			err: nil,
+			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{
+					H: planopts.PlanOpts{
+						AutoLinearize: true,
+					},
+				},
+				SubPlan: &plan.ModifyTable{},
+				OverwriteQuery: map[string]string{"sh1": `
+		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (1,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`, "sh3": `
+		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (202,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`},
+				ExecTargets: []kr.ShardKey{
+					{
+						Name: "sh1",
+					},
+					{
+						Name: "sh3",
+					},
+				},
+			},
+		},
+
+		{
+			query: `
+		WITH vals (x) AS (
 			VALUES (1), (202)
 		)
 		SELECT 
