@@ -101,6 +101,19 @@ The shard configuration is still required to select shards. The monitor targets
 each shard using `SET __spqr__execute_on`. If `--user` is omitted, it uses the
 credentials and database from each shard's configuration.
 
+## Find stuck 2PC transactions
+
+`check-2pc` reports prepared transactions on configured shards whose age exceeds
+five minutes. It connects to each shard's primary and reads `pg_prepared_xacts`;
+it does not resolve or modify the transactions.
+
+```sh
+./spqr-monitor check-2pc --shard-data ./shard-data.yaml --max-age 5m
+```
+
+The output is `0;OK` when no old prepared transactions are found, or lists the
+shard, GID, prepare time, and age for each one. `--max-age` defaults to `5m`.
+
 ## Limitations and related commands
 
 - Only configured shards and relations attached to distributions with key ranges
