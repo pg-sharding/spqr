@@ -48,6 +48,16 @@ NOTICE: send query to shard(s) : sh2
  12
 (1 row)
 
+WITH ins AS (
+    INSERT INTO t_city (id, name, val) VALUES (2, 'm', 'z') RETURNING *
+)
+SELECT * FROM ins;
+NOTICE: send query to shard(s) : sh1
+ id | name | val 
+----+------+-----
+  2 | m    | z
+(1 row)
+
 SELECT id FROM t_city WHERE id = 1 ORDER BY 1;
 NOTICE: send query to shard(s) : sh1
  id 

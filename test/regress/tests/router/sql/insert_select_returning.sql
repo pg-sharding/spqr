@@ -18,6 +18,11 @@ insert into t_city (id, name, val)
 select * from (select *, case when 1 = 1 then 'y' else 'z' end as val from (select 12 as id, 'n' as name) as a) as b
 returning id;
 
+WITH ins AS (
+    INSERT INTO t_city (id, name, val) VALUES (2, 'm', 'z') RETURNING *
+)
+SELECT * FROM ins;
+
 SELECT id FROM t_city WHERE id = 1 ORDER BY 1;
 SELECT id FROM t_city WHERE id = 12 ORDER BY 1;
 
