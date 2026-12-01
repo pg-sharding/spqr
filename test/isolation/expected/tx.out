@@ -24,38 +24,39 @@ Begin
 (1 row)
 
 step s1_read: SHOW key_ranges;
-distribution_id|column_types|default_shard
----------------+------------+-------------
-d1             |integer     |not exists   
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1       |sh1     |d1             |          0|false 
 (1 row)
 
 step s2_read: SHOW key_ranges;
-distribution_id|column_types|default_shard
----------------+------------+-------------
-(0 rows)
-
-step s1_write: CREATE DISTRIBUTION d1 COLUMN TYPES integer;
-add distribution     
----------------------
-distribution id -> d1
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1       |sh1     |d1             |          0|false 
 (1 row)
 
-step s2_write: CREATE DISTRIBUTION d2 COLUMN TYPES integer;
-add distribution     
----------------------
-distribution id -> d2
+step s1_write: RENAME KEY RANGE krid1 TO krid1_s1;
+key_range_id|new_id  
+------------+--------
+krid1       |krid1_s1
+(1 row)
+
+step s2_write: RENAME KEY RANGE krid1 TO krid1_s2;
+key_range_id|new_id  
+------------+--------
+krid1       |krid1_s2
 (1 row)
 
 step s1_read: SHOW key_ranges;
-distribution_id|column_types|default_shard
----------------+------------+-------------
-d1             |integer     |not exists   
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1_s1    |sh1     |d1             |          0|false 
 (1 row)
 
 step s2_read: SHOW key_ranges;
-distribution_id|column_types|default_shard
----------------+------------+-------------
-d2             |integer     |not exists   
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1_s2    |sh1     |d1             |          0|false 
 (1 row)
 
 step s1_commit: COMMIT;
@@ -65,11 +66,7 @@ Commit
 (1 row)
 
 step s2_commit: COMMIT;
-commit
-------
-Commit
-(1 row)
-
+ERROR:  there is no key range krid1
 step s1_read: SHOW key_ranges;
 key_range_id|shard_id|distribution_id|lower_bound|locked
 ------------+--------+---------------+-----------+------
@@ -86,3 +83,4 @@ distribution_id
 ---------------
 d1             
 (1 row)
+
