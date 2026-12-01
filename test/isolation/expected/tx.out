@@ -1,0 +1,88 @@
+Parsed test spec with 2 sessions
+
+starting permutation: s1_begin s2_begin s1_read s2_read s1_write s2_write s1_read s2_read s1_commit s2_commit s1_read s2_read
+add distribution     
+---------------------
+distribution id -> d1
+(1 row)
+
+add key range
+-------------
+bound -> 0   
+(1 row)
+
+step s1_begin: BEGIN;
+begin
+-----
+Begin
+(1 row)
+
+step s2_begin: BEGIN;
+begin
+-----
+Begin
+(1 row)
+
+step s1_read: SHOW key_ranges;
+distribution_id|column_types|default_shard
+---------------+------------+-------------
+d1             |integer     |not exists   
+(1 row)
+
+step s2_read: SHOW key_ranges;
+distribution_id|column_types|default_shard
+---------------+------------+-------------
+(0 rows)
+
+step s1_write: CREATE DISTRIBUTION d1 COLUMN TYPES integer;
+add distribution     
+---------------------
+distribution id -> d1
+(1 row)
+
+step s2_write: CREATE DISTRIBUTION d2 COLUMN TYPES integer;
+add distribution     
+---------------------
+distribution id -> d2
+(1 row)
+
+step s1_read: SHOW key_ranges;
+distribution_id|column_types|default_shard
+---------------+------------+-------------
+d1             |integer     |not exists   
+(1 row)
+
+step s2_read: SHOW key_ranges;
+distribution_id|column_types|default_shard
+---------------+------------+-------------
+d2             |integer     |not exists   
+(1 row)
+
+step s1_commit: COMMIT;
+commit
+------
+Commit
+(1 row)
+
+step s2_commit: COMMIT;
+commit
+------
+Commit
+(1 row)
+
+step s1_read: SHOW key_ranges;
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1_s1    |sh1     |d1             |          0|false 
+(1 row)
+
+step s2_read: SHOW key_ranges;
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1_s1    |sh1     |d1             |          0|false 
+(1 row)
+
+distribution_id
+---------------
+d1             
+(1 row)
