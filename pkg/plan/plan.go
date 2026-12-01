@@ -347,6 +347,23 @@ var _ Plan = &CopyPlan{}
 
 const NOSHARD = ""
 
+func ExecTargetsEqual(l, r []kr.ShardKey) bool {
+	if len(l) == 0 || len(r) == 0 {
+		return len(l) == len(r)
+	}
+
+	lSet := make(map[string]struct{}, len(l))
+	for _, target := range l {
+		lSet[target.Name] = struct{}{}
+	}
+	rSet := make(map[string]struct{}, len(r))
+	for _, target := range r {
+		rSet[target.Name] = struct{}{}
+	}
+
+	return maps.Equal(lSet, rSet)
+}
+
 /* XXX: check subplan here? */
 func mergeExecTargets(l, r []kr.ShardKey) []kr.ShardKey {
 	/* XXX: nil means all */
@@ -449,7 +466,7 @@ func Combine(p1, p2 Plan) Plan {
 				ExecTargets: mergeExecTargets(p1.ExecutionTargets(), p2.ExecutionTargets()),
 			}
 		case *ShardDispatchPlan:
-			if shq2.ExecTarget.Name == shq1.ExecTarget.Name {
+			if ExecTargetsEqual(shq1.ExecutionTargets(), shq2.ExecutionTargets()) {
 				return p1
 			} else {
 				return &ScatterPlan{

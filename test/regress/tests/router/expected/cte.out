@@ -429,6 +429,51 @@ NOTICE: send query to shard(s) : sh1
  21
 (1 row)
 
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (250) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ERROR:  too complex query to route
+QUERY:  WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (250) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ROLLBACK;
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150), (250) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151), (350) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ERROR:  too complex query to route
+QUERY:  WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150), (250) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151), (350) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ROLLBACK;
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert ORDER BY i;
+NOTICE: send query to shard(s) : sh2
+  i  
+-----
+ 150
+ 151
+(2 rows)
+
+ROLLBACK;
 DROP TABLE table1;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
