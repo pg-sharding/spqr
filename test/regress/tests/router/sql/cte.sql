@@ -186,6 +186,33 @@ select __spqr__ctid ('table2');
 WITH d AS (INSERT INTO table2 (a) VALUES (21) RETURNING a)
 INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
 
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (250) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ROLLBACK;
+
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150), (250) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151), (350) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ROLLBACK;
+
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert ORDER BY i;
+ROLLBACK;
+
 DROP TABLE table1;
 DROP TABLE table2;
 DROP TABLE ref_rel_1;
