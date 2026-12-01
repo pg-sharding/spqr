@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -64,6 +65,7 @@ type Composer interface {
 	RunAsyncCommand(service, cmd string) error
 	// Returns content of the file from container by path
 	GetFile(service, path string) (io.ReadCloser, error)
+	WriteFile(service, path string, contents []byte) error
 	// CheckIfFileExist Checks if file exists
 	CheckIfFileExist(service, path string) (bool, error)
 	//The external port that the internalPort is mapped to
@@ -366,6 +368,36 @@ func (dc *DockerComposer) GetFile(service, path string) (io.ReadCloser, error) {
 		return nil, err
 	}
 	return newUntarReaderCloser(reader)
+}
+
+func (dc *DockerComposer) WriteFile(service, filePath string, contents []byte) error {
+	cont, ok := dc.containers[service]
+	if !ok {
+		return fmt.Errorf("no such service: %s", service)
+	}
+
+	var archive bytes.Buffer
+	writer := tar.NewWriter(&archive)
+	if err := writer.WriteHeader(&tar.Header{
+		Name: path.Base(filePath),
+		Mode: 0644,
+		Size: int64(len(contents)),
+	}); err != nil {
+		return err
+	}
+	if _, err := writer.Write(contents); err != nil {
+		return err
+	}
+	if err := writer.Close(); err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), defaultDockerTimeout)
+	defer cancel()
+	if err := dc.api.CopyToContainer(ctx, cont.ID, path.Dir(filePath), &archive, container.CopyToContainerOptions{}); err != nil {
+		return fmt.Errorf("write file %q on service %q: %w", filePath, service, err)
+	}
+	return nil
 }
 
 // CheckIfFileExist Checks if file exists

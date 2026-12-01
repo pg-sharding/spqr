@@ -421,7 +421,6 @@ PIDs
 pids
 pitr
 pkgclient
-pkill
 planopts
 plpgsql
 podman
@@ -433,6 +432,7 @@ postgresql
 ppp
 pppp
 prepstatement
+printenv
 privs
 prj
 promhttp
