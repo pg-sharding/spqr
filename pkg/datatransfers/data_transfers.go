@@ -383,6 +383,13 @@ func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *r
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "found non-deferrable constraint or constraint referencing replicated relation not on shard: \"%s\"", constraintName)
 	}
 
+	schemas := make(map[string]struct{})
+	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
+	if err := SetupFDW(ctx, to, fromId, toId, schemas); err != nil {
+		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
+		return err
+	}
+
 	return nil
 }
 
