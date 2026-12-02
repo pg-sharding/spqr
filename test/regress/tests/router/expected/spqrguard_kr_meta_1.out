@@ -80,10 +80,10 @@ NOTICE: send query to shard(s) : sh2
 
 \c spqr-console
 SPLIT KEY RANGE kr2 FROM kr1 BY 10;
-   split key range    
-----------------------
+   split key range   
+---------------------
  key range id -> kr2
- bound        -> \x14
+ bound        -> 10
 (2 rows)
 
 \c regress
