@@ -66,6 +66,12 @@ INSERT INTO table2 (a,b,c) VALUES (2, 22, 33);
 INSERT INTO table2 (a,b,c) VALUES (101, 22, 33);
 INSERT INTO table2 (a,b,c) VALUES (301, 22, 33);
 
+WITH vals (x) AS MATERIALIZED (VALUES (101))
+SELECT t.a
+FROM table2 t
+JOIN vals ON t.a = vals.x
+ORDER BY t.a;
+
 WITH vv (x, y, z) AS (VALUES (1, 2, 3)) SELECT * FROM table2 t, vv WHERE t.a = vv.x;
 WITH vv (x, y, z) AS (VALUES (1, 2, 3)) SELECT * FROM table2 t, vv v WHERE t.a = v.x;
 
