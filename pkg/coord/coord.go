@@ -117,7 +117,6 @@ func (lc *Coordinator) SyncReferenceRelations(ctx context.Context, relationFQNs 
 
 // AddDataShard implements meta.EntityMgr.
 func (lc *Coordinator) AddDataShard(ctx context.Context, shard *topology.DataShard, force bool, dryRun bool) error {
-
 	for _, opt := range shard.Options() {
 		if opt.Name == "host" {
 			if _, err := topology.ParseSingleHostSpec(opt.Arg); err != nil {
@@ -140,7 +139,6 @@ func (lc *Coordinator) AddDataShard(ctx context.Context, shard *topology.DataSha
 }
 
 func (lc *Coordinator) AlterShardOptions(ctx context.Context, shardID string, changes []topology.GenericOption) error {
-
 	shard, err := lc.GetShard(ctx, shardID)
 	if err != nil {
 		return err
@@ -280,7 +278,6 @@ func (lc *Coordinator) AlterShardOptions(ctx context.Context, shardID string, ch
 }
 
 func (lc *Coordinator) SetShardOptions(ctx context.Context, shardID string, options []topology.GenericOption) error {
-
 	dbshard := topology.DataShardToDB(topology.NewDataShard(shardID, config.DataShard, options))
 	return lc.qdb.AlterShard(ctx, dbshard)
 }
@@ -292,7 +289,6 @@ func (lc *Coordinator) AddWorldShard(_ context.Context, _ *topology.DataShard) e
 
 // AlterDistributedRelation implements meta.EntityMgr.
 func (lc *Coordinator) AlterDistributedRelation(ctx context.Context, id string, rel *distributions.DistributedRelation) error {
-
 	if !rel.ReplicatedRelation && len(rel.ColumnSequenceMapping) > 0 {
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "sequences are supported for replicated relations only")
 	}
@@ -312,7 +308,6 @@ func (lc *Coordinator) AlterDistributedRelation(ctx context.Context, id string, 
 
 // AlterDistributedRelationDistributionKey implements meta.EntityMgr.
 func (lc *Coordinator) AlterDistributedRelationDistributionKey(ctx context.Context, id string, relation *rfqn.RelationFQN, distributionKey []distributions.DistributionKeyEntry) error {
-
 	if id == distributions.REPLICATED {
 		return fmt.Errorf("setting distribution key is forbidden for reference relations")
 	}
@@ -328,7 +323,6 @@ func (lc *Coordinator) AlterDistributedRelationDistributionKey(ctx context.Conte
 
 // AlterDistributedRelationSchema implements meta.EntityMgr.
 func (lc *Coordinator) AlterDistributedRelationSchema(ctx context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error {
-
 	if id == distributions.REPLICATED {
 		return lc.qdb.AlterReplicatedRelationSchema(ctx, distributions.REPLICATED, relation, schemaName)
 	}
@@ -347,7 +341,6 @@ func (lc *Coordinator) Cache() *cache.SchemaCache {
 
 // CreateReferenceRelation implements meta.EntityMgr.
 func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, entry []*rrelation.AutoIncrementEntry) error {
-
 	/* XXX: fix this */
 
 	if _, err := lc.qdb.GetReferenceRelation(ctx, r.RelationName); err == nil {
@@ -419,7 +412,6 @@ func (lc *Coordinator) CurrVal(ctx context.Context, seqName string) (int64, erro
 
 // DropDistribution implements meta.EntityMgr.
 func (lc *Coordinator) DropDistribution(ctx context.Context, id string) error {
-
 	if id == distributions.REPLICATED {
 		ds, err := lc.qdb.GetDistribution(ctx, id)
 		if err != nil {
@@ -436,13 +428,11 @@ func (lc *Coordinator) DropDistribution(ctx context.Context, id string) error {
 
 // DropKeyRange implements meta.EntityMgr.
 func (lc *Coordinator) DropKeyRange(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
-
 	return lc.qdb.DropKeyRange(ctx, id)
 }
 
 // DropKeyRangeAll implements meta.EntityMgr.
 func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
-
 	krs, err := lc.qdb.ListAllKeyRanges(ctx)
 	if err != nil {
 		return err
@@ -467,7 +457,6 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 
 // DropReferenceRelation implements meta.EntityMgr.
 func (lc *Coordinator) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
-
 	err := lc.qdb.DropReferenceRelation(ctx, relationFQN)
 	if err != nil {
 		return err
@@ -477,13 +466,11 @@ func (lc *Coordinator) DropReferenceRelation(ctx context.Context, relationFQN *r
 
 // DropSequence implements meta.EntityMgr.
 func (lc *Coordinator) DropSequence(ctx context.Context, name string, force bool) error {
-
 	return lc.qdb.DropSequence(ctx, name, force)
 }
 
 // DropShard implements meta.EntityMgr.
 func (lc *Coordinator) DropShard(ctx context.Context, shardId string) error {
-
 	return lc.qdb.DropShard(ctx, shardId)
 }
 
@@ -663,7 +650,6 @@ func (lc *Coordinator) DropBalancerTask(ctx context.Context) error {
 
 // RenameKeyRange implements meta.EntityMgr.
 func (lc *Coordinator) RenameKeyRange(ctx context.Context, krID string, krIDNew string) error {
-
 	if _, err := lc.GetKeyRange(ctx, krIDNew); err == nil {
 		return spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, fmt.Sprintf("key range '%s' already exists", krIDNew))
 	}
@@ -976,7 +962,6 @@ func (lc *Coordinator) ListKeyRanges(ctx context.Context, distribution string) (
 // Returns:
 // - error: an error if the write operation fails.
 func (lc *Coordinator) WriteMoveTaskGroup(ctx context.Context, taskGroup *tasks.MoveTaskGroup) error {
-
 	if err := lc.qdb.WriteMoveTaskGroup(ctx, taskGroup.ID, tasks.TaskGroupToDb(taskGroup), taskGroup.TotalKeys, tasks.MoveTaskToDb(taskGroup.CurrentTask)); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to write move task group")
 		return err
@@ -1182,7 +1167,6 @@ func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions
 // Returns:
 // - error: an error if the alteration operation fails.
 func (lc *Coordinator) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error {
-
 	ds, err := lc.GetDistribution(ctx, id)
 	if err != nil {
 		return err
@@ -1218,7 +1202,6 @@ func (lc *Coordinator) ShareKeyRange(id string) error {
 // - []qdb.QdbStatement: qdb statements to apply changes
 // - error: An error if the creation encounters any issues.
 func (lc *Coordinator) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) ([]qdb.QdbStatement, error) {
-
 	return lc.qdb.CreateKeyRange(ctx, kr.ToDB())
 }
 
@@ -1232,7 +1215,6 @@ func (lc *Coordinator) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) ([]q
 // - []qdb.QdbStatement: qdb statements to apply changes
 // - error: An error if the creation encounters any issues.
 func (lc *Coordinator) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) ([]qdb.QdbStatement, error) {
-
 	return lc.qdb.UpdateKeyRange(ctx, kr.ToDB())
 }
 
@@ -1332,7 +1314,6 @@ func (lc *Coordinator) UnlockKeyRangeOps(ctx context.Context, keyRangeID string)
 // Returns:
 // - error: an error if the alteration operation fails.
 func (lc *Coordinator) AlterDistributionAttach(ctx context.Context, id string, rels []*distributions.DistributedRelation) error {
-
 	ds, err := lc.qdb.GetDistribution(ctx, id)
 	if err != nil {
 		return err
@@ -1371,7 +1352,6 @@ func (lc *Coordinator) AlterDistributionAttach(ctx context.Context, id string, r
 // Returns:
 // - error: an error if the unite operation encounters any issues.
 func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRange) error {
-
 	spqrlog.Zero.Debug().Str("base id", uniteKeyRange.BaseKeyRangeID).Str("appendage id", uniteKeyRange.AppendageKeyRangeID).Msg("unite key ranges")
 	// TODO: wrap in retries and move to meta
 	opsLockCtx, cancel := context.WithCancel(ctx)
