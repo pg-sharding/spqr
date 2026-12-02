@@ -323,16 +323,16 @@ var (
 
 					rows, err := conn.Query(ctx, query, relNames)
 					if err != nil {
-						_, _ = fmt.Printf("2;could get schema on shard \"%s\": %v", id, err)
+						_, _ = fmt.Printf("2;could not get schema on shard \"%s\": %v", id, err)
 						return err
 					}
+					defer rows.Close()
 
 					tables := map[string]map[string]struct{}{}
 					for rows.Next() {
 						var schema, rel, column string
 						if err := rows.Scan(&schema, &rel, &column); err != nil {
-							rows.Close()
-							_, _ = fmt.Printf("2;could get schema on shard \"%s\": %v", id, err)
+							_, _ = fmt.Printf("2;could not get schema on shard \"%s\": %v", id, err)
 							return err
 						}
 						key := strings.ToLower(schema + "." + rel)
@@ -341,9 +341,8 @@ var (
 						}
 						tables[key][column] = struct{}{}
 					}
-					rows.Close()
 					if rows.Err() != nil {
-						_, _ = fmt.Printf("2;could get schema on shard \"%s\": %v", id, rows.Err())
+						_, _ = fmt.Printf("2;could not get schema on shard \"%s\": %v", id, rows.Err())
 						return rows.Err()
 					}
 					shardColumns[id] = tables
@@ -400,12 +399,7 @@ var (
 				}
 			}
 
-			f, err := os.OpenFile(stateFilePath, os.O_CREATE|os.O_RDWR, 0644)
-			if err != nil {
-				_, _ = fmt.Println("2;failed to open state file")
-				return
-			}
-			defer func() { _ = f.Close() }()
+			var f *os.File
 
 			for id := range shardData.ShardsData {
 				msgs, ok := issues[id]
@@ -413,6 +407,14 @@ var (
 					continue
 				}
 
+				if f == nil {
+					f, err = os.OpenFile(stateFilePath, os.O_CREATE|os.O_RDWR, 0644)
+					if err != nil {
+						_, _ = fmt.Println("2;failed to open state file")
+						return
+					}
+					defer func() { _ = f.Close() }()
+				}
 				_, _ = fmt.Fprintf(f, "%s:\n", id)
 				for _, msg := range msgs {
 					_, _ = fmt.Fprintln(f, msg)
