@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/pg-sharding/spqr/pkg"
@@ -41,6 +42,7 @@ var (
 	routerDatabase     string
 	routerPassword     string
 	simpleProtocol     bool
+	preparedTxMaxAge   time.Duration
 
 	rootCmd = &cobra.Command{
 		Use:   "spqr-monitor command args...",
@@ -108,6 +110,35 @@ var (
 				}
 			}
 			fmt.Println("0;OK")
+		},
+	}
+	check2PCCmd = &cobra.Command{
+		Use:   "check-2pc",
+		Short: "report prepared transactions older than the configured maximum age",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if preparedTxMaxAge < 0 {
+				return fmt.Errorf("--max-age must not be negative")
+			}
+			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			if err != nil {
+				return fmt.Errorf("could not load shard data: %w", err)
+			}
+
+			stuckTxs, err := findStuckPreparedTxs(context.Background(), shardData, preparedTxMaxAge)
+			if err != nil {
+				return err
+			}
+			if len(stuckTxs) == 0 {
+				fmt.Println("0;OK")
+				return nil
+			}
+
+			fmt.Printf("2;stuck 2PC transactions older than %s found:\n", preparedTxMaxAge)
+			for _, tx := range stuckTxs {
+				fmt.Printf("shard %q: gid %q, prepared %s, age %s\n",
+					tx.shard, tx.gid, tx.prepared.Format(time.RFC3339), tx.age.Round(time.Second))
+			}
+			return nil
 		},
 	}
 	recoverKeyRangesCmd = &cobra.Command{
@@ -406,6 +437,7 @@ func init() {
 	checkCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
 	checkCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 	checkCmd.Flags().BoolVar(&simpleProtocol, "simple-protocol", true, "use simple protocol in queries")
+	check2PCCmd.Flags().DurationVar(&preparedTxMaxAge, "max-age", 5*time.Minute, "maximum age of a prepared transaction before it is reported")
 
 	recoverKeyRangesCmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check key ranges, do not delete anything")
 	recoverKeyRangesCmd.Flags().StringVar(&coordAddr, "coordinator-addr", "localhost:7003", "coordinator grpc api address")
@@ -417,6 +449,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&shardDataFilePath, "shard-data", "c", "/etc/spqr/shard-data.yaml", "path to shard data config")
 	rootCmd.PersistentFlags().StringArrayVar(&qdbAddrs, "etcd-addr", []string{"localhost:2389"}, "etcd address to retrieve metadata")
 	rootCmd.AddCommand(checkCmd)
+	rootCmd.AddCommand(check2PCCmd)
 	rootCmd.AddCommand(recoverKeyRangesCmd)
 	rootCmd.AddCommand(verifyKeyRangeCmd)
 	rootCmd.AddCommand(checkMigrationsCmd)
@@ -593,6 +626,61 @@ func connectWithTSA(ctx context.Context, shardConn *config.ShardConnect, tsa str
 		return nil, err
 	}
 	return pgx.ConnectConfig(ctx, connConfig)
+}
+
+type stuckPreparedTx struct {
+	shard    string
+	gid      string
+	prepared time.Time
+	age      time.Duration
+}
+
+func findStuckPreparedTxs(ctx context.Context, shardData *config.DatatransferConnections, maxAge time.Duration) ([]stuckPreparedTx, error) {
+	shardIDs := make([]string, 0, len(shardData.ShardsData))
+	for id := range shardData.ShardsData {
+		shardIDs = append(shardIDs, id)
+	}
+	sort.Strings(shardIDs)
+
+	stuckTxs := make([]stuckPreparedTx, 0)
+	for _, shardID := range shardIDs {
+		shardConf := shardData.ShardsData[shardID]
+		if err := func() error {
+			conn, err := connectWithTSA(ctx, shardConf, config.TargetSessionAttrsRW)
+			if err != nil {
+				return fmt.Errorf("could not connect to shard %q: %w", shardID, err)
+			}
+			defer func() { _ = conn.Close(ctx) }()
+
+			rows, err := conn.Query(ctx, `
+				SELECT gid, prepared, EXTRACT(EPOCH FROM (clock_timestamp() - prepared))
+				FROM pg_prepared_xacts
+				WHERE prepared < clock_timestamp() - $1::interval
+				ORDER BY prepared`, maxAge)
+			if err != nil {
+				return fmt.Errorf("could not query prepared transactions on shard %q: %w", shardID, err)
+			}
+			defer rows.Close()
+
+			for rows.Next() {
+				var tx stuckPreparedTx
+				var ageSeconds float64
+				tx.shard = shardID
+				if err := rows.Scan(&tx.gid, &tx.prepared, &ageSeconds); err != nil {
+					return fmt.Errorf("could not read prepared transaction on shard %q: %w", shardID, err)
+				}
+				tx.age = time.Duration(ageSeconds * float64(time.Second))
+				stuckTxs = append(stuckTxs, tx)
+			}
+			if err := rows.Err(); err != nil {
+				return fmt.Errorf("could not read prepared transactions on shard %q: %w", shardID, err)
+			}
+			return nil
+		}(); err != nil {
+			return nil, err
+		}
+	}
+	return stuckTxs, nil
 }
 
 func getFailedTaskGroups(ctx context.Context, db *qdb.EtcdQDB) (map[string]*qdb.MoveTaskGroup, error) {
