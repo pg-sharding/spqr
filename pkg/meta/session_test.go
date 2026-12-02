@@ -26,7 +26,6 @@ func TestSessionCommit(t *testing.T) {
 	mgr.EXPECT().Snapshot().Return(snapMgr)
 	snapMgr.EXPECT().Begin(gomock.Any()).Return(nil)
 	snapMgr.EXPECT().Commit(gomock.Any()).Return(nil)
-	snapMgr.EXPECT().XRecords().Return(expectedXRecords)
 	mgr.EXPECT().ApplyXRecords(gomock.Any(), expectedXRecords).Return(nil)
 
 	err := sess.Begin(context.TODO())

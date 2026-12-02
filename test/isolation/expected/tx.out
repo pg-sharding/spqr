@@ -1,6 +1,6 @@
 Parsed test spec with 2 sessions
 
-starting permutation: s1_begin s2_begin s1_read s2_read s1_write s2_write s1_read s2_read s1_commit s2_commit s1_read s2_read
+starting permutation: s1_begin s2_begin s1_read s2_read s1_write s2_write s1_read s2_read s1_commit s2_read s2_commit s1_read s2_read
 add distribution     
 ---------------------
 distribution id -> d1
@@ -65,8 +65,73 @@ commit
 Commit
 (1 row)
 
+step s2_read: SHOW key_ranges;
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1_s2    |sh1     |d1             |          0|false 
+(1 row)
+
 step s2_commit: COMMIT;
-ERROR:  there is no key range krid1
+ERROR:  failed to acquire key range operation lock for key range "krid1": key range does not exist
+step s1_read: SHOW key_ranges;
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1_s1    |sh1     |d1             |          0|false 
+(1 row)
+
+step s2_read: SHOW key_ranges;
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1_s1    |sh1     |d1             |          0|false 
+(1 row)
+
+distribution_id
+---------------
+d1             
+(1 row)
+
+
+starting permutation: s1_read s2_read s1_begin s1_write s1_commit s1_read s2_read
+add distribution     
+---------------------
+distribution id -> d1
+(1 row)
+
+add key range
+-------------
+bound -> 0   
+(1 row)
+
+step s1_read: SHOW key_ranges;
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1       |sh1     |d1             |          0|false 
+(1 row)
+
+step s2_read: SHOW key_ranges;
+key_range_id|shard_id|distribution_id|lower_bound|locked
+------------+--------+---------------+-----------+------
+krid1       |sh1     |d1             |          0|false 
+(1 row)
+
+step s1_begin: BEGIN;
+begin
+-----
+Begin
+(1 row)
+
+step s1_write: RENAME KEY RANGE krid1 TO krid1_s1;
+key_range_id|new_id  
+------------+--------
+krid1       |krid1_s1
+(1 row)
+
+step s1_commit: COMMIT;
+commit
+------
+Commit
+(1 row)
+
 step s1_read: SHOW key_ranges;
 key_range_id|shard_id|distribution_id|lower_bound|locked
 ------------+--------+---------------+-----------+------

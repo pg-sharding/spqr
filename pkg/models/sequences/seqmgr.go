@@ -15,5 +15,6 @@ type SequenceMgr interface {
 	CurrVal(ctx context.Context, seqName string) (int64, error)
 	AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error
 
+	//meta:write
 	DropSequence(ctx context.Context, name string, force bool) error
 }

@@ -253,6 +253,9 @@ mockgen:
 	mockgen -source=qdb/qdb.go -destination=qdb/mock/qdb.go -package=mock
 	mockgen -source=./coordinator/coordinator.go -destination=./coordinator/mock/mock_coordinator.go -package=mock
 
+recordingmgrgen:
+	gowrap gen -p ./pkg/meta -i EntityMgr -t pkg/meta/templates/recording -o pkg/meta/recording_mgr_gen.go -g
+
 yaccgen:
 	make -C ./yacc/console gen
 	make -C ./yacc/hostspec gen
