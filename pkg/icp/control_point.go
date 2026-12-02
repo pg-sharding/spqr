@@ -49,7 +49,7 @@ type ICPContextHolder interface {
 var (
 	/* Lets keep it simple - performance does not matter here */
 	mu           sync.Mutex
-	cpsMp        = map[string]func(ICPContextHolder){}
+	cpsMp        = map[string]func(ICPContextHolder) error{}
 	cpsContextMp = map[string]ICPContextHolder{}
 	cpsResetMp   = map[string]func(ICPContextHolder){}
 
@@ -57,28 +57,35 @@ var (
 )
 
 var (
-	defaultPanicAction = func(ICPContextHolder) {
+	defaultPanicAction = func(ICPContextHolder) error {
 		log.Fatal("reached control point")
+		return nil
 	}
 
-	defaultSleepAction = func(ICPContextHolder) {
+	defaultSleepAction = func(ICPContextHolder) error {
 		time.Sleep(1 * time.Minute)
+		return nil
 	}
 )
 
-func getAction(name string, a *spqrparser.ICPointAction) func(ICPContextHolder) {
+func getAction(name string, a *spqrparser.ICPointAction) func(ICPContextHolder) error {
 	switch a.Act {
 	case "panic":
 		return defaultPanicAction
+	case "error":
+		return func(ICPContextHolder) error {
+			return fmt.Errorf("injected error at control point %s", name)
+		}
 	case "sleep":
 		if a.Timeout == time.Duration(0) {
 			return defaultSleepAction
 		}
-		return func(ICPContextHolder) {
+		return func(ICPContextHolder) error {
 			time.Sleep(a.Timeout)
+			return nil
 		}
 	case "wait":
-		return func(c ICPContextHolder) {
+		return func(c ICPContextHolder) error {
 			log.Printf("reached control point '%s'\n", name)
 			cpsContextMp[name] = c
 			// nil is ok.
@@ -87,6 +94,7 @@ func getAction(name string, a *spqrparser.ICPointAction) func(ICPContextHolder) 
 				BlockedPIDs[c.CancelPID()] = struct{}{}
 				c.Wait()
 			}
+			return nil
 		}
 	default:
 		return defaultPanicAction
@@ -173,13 +181,12 @@ func ResetICP(name string) error {
 
 func CheckControlPoint(c ICPContextHolder, name string) error {
 	mu.Lock()
-	{
-		/* XXX: support more behaviour modes */
-		if act, ok := cpsMp[name]; ok {
-			spqrlog.Zero.Debug().Str("name", name).Msg("reached control point")
-			defer act(c)
-		}
-	}
+	/* XXX: support more behaviour modes */
+	act := cpsMp[name]
 	mu.Unlock()
+	if act != nil {
+		spqrlog.Zero.Debug().Str("name", name).Msg("reached control point")
+		return act(c)
+	}
 	return nil
 }

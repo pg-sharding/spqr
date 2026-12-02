@@ -1924,6 +1924,16 @@ func TestDistribution(t *testing.T) {
 
 	for _, tt := range []tcase{
 		{
+			query: "CREATE DISTRIBUTION error COLUMN TYPES integer;",
+			exp: &spqrparser.Create{
+				Element: &spqrparser.DistributionDefinition{
+					ID:       "error",
+					ColTypes: []string{"integer"},
+				},
+			},
+			err: nil,
+		},
+		{
 			query: "CREATE DISTRIBUTION db1 COLUMN TYPES integer;",
 			exp: &spqrparser.Create{
 				Element: &spqrparser.DistributionDefinition{

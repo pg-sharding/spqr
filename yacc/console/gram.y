@@ -243,7 +243,7 @@ func randomHex(n int) (string, error) {
 
 %token<str> SYSTEM RELOAD RESTART REBOOTSTRAP ROTATE
 
-%token<str> SECONDS WAIT PANIC SLEEP
+%token<str> SECONDS WAIT PANIC SLEEP ERROR
 
 %token<str> GRANT PRIVILEGES USAGE
 
@@ -621,6 +621,9 @@ reserved_keyword:
 	{
 		$$ = $1
 	} | ROUTE
+	{
+		$$ = $1
+	} | ERROR
 	{
 		$$ = $1
 	} | CREATE
@@ -2440,6 +2443,10 @@ opt_icp_action:
 	} | PANIC {
 		$$ = &ICPointAction{
 			Act: "panic",
+		}
+	} | ERROR {
+		$$ = &ICPointAction{
+			Act: "error",
 		}
 	} | /* empty */ {
 		$$ = &ICPointAction{

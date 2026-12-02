@@ -125,7 +125,7 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 		}
 
 		/* XXX: consider opt-in for doing this unconditionally */
-		if eagerCleanupGuc.Get(cl) {
+		if eagerCleanupGuc.Get(cl) && undoShards != nil {
 			/* If we managed to rollback tx on all shards, also cleanup two phase metadata */
 			if !anyErr {
 				if _, err := q.RemoveTXData(ctx, gid); err != nil {
@@ -181,6 +181,7 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 	if config.RouterConfig().EnableICP {
 		if err := icp.CheckControlPoint(cl, icp.TwoPhaseDecisionCP2); err != nil {
 			spqrlog.Zero.Info().Uint("client", cl.ID()).Str("txid", gid).Err(err).Msg("error while checking control point")
+			return txstatus.TXERR, err
 		}
 	}
 

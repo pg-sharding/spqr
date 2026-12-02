@@ -13,6 +13,7 @@ time_quantiles:
 world_shard_fallback: true
 show_notice_messages: true
 allow_two_phase_commit: true
+enable_icp: true
 use_coordinator_init: true
 notice_message_format: "{shard}"
 query_routing:
