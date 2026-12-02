@@ -60,6 +60,7 @@ test: schema_qual
 test: postprocessing
 test: virtual_func
 test: 2pc
+test: eager_cleanup_2pc
 test: xproto
 test: copy_to
 test: auto_linearize
