@@ -6,6 +6,8 @@ export PGDATABASE=regress
 export PGUSER=regress
 export PGSSLMODE=allow
 
+source ./isolation_utils.sh
+
 while ! pg_isready -p 6432 -U regress -d regress -h regress_router
 do
     echo "router still not responding"
@@ -15,25 +17,10 @@ done
 psql "host=regress_router port=6432 dbname=spqr-console user=regress" -c 'REGISTER ROUTER r1 ADDRESS "[regress_router]:7000"'
 psql "host=regress_router port=6432 dbname=spqr-console user=regress" -c 'REGISTER ROUTER r2 ADDRESS "[regress_router_2]:7000"'
 
-/postgres/src/test/isolation/pg_isolation_regress \
-    --inputdir /regress \
-    --outputdir /regress \
-    --user regress \
-    --dbname regress \
-    --host regress_router \
-    --port 6432 \
-    --create-role regress \
-    --use-existing \
-    --debug \
-    --schedule /regress/schedule
+run_tests "router" "regress_router" "6432"
+run_tests "console" "regress_router" "7432"
 
-./pg_regress_to_junit \
-    --suite "isolation-regress" \
-    --regression-out /regress/regression.out \
-    --diffs /regress/regression.diffs \
-    --output "${ISOLATION_REPORT:-/regress/test-reports/isolation/isolation-regress.xml}"
-
-if test -f /regress/regression.diffs;
-then
-    cat /regress/regression.diffs; exit 1;
+if test -s /regress/tests/combined.diffs; then
+    exit 1
 fi
+exit 0
