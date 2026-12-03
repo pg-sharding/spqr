@@ -196,6 +196,7 @@ gomock
 gomod
 goooal
 gorm
+gowrap
 goyacc
 Grac
 Greenplum
@@ -469,6 +470,7 @@ rclient
 rconn
 rdistr
 rebootstrap
+recordingmgrgen
 redmon
 regclass
 reloid
