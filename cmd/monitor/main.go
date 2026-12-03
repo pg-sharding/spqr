@@ -656,12 +656,23 @@ func findStuckPreparedTxs(ctx context.Context, shardData *config.DatatransferCon
 	for _, shardID := range shardIDs {
 		shardConf := shardData.ShardsData[shardID]
 		if err := func() error {
-			conn, err := connectWithTSA(ctx, shardConf, config.TargetSessionAttrsRW)
+			var conn *pgx.Conn
+			var err error
+			if routerHost != "" {
+				conn, err = connectRouter(ctx, config.TargetSessionAttrsPS, shardConf)
+			} else {
+				conn, err = connectWithTSA(ctx, shardConf, config.TargetSessionAttrsPS)
+			}
 			if err != nil {
-				return fmt.Errorf("could not connect to shard %q: %w", shardID, err)
+				return err
 			}
 			defer func() { _ = conn.Close(ctx) }()
 
+			if routerHost != "" {
+				if _, err := conn.Exec(ctx, fmt.Sprintf("SET __spqr__execute_on TO \"%s\"", shardID)); err != nil {
+					return fmt.Errorf("could not set shard to execute on in router: %w", err)
+				}
+			}
 			rows, err := conn.Query(ctx, `
 				SELECT gid, prepared, EXTRACT(EPOCH FROM (clock_timestamp() - prepared))
 				FROM pg_prepared_xacts
