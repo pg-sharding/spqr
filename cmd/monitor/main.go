@@ -660,11 +660,14 @@ func findStuckPreparedTxs(ctx context.Context, shardData *config.DatatransferCon
 			var err error
 			if routerHost != "" {
 				conn, err = connectRouter(ctx, config.TargetSessionAttrsRW, shardConf)
+				if err != nil {
+					return fmt.Errorf("could not connect to router: %w", shardID, err)
+				}
 			} else {
 				conn, err = connectWithTSA(ctx, shardConf, config.TargetSessionAttrsRW)
-			}
-			if err != nil {
-				return err
+				if err != nil {
+					return fmt.Errorf("could not connect to shard %q: %w", shardID, err)
+				}
 			}
 			defer func() { _ = conn.Close(ctx) }()
 
