@@ -298,6 +298,7 @@ var (
 
 					if routerHost != "" {
 						if _, err := conn.Exec(ctx, fmt.Sprintf("SET __spqr__execute_on TO \"%s\"", id)); err != nil {
+							_, _ = fmt.Printf("2;could not set execute on to \"%s\": %v", id, err)
 							return err
 						}
 					}
