@@ -37,11 +37,11 @@ func (srv *ShardServer) ExpandGang(_ pool.ConnAllocParams, _ kr.ShardKey, _ bool
 
 // DataPending implements Server.
 func (srv *ShardServer) DataPending() bool {
-	sh := *srv.shard.Load()
-	if sh == nil {
+	v := srv.shard.Load()
+	if v == nil {
 		return false
 	}
-	return sh.DataPending()
+	return (*v).DataPending()
 }
 
 func NewShardServer(spool pool.ConnectionProvider) *ShardServer {
