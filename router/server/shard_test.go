@@ -18,6 +18,12 @@ func TestName_NilShard(t *testing.T) {
 	assert.Equal(t, "", srv.Name())
 }
 
+func TestDataPending_NilShard(t *testing.T) {
+	srv := NewShardServer(nil)
+
+	assert.False(t, srv.DataPending())
+}
+
 func TestName_WithShard(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
