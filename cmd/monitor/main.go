@@ -659,9 +659,9 @@ func findStuckPreparedTxs(ctx context.Context, shardData *config.DatatransferCon
 			var conn *pgx.Conn
 			var err error
 			if routerHost != "" {
-				conn, err = connectRouter(ctx, config.TargetSessionAttrsPS, shardConf)
+				conn, err = connectRouter(ctx, config.TargetSessionAttrsRW, shardConf)
 			} else {
-				conn, err = connectWithTSA(ctx, shardConf, config.TargetSessionAttrsPS)
+				conn, err = connectWithTSA(ctx, shardConf, config.TargetSessionAttrsRW)
 			}
 			if err != nil {
 				return err
