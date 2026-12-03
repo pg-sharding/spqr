@@ -441,7 +441,13 @@ func init() {
 	checkCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
 	checkCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 	checkCmd.Flags().BoolVar(&simpleProtocol, "simple-protocol", true, "use simple protocol in queries")
+
 	check2PCCmd.Flags().DurationVar(&preparedTxMaxAge, "max-age", 5*time.Minute, "maximum age of a prepared transaction before it is reported")
+	check2PCCmd.Flags().StringVar(&routerHost, "host", "", "router hostname")
+	check2PCCmd.Flags().StringVar(&routerPort, "port", "6432", "router port")
+	check2PCCmd.Flags().StringVar(&routerUser, "user", "", "router username")
+	check2PCCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
+	check2PCCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 
 	recoverKeyRangesCmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check key ranges, do not delete anything")
 	recoverKeyRangesCmd.Flags().StringVar(&coordAddr, "coordinator-addr", "localhost:7003", "coordinator grpc api address")
@@ -650,12 +656,26 @@ func findStuckPreparedTxs(ctx context.Context, shardData *config.DatatransferCon
 	for _, shardID := range shardIDs {
 		shardConf := shardData.ShardsData[shardID]
 		if err := func() error {
-			conn, err := connectWithTSA(ctx, shardConf, config.TargetSessionAttrsRW)
-			if err != nil {
-				return fmt.Errorf("could not connect to shard %q: %w", shardID, err)
+			var conn *pgx.Conn
+			var err error
+			if routerHost != "" {
+				conn, err = connectRouter(ctx, config.TargetSessionAttrsRW, shardConf)
+				if err != nil {
+					return fmt.Errorf("could not connect to router: %w", err)
+				}
+			} else {
+				conn, err = connectWithTSA(ctx, shardConf, config.TargetSessionAttrsRW)
+				if err != nil {
+					return fmt.Errorf("could not connect to shard %q: %w", shardID, err)
+				}
 			}
 			defer func() { _ = conn.Close(ctx) }()
 
+			if routerHost != "" {
+				if _, err := conn.Exec(ctx, fmt.Sprintf("SET __spqr__execute_on TO \"%s\"", shardID)); err != nil {
+					return fmt.Errorf("could not set shard to execute on in router: %w", err)
+				}
+			}
 			rows, err := conn.Query(ctx, `
 				SELECT gid, prepared, EXTRACT(EPOCH FROM (clock_timestamp() - prepared))
 				FROM pg_prepared_xacts
