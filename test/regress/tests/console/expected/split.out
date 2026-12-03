@@ -28,8 +28,7 @@ SPLIT KEY RANGE krid3 FROM krid1 BY 5;
     split key range    
 -----------------------
  key range id -> krid3
- bound        ->      +
- 
+ bound        -> 5
 (2 rows)
 
 SHOW key_ranges(key_range_id, shard_id, distribution_id, lower_bound, locked);
@@ -109,15 +108,14 @@ SPLIT KEY RANGE krid9 FROM krid8 BY 10;
     split key range    
 -----------------------
  key range id -> krid9
- bound        ->      +
- 
+ bound        -> 10
 (2 rows)
 
 SPLIT KEY RANGE krid10 FROM krid9 BY 1073741623;
-     split key range      
---------------------------
+      split key range       
+----------------------------
  key range id -> krid10
- bound        -> ����\x03
+ bound        -> 1073741623
 (2 rows)
 
 SHOW key_ranges WHERE distribution_id = 'ds3' ORDER BY lower_bound;
