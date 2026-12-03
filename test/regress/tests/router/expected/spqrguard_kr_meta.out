@@ -108,10 +108,11 @@ NOTICE: send query to shard(s) : sh2
 
 \c spqr-console
 UNITE KEY RANGE kr1 WITH kr2;
-         merge key ranges         
+        unite key ranges
 ----------------------------------
- merge key range "kr2" into "kr1"
-(1 row)
+ key range id        -> kr1
+ merged key range id -> kr2
+(2 rows)
 
 \c regress
 SET __spqr__execute_on=sh1;
