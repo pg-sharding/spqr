@@ -478,10 +478,6 @@ func (lc *LocalInstanceMetadataMgr) CurrVal(ctx context.Context, seqName string)
 	return mgr.CurrVal(ctx, seqName)
 }
 
-func (lc *LocalInstanceMetadataMgr) XRecords() []*mtran.XRecord {
-	return nil
-}
-
 func (lc *LocalInstanceMetadataMgr) ApplyXRecords(ctx context.Context, records []*mtran.XRecord) error {
 	for _, record := range records {
 		if err := meta.ApplyXRecords(ctx, lc, record); err != nil {
