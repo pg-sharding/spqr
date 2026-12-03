@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -400,8 +401,9 @@ var (
 			}
 
 			var f *os.File
+			ids := slices.Sorted(maps.Keys(shardData.ShardsData))
 
-			for id := range shardData.ShardsData {
+			for _, id := range ids {
 				msgs, ok := issues[id]
 				if !ok || len(msgs) == 0 {
 					continue
