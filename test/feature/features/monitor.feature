@@ -1295,3 +1295,38 @@ Feature: spqr-monitor test
     ls /tmp/report.txt
     """
     Then command return code should be "2"
+
+  Scenario: spqr-monitor reports old prepared transactions through router
+    When I run SQL on host "shard1"
+    """
+    BEGIN;
+    SELECT txid_current();
+    PREPARE TRANSACTION 'monitor_stuck_2pc_gid';
+    """
+    Then command return code should be "0"
+
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-2pc --shard-data /spqr/test/feature/conf/shard_data.yaml --max-age 0s --host regress_router
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    (?s)2;stuck 2PC transactions older than 0s found:.*shard "sh1": gid "monitor_stuck_2pc_gid"
+    """
+
+    When I run SQL on host "shard1"
+    """
+    COMMIT PREPARED 'monitor_stuck_2pc_gid';
+    """
+    Then command return code should be "0"
+
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-2pc --shard-data /spqr/test/feature/conf/shard_data.yaml --max-age 0s --host regress_router
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    0;OK
+    """
