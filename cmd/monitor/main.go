@@ -441,7 +441,13 @@ func init() {
 	checkCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
 	checkCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 	checkCmd.Flags().BoolVar(&simpleProtocol, "simple-protocol", true, "use simple protocol in queries")
+
 	check2PCCmd.Flags().DurationVar(&preparedTxMaxAge, "max-age", 5*time.Minute, "maximum age of a prepared transaction before it is reported")
+	check2PCCmd.Flags().StringVar(&routerHost, "host", "", "router hostname")
+	check2PCCmd.Flags().StringVar(&routerPort, "port", "6432", "router port")
+	check2PCCmd.Flags().StringVar(&routerUser, "user", "", "router username")
+	check2PCCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
+	check2PCCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 
 	recoverKeyRangesCmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check key ranges, do not delete anything")
 	recoverKeyRangesCmd.Flags().StringVar(&coordAddr, "coordinator-addr", "localhost:7003", "coordinator grpc api address")
