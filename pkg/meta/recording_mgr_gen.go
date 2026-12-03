@@ -8,11 +8,6 @@ import (
 	"context"
 
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
-	"github.com/pg-sharding/spqr/pkg/models/kr"
-	"github.com/pg-sharding/spqr/pkg/models/rrelation"
-	"github.com/pg-sharding/spqr/pkg/models/topology"
-	"github.com/pg-sharding/spqr/qdb"
-	"github.com/pg-sharding/spqr/router/rfqn"
 )
 
 // gowrap template for RecordingEntityMgr method wrappers.
@@ -26,34 +21,6 @@ import (
 //
 // Regenerate with: make recordingmgrgen
 
-func (rec *RecordingEntityMgr) AddDataShard(ctx context.Context, shard *topology.DataShard, force bool, dryRun bool) (err error) {
-	if err := rec.EntityMgr.AddDataShard(ctx, shard, force, dryRun); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AddDataShard", shard, force, dryRun)
-}
-
-func (rec *RecordingEntityMgr) AlterDistributedRelation(ctx context.Context, id string, rel *distributions.DistributedRelation) (err error) {
-	if err := rec.EntityMgr.AlterDistributedRelation(ctx, id, rel); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AlterDistributedRelation", id, rel)
-}
-
-func (rec *RecordingEntityMgr) AlterDistributedRelationDistributionKey(ctx context.Context, id string, relationFQN *rfqn.RelationFQN, distributionKey []distributions.DistributionKeyEntry) (err error) {
-	if err := rec.EntityMgr.AlterDistributedRelationDistributionKey(ctx, id, relationFQN, distributionKey); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AlterDistributedRelationDistributionKey", id, relationFQN, distributionKey)
-}
-
-func (rec *RecordingEntityMgr) AlterDistributedRelationSchema(ctx context.Context, id string, relationFQN *rfqn.RelationFQN, schemaName string) (err error) {
-	if err := rec.EntityMgr.AlterDistributedRelationSchema(ctx, id, relationFQN, schemaName); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AlterDistributedRelationSchema", id, relationFQN, schemaName)
-}
-
 func (rec *RecordingEntityMgr) AlterDistributionAttach(ctx context.Context, id string, rels []*distributions.DistributedRelation) (err error) {
 	if err := rec.EntityMgr.AlterDistributionAttach(ctx, id, rels); err != nil {
 		return err
@@ -61,136 +28,9 @@ func (rec *RecordingEntityMgr) AlterDistributionAttach(ctx context.Context, id s
 	return rec.appendXRecord("AlterDistributionAttach", id, rels)
 }
 
-func (rec *RecordingEntityMgr) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) (err error) {
-	if err := rec.EntityMgr.AlterDistributionDetach(ctx, id, relationFQN); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AlterDistributionDetach", id, relationFQN)
-}
-
-func (rec *RecordingEntityMgr) AlterShardOptions(ctx context.Context, shardID string, options []topology.GenericOption) (err error) {
-	if err := rec.EntityMgr.AlterShardOptions(ctx, shardID, options); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AlterShardOptions", shardID, options)
-}
-
-func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distributions.Distribution) (qa1 []qdb.QdbStatement, err error) {
-	res, err := rec.EntityMgr.CreateDistribution(ctx, ds)
-	if err != nil {
-		var zero []qdb.QdbStatement
-		return zero, err
-	}
-	return res, rec.appendXRecord("CreateDistribution", ds)
-}
-
-func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (qa1 []qdb.QdbStatement, err error) {
-	res, err := rec.EntityMgr.CreateKeyRange(ctx, kr)
-	if err != nil {
-		var zero []qdb.QdbStatement
-		return zero, err
-	}
-	return res, rec.appendXRecord("CreateKeyRange", kr)
-}
-
-func (rec *RecordingEntityMgr) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, e []*rrelation.AutoIncrementEntry) (err error) {
-	if err := rec.EntityMgr.CreateReferenceRelation(ctx, r, e); err != nil {
-		return err
-	}
-	return rec.appendXRecord("CreateReferenceRelation", r, e)
-}
-
-func (rec *RecordingEntityMgr) CreateUniqueIndex(ctx context.Context, dsID string, idx *distributions.UniqueIndex) (err error) {
-	if err := rec.EntityMgr.CreateUniqueIndex(ctx, dsID, idx); err != nil {
-		return err
-	}
-	return rec.appendXRecord("CreateUniqueIndex", dsID, idx)
-}
-
-func (rec *RecordingEntityMgr) DropDistribution(ctx context.Context, id string) (err error) {
-	if err := rec.EntityMgr.DropDistribution(ctx, id); err != nil {
-		return err
-	}
-	return rec.appendXRecord("DropDistribution", id)
-}
-
-func (rec *RecordingEntityMgr) DropKeyRange(ctx context.Context, krid string) (qa1 []qdb.QdbStatement, err error) {
-	res, err := rec.EntityMgr.DropKeyRange(ctx, krid)
-	if err != nil {
-		var zero []qdb.QdbStatement
-		return zero, err
-	}
-	return res, rec.appendXRecord("DropKeyRange", krid)
-}
-
-func (rec *RecordingEntityMgr) DropKeyRangeAll(ctx context.Context) (err error) {
-	if err := rec.EntityMgr.DropKeyRangeAll(ctx); err != nil {
-		return err
-	}
-	return rec.appendXRecord("DropKeyRangeAll")
-}
-
-func (rec *RecordingEntityMgr) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (err error) {
-	if err := rec.EntityMgr.DropReferenceRelation(ctx, relationFQN); err != nil {
-		return err
-	}
-	return rec.appendXRecord("DropReferenceRelation", relationFQN)
-}
-
-func (rec *RecordingEntityMgr) DropSequence(ctx context.Context, name string, force bool) (err error) {
-	if err := rec.EntityMgr.DropSequence(ctx, name, force); err != nil {
-		return err
-	}
-	return rec.appendXRecord("DropSequence", name, force)
-}
-
-func (rec *RecordingEntityMgr) DropShard(ctx context.Context, id string) (err error) {
-	if err := rec.EntityMgr.DropShard(ctx, id); err != nil {
-		return err
-	}
-	return rec.appendXRecord("DropShard", id)
-}
-
-func (rec *RecordingEntityMgr) DropUniqueIndex(ctx context.Context, idxID string) (err error) {
-	if err := rec.EntityMgr.DropUniqueIndex(ctx, idxID); err != nil {
-		return err
-	}
-	return rec.appendXRecord("DropUniqueIndex", idxID)
-}
-
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {
 	if err := rec.EntityMgr.RenameKeyRange(ctx, krid, kridNew); err != nil {
 		return err
 	}
 	return rec.appendXRecord("RenameKeyRange", krid, kridNew)
-}
-
-func (rec *RecordingEntityMgr) SetShardOptions(ctx context.Context, shardID string, options []topology.GenericOption) (err error) {
-	if err := rec.EntityMgr.SetShardOptions(ctx, shardID, options); err != nil {
-		return err
-	}
-	return rec.appendXRecord("SetShardOptions", shardID, options)
-}
-
-func (rec *RecordingEntityMgr) Split(ctx context.Context, split *kr.SplitKeyRange) (err error) {
-	if err := rec.EntityMgr.Split(ctx, split); err != nil {
-		return err
-	}
-	return rec.appendXRecord("Split", split)
-}
-
-func (rec *RecordingEntityMgr) Unite(ctx context.Context, unite *kr.UniteKeyRange) (err error) {
-	if err := rec.EntityMgr.Unite(ctx, unite); err != nil {
-		return err
-	}
-	return rec.appendXRecord("Unite", unite)
-}
-
-func (rec *RecordingEntityMgr) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) (qa1 []qdb.QdbStatement, err error) {
-	res, err := rec.EntityMgr.UpdateKeyRange(ctx, kr)
-	if err != nil {
-		var zero []qdb.QdbStatement
-		return zero, err
-	}
-	return res, rec.appendXRecord("UpdateKeyRange", kr)
 }

@@ -62,20 +62,14 @@ type KeyRangeMgr interface {
 	ListKeyRanges(ctx context.Context, distribution string) ([]*KeyRange, error)
 	ListAllKeyRanges(ctx context.Context) ([]*KeyRange, error)
 	ListKeyRangeLocks(ctx context.Context) ([]string, error)
-	//meta:write
 	CreateKeyRange(ctx context.Context, kr *KeyRange) ([]qdb.QdbStatement, error)
-	//meta:write
 	UpdateKeyRange(ctx context.Context, kr *KeyRange) ([]qdb.QdbStatement, error)
 	LockKeyRange(ctx context.Context, krid string) (*KeyRange, error)
 	UnlockKeyRange(ctx context.Context, krid string) error
-	//meta:write
 	Split(ctx context.Context, split *SplitKeyRange) error
-	//meta:write
 	Unite(ctx context.Context, unite *UniteKeyRange) error
 	Move(ctx context.Context, move *MoveKeyRange, ch icp.ICPContextHolder) error
-	//meta:write
 	DropKeyRange(ctx context.Context, krid string) ([]qdb.QdbStatement, error)
-	//meta:write
 	DropKeyRangeAll(ctx context.Context) error
 	BatchMoveKeyRange(ctx context.Context, req *BatchMoveKeyRange, issuer *tasks.MoveTaskGroupIssuer, ch icp.ICPContextHolder) error
 	RedistributeKeyRange(ctx context.Context, req *RedistributeKeyRange, ch icp.ICPContextHolder) error
