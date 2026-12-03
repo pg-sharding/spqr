@@ -85,6 +85,33 @@ func (c *ExistsAggregate) Init(_ int) error {
 
 var _ AggregateState = &ExistsAggregate{}
 
+type BoolAndAggregate struct {
+	v []byte
+}
+
+func NewBoolAndAggregate() AggregateState {
+	return &BoolAndAggregate{}
+}
+
+func (c *BoolAndAggregate) Aggregate(v []byte) error {
+	c.v = bytes.Clone(BoolAnd(c.v, v))
+	return nil
+}
+
+func (c *BoolAndAggregate) Finalize() any {
+	if len(c.v) == 1 && (c.v[0] == 't' || c.v[0] == 1) {
+		return "t"
+	}
+	return "f"
+}
+
+func (c *BoolAndAggregate) Init(_ int) error {
+	c.v = []byte{'t'}
+	return nil
+}
+
+var _ AggregateState = &BoolAndAggregate{}
+
 type SumAggregate struct {
 	oid    int
 	seen   bool
@@ -150,7 +177,7 @@ func EngineV2AggregateFunction(n string) bool {
 	}
 }
 
-func CreateAggregate(name string, _ []lyx.Node) (AggregateState, error) {
+func CreateAggregate(name string, _ []lyx.Node) (AggregateState, *spqrerror.SpqrError) {
 	switch strings.ToLower(name) {
 	case CountAgg:
 		return &CountAggregate{}, nil

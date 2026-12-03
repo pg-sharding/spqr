@@ -283,6 +283,20 @@ func (qr *ProxyQrouter) addSortToPlan(
 	return p, nil
 }
 
+func createPostProcAgg(name string, args []lyx.Node) (engine.AggregateState, *spqrerror.SpqrError) {
+	/* That's okay. */
+	if !engine.EngineV2AggregateFunction(name) {
+		return nil,
+			spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
+				"not supported query aggregate function")
+	}
+	aggState, err := engine.CreateAggregate(name, args)
+	if err != nil {
+		return nil, err
+	}
+	return aggState, nil
+}
+
 func (qr *ProxyQrouter) addAggregateToPlan(
 	_ context.Context,
 	rm *rmeta.RoutingMetadataContext,
@@ -327,6 +341,10 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 				if engine.EngineV2AggregateFunction(strings.ToLower(string(q.Type))) {
 					anyAgg = true
 				}
+			case *lyx.AExprNot:
+				if sublink, ok := q.Arg.(*lyx.SubLink); ok && sublink.Type == lyx.ExistsSubLink {
+					anyAgg = true
+				}
 			default:
 			}
 		}
@@ -339,40 +357,43 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 		aggStates := make([]engine.AggregateState, 0)
 		var aggregateErr error
 
-		/* Current implementation restriction is all-aggregate in query result relation
-		target list. Check that.  */
+		/* Current implementation restriction is
+		all-aggregate in query result relation target list or its negation. Check that.  */
 		for i, tle := range stmt.TargetList {
 			switch q := tle.(type) {
 			case *lyx.FuncApplication:
 
-				/* thats ok */
-				if !engine.EngineV2AggregateFunction(q.Name) {
-					return nil,
-						spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
-							"not supported query aggregate function").
-							Detail(fmt.Sprintf("target list entry index %d, function name %s", i, q.Name))
-				} else {
-					aggState, err := engine.CreateAggregate(q.Name, q.Args)
-					if err != nil {
-						return nil, err
-					}
-					aggStates = append(aggStates, aggState)
+				state, err := createPostProcAgg(q.Name, q.Args)
+				if err != nil {
+					return nil, err.
+						Detail(fmt.Sprintf("target list entry index %d, function name %s", i, q.Name))
 				}
+
+				aggStates = append(aggStates, state)
+
 			case *lyx.SubLink:
-				/* thats ok */
-				aggType := strings.ToLower(string(q.Type))
-				if !engine.EngineV2AggregateFunction(aggType) {
+
+				state, err := createPostProcAgg(string(q.Type), nil)
+				if err != nil {
+					return nil, err.
+						Detail(fmt.Sprintf("target list entry index %d, sublink %s", i, string(q.Type)))
+				}
+
+				aggStates = append(aggStates, state)
+
+			case *lyx.AExprNot:
+				/* XXX: SPQR currently dispatches shard aggregate queries as-is,
+				so beware that we cannot perform smart in-router postprocessing here */
+
+				sublink, ok := q.Arg.(*lyx.SubLink)
+				if !ok || sublink.Type != lyx.ExistsSubLink {
 					return nil,
 						spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
-							"not supported query aggregate function").
-							Detail(fmt.Sprintf("target list entry index %d, sublink %s", i, string(q.Type)))
-				} else {
-					aggState, err := engine.CreateAggregate(aggType, nil)
-					if err != nil {
-						return nil, err
-					}
-					aggStates = append(aggStates, aggState)
+							"malformed query for aggregate: unexpected non-aggregate function in target list").
+							Detail(fmt.Sprintf("target list entry index %d, type %T", i, q))
 				}
+				/* XXX: change to generic create agg using agg function here */
+				aggStates = append(aggStates, engine.NewBoolAndAggregate())
 			default:
 				/* everything else is unexpected */
 				return nil,
