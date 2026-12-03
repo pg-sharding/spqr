@@ -219,8 +219,38 @@ WITH first_insert AS (
 SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert ORDER BY i;
 ROLLBACK;
 
+\c spqr-console
+CREATE DISTRIBUTION ds2 COLUMN TYPES integer;
+CREATE KEY RANGE FROM 0 ROUTE TO sh2 FOR DISTRIBUTION ds2;
+CREATE DISTRIBUTED RELATION source_relation (a) FOR DISTRIBUTION ds1;
+ALTER DISTRIBUTION ds1 DETACH RELATION table2;
+ALTER DISTRIBUTION ds2 ATTACH RELATION table2 DISTRIBUTION KEY a;
+
+\c regress
+CREATE TABLE source_relation(a INT);
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO off;
+WITH d AS (INSERT INTO source_relation (a) VALUES (31) RETURNING a) INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+ROLLBACK;
+
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO on;
+WITH d AS (INSERT INTO source_relation (a) VALUES (31) RETURNING a) INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+ROLLBACK;
+
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO off;
+WITH d AS (INSERT INTO source_relation (a) VALUES (41) RETURNING a) INSERT INTO source_relation (a) SELECT a + 100 FROM d RETURNING a;
+ROLLBACK;
+
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO on;
+WITH d AS (INSERT INTO source_relation (a) VALUES (41) RETURNING a) INSERT INTO source_relation (a) SELECT a + 100 FROM d RETURNING a;
+ROLLBACK;
+
 DROP TABLE table1;
 DROP TABLE table2;
+DROP TABLE source_relation;
 DROP TABLE ref_rel_1;
 
 
