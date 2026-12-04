@@ -3063,6 +3063,7 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 	keepAliveCh, err := q.cli.KeepAlive(keepAliveCtx, leaseGrantResp.ID)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("etcdqdb: lease keep alive failed")
+		cancel()
 		return err
 	}
 
@@ -3092,14 +3093,12 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 	stat, err := tx.Commit()
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("etcdqdb: failed to commit task group lock")
-		cancel()
 		return err
 	}
 
 	if !stat.Succeeded {
 		_, err := q.cli.Revoke(ctx, leaseGrantResp.ID)
 		if err != nil {
-			cancel()
 			return err
 		}
 		return spqrerror.New(spqrerror.SPQR_UNEXPECTED, "lock is already taken")
