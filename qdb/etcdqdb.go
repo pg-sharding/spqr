@@ -3059,17 +3059,14 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 	// client will continue sending keep alive requests to the etcd server, but will drop responses
 	// until there is capacity on the channel to send more responses.
 
-	keepAliveCtx, cancel := context.WithCancel(ctx)
-	keepAliveCh, err := q.cli.KeepAlive(keepAliveCtx, leaseGrantResp.ID)
+	keepAliveCh, err := q.cli.KeepAlive(ctx, leaseGrantResp.ID)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("etcdqdb: lease keep alive failed")
-		cancel()
 		return err
 	}
 
 	// okay, we acquired lock, time to spawn keep alive channel
 	go func() {
-		defer cancel()
 		for resp := range keepAliveCh {
 			spqrlog.Zero.Debug().
 				Str("task group id", tgId).
@@ -3079,8 +3076,8 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 
 			if config.CoordinatorConfig().EnableICP {
 				if err := icp.CheckControlPoint(nil, icp.EtcdKeepALiveCP); err != nil {
-					spqrlog.Zero.Info().Str("cp", icp.EtcdKeepALiveCP).Err(err).Msg("got error from icp, closing keepalive")
-					cancel()
+					spqrlog.Zero.Info().Str("cp", icp.EtcdKeepALiveCP).Err(err).Msg("got error from icp, revoke lease")
+					_, _ = q.cli.Revoke(ctx, leaseGrantResp.ID)
 				}
 			}
 		}
