@@ -315,12 +315,25 @@ var (
 				shardIDs = append(shardIDs, id)
 
 				if err := func() error {
-					conn, err := connectWithTSA(ctx, shardConf, "prefer-standby")
+					var conn *pgx.Conn
+					var err error
+					if routerHost != "" {
+						conn, err = connectRouter(ctx, "prefer-standby", shardConf)
+					} else {
+						conn, err = connectWithTSA(ctx, shardConf, "prefer-standby")
+					}
 					if err != nil {
 						_, _ = fmt.Printf("2;could not connect to shard \"%s\": %v", id, err)
 						return err
 					}
 					defer func() { _ = conn.Close(ctx) }()
+
+					if routerHost != "" {
+						if _, err := conn.Exec(ctx, fmt.Sprintf("SET __spqr__execute_on TO \"%s\"", id)); err != nil {
+							_, _ = fmt.Printf("2;could not set execute on to \"%s\": %v", id, err)
+							return err
+						}
+					}
 
 					rows, err := conn.Query(ctx, query, relNames)
 					if err != nil {
@@ -454,7 +467,13 @@ func init() {
 	recoverKeyRangesCmd.Flags().StringVar(&coordinatorCfgPath, "coordinator-config", "", "path to coordinator config file")
 
 	verifyKeyRangeCmd.Flags().StringVarP(&keyRangeId, "key-range", "k", "", "ID of the key range to check")
+
 	checkMigrationsCmd.Flags().StringVar(&stateFilePath, "file", "", "result file path")
+	checkMigrationsCmd.Flags().StringVar(&routerHost, "host", "", "router hostname")
+	checkMigrationsCmd.Flags().StringVar(&routerPort, "port", "6432", "router port")
+	checkMigrationsCmd.Flags().StringVar(&routerUser, "user", "", "router username")
+	checkMigrationsCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
+	checkMigrationsCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 
 	rootCmd.PersistentFlags().StringVarP(&shardDataFilePath, "shard-data", "c", "/etc/spqr/shard-data.yaml", "path to shard data config")
 	rootCmd.PersistentFlags().StringArrayVar(&qdbAddrs, "etcd-addr", []string{"localhost:2389"}, "etcd address to retrieve metadata")
