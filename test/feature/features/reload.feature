@@ -107,3 +107,27 @@ Feature: Config reloading works
     """
     1
     """
+
+  @pure_pg
+  Scenario: Log filename reload works
+    Given cluster environment is
+    """
+    ROUTER_CONFIG=/spqr/test/feature/conf/router_with_incorrect_password.yaml
+    """
+    Given cluster is up and running
+    When I run command on host "router"
+    """
+    test ! -e /tmp/spqr-reloaded.log && echo 'log_filename: /tmp/spqr-reloaded.log' >> "$ROUTER_CONFIG"
+    """
+    Then command return code should be "0"
+    When I reload configuration on host "router"
+    And I run SQL on host "router" as user "regress"
+    """
+    SELECT 1
+    """
+    Then command return code should be "0"
+    When I run command on host "router"
+    """
+    timeout 5s sh -c 'until test -s /tmp/spqr-reloaded.log; do sleep 0.1; done'
+    """
+    Then command return code should be "0"
