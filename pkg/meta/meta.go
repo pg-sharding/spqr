@@ -890,6 +890,9 @@ func processAlterSystemSet(name, val string) (*tupleslot.TupleTableSlot, error) 
 		/* XXX: maybe better to use default */
 		return nil, spqrerror.New(spqrerror.SPQR_UNEXPECTED, "autoconf file is not configured")
 	}
+	if err := session.ValidateAutoConfGUC(name, val); err != nil {
+		return nil, err
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
 		return nil, err
