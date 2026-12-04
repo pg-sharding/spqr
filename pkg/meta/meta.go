@@ -761,7 +761,7 @@ func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityM
 			return nil, err
 		}
 		dataShard := topology.NewDataShard(stmt.Id, config.DataShard, options)
-		if err := topology.ValidateDataShardHosts(ctx, dataShard); err != nil {
+		if err := dataShard.ValidateHosts(ctx, config.RouterConfig().ValidateShardHostsOnAdd); err != nil {
 			return nil, err
 		}
 
