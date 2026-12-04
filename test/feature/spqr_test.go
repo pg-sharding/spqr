@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -907,28 +908,39 @@ func (tctx *testContext) stepWaitPostgresqlToRespond(host string) error {
 }
 
 func (tctx *testContext) stepIReloadConfigurationOnHost(ctx context.Context, host string) error {
-	db, err := tctx.getPostgresqlConnection(shardUser, host+"-admin")
+	service := host + "-admin"
+	reload := "ALTER SYSTEM RELOAD"
+	lastReload := "SHOW instance (reload_time)"
+	if strings.HasPrefix(host, spqrShardName) {
+		service = host
+		reload = "SELECT pg_reload_conf()"
+		lastReload = "SELECT pg_conf_load_time()::text"
+	}
+
+	db, err := tctx.getPostgresqlConnection(shardUser, service)
 	if err != nil {
-		return fmt.Errorf("connect to router console on host %q: %w", host, err)
+		return fmt.Errorf("connect to %q: %w", service, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, postgresqlQueryTimeout)
 	defer cancel()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("get connection to %q: %w", service, err)
+	}
+	defer func() { _ = conn.Close() }()
+
 	readReloadTime := func(ctx context.Context) (string, error) {
 		var reloadTime string
-		err := db.QueryRowContext(ctx, "SHOW instance (reload_time)").Scan(&reloadTime)
+		err := conn.QueryRowContext(ctx, lastReload).Scan(&reloadTime)
 		return reloadTime, err
 	}
 	previous, err := readReloadTime(ctx)
 	if err != nil {
-		return fmt.Errorf("read reload_time on host %q before SIGHUP: %w", host, err)
+		return fmt.Errorf("read reload time on host %q before SIGHUP: %w", host, err)
 	}
 
-	code, _, err := tctx.composer.RunCommandJSON(host, []string{"pkill", "-HUP", "-x", "spqr-router"}, commandExecutionTimeout)
-	if err != nil {
-		return fmt.Errorf("send SIGHUP to spqr-router on host %q: %w", host, err)
-	}
-	if code != 0 {
-		return fmt.Errorf("sending SIGHUP to spqr-router on host %q exited with code %d", host, code)
+	if _, err := conn.ExecContext(ctx, reload); err != nil {
+		return fmt.Errorf("reload configuration on host %q: %w", host, err)
 	}
 
 	err = retry.Do(ctx, retry.NewConstant(100*time.Millisecond), func(ctx context.Context) error {
@@ -1081,6 +1093,39 @@ func (tctx *testContext) stepIExecuteSQL(host string, body *godog.DocString) err
 
 	err := tctx.executePostgresql(host, query)
 	return err
+}
+
+func (tctx *testContext) stepWriteFileOnHost(path, host string, body *godog.DocString) error {
+	return tctx.composer.WriteFile(host, path, []byte(body.Content+"\n"))
+}
+
+func (tctx *testContext) stepIReplaceInRouterConfig(pattern, host string, body *godog.DocString) error {
+	expression, err := regexp.Compile(pattern)
+	if err != nil {
+		return err
+	}
+	code, output, err := tctx.composer.RunCommandJSON(host, []string{"printenv", "ROUTER_CONFIG"}, commandExecutionTimeout)
+	if err != nil {
+		return fmt.Errorf("read ROUTER_CONFIG on host %q: %w", host, err)
+	}
+	path := strings.TrimSpace(output)
+	if code != 0 || path == "" {
+		return fmt.Errorf("ROUTER_CONFIG is unset on host %q", host)
+	}
+
+	file, err := tctx.composer.GetFile(host, path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	contents, err := io.ReadAll(file)
+	if err != nil {
+		return err
+	}
+	if len(expression.FindAllIndex(contents, 2)) != 1 {
+		return fmt.Errorf("expected one match for %q in %s on host %q", pattern, path, host)
+	}
+	return tctx.composer.WriteFile(host, path, expression.ReplaceAll(contents, []byte(body.Content)))
 }
 
 func (tctx *testContext) stepFileOnHostShouldMatch(path string, node string, matcher string, body *godog.DocString) (err error) {
@@ -1735,6 +1780,8 @@ func InitializeScenario(s *godog.ScenarioContext, t *testing.T, debug bool) {
 	s.Step(`^qdb should not contain key range moves$`, tctx.stepQDBShouldNotContainKRMoves)
 	s.Step(`^key range moves in qdb should match (\w+)$`, tctx.stepKeyRangeMovesShouldMatch)
 	s.Step(`^SQL error on host "([^"]*)" should match (\w+)$`, tctx.stepErrorShouldMatch)
+	s.Step(`^I write file "([^"]*)" on host "([^"]*)"$`, tctx.stepWriteFileOnHost)
+	s.Step(`^I replace "([^"]*)" in router configuration on host "([^"]*)"$`, tctx.stepIReplaceInRouterConfig)
 	s.Step(`^file "([^"]*)" on host "([^"]*)" should match (\w+)$`, tctx.stepFileOnHostShouldMatch)
 	s.Step(`^I wait for host "([^"]*)" to respond$`, tctx.stepWaitPostgresqlToRespond)
 	s.Step(`^I wait for coordinator "([^"]*)" to take control$`, tctx.stepCoordinatorShouldTakeControl)
