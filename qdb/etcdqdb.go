@@ -3060,33 +3060,15 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 	// until there is capacity on the channel to send more responses.
 
 	keepAliveCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	keepAliveCh, err := q.cli.KeepAlive(keepAliveCtx, leaseGrantResp.ID)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("etcdqdb: lease keep alive failed")
 		return err
 	}
 
-	if holder == "" {
-		holder = "no_holder_id"
-	}
-	tx := q.cli.Txn(ctx).If(clientv3util.KeyMissing(taskGroupLockNodePath(tgId))).Then(clientv3.OpPut(taskGroupLockNodePath(tgId), holder, clientv3.WithLease(clientv3.LeaseID(leaseGrantResp.ID))))
-	stat, err := tx.Commit()
-	if err != nil {
-		spqrlog.Zero.Error().Err(err).Msg("etcdqdb: failed to commit task group lock")
-		return err
-	}
-
-	if !stat.Succeeded {
-		_, err := q.cli.Revoke(ctx, leaseGrantResp.ID)
-		if err != nil {
-			return err
-		}
-		return spqrerror.New(spqrerror.SPQR_UNEXPECTED, "lock is already taken")
-	}
-
 	// okay, we acquired lock, time to spawn keep alive channel
 	go func() {
+		defer cancel()
 		for resp := range keepAliveCh {
 			spqrlog.Zero.Debug().
 				Str("task group id", tgId).
@@ -3102,6 +3084,26 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 			}
 		}
 	}()
+
+	if holder == "" {
+		holder = "no_holder_id"
+	}
+	tx := q.cli.Txn(ctx).If(clientv3util.KeyMissing(taskGroupLockNodePath(tgId))).Then(clientv3.OpPut(taskGroupLockNodePath(tgId), holder, clientv3.WithLease(clientv3.LeaseID(leaseGrantResp.ID))))
+	stat, err := tx.Commit()
+	if err != nil {
+		spqrlog.Zero.Error().Err(err).Msg("etcdqdb: failed to commit task group lock")
+		cancel()
+		return err
+	}
+
+	if !stat.Succeeded {
+		_, err := q.cli.Revoke(ctx, leaseGrantResp.ID)
+		if err != nil {
+			cancel()
+			return err
+		}
+		return spqrerror.New(spqrerror.SPQR_UNEXPECTED, "lock is already taken")
+	}
 
 	return nil
 }
