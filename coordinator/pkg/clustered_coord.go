@@ -2112,6 +2112,22 @@ func (qc *ClusteredCoordinator) executeMoveTaskGroup(ctx context.Context, taskGr
 		return err
 	}
 
+	taskGroupWatchCtx, taskGroupWatchCancel := context.WithCancel(ctx)
+	defer taskGroupWatchCancel()
+	go func() {
+		for {
+			if taskGroupWatchCtx.Err() != nil {
+				return
+			}
+			locked, err := qc.db.CheckTaskGroupLocked(taskGroupWatchCtx, taskGroup.ID)
+			if err == nil && !locked {
+				spqrlog.Zero.Info().Str("id", taskGroup.ID).Msg("task group lock lost, stopping")
+				_ = qc.StopMoveTaskGroup(taskGroupWatchCtx, taskGroup.ID, false)
+			}
+			time.Sleep(10 * time.Second)
+		}
+	}()
+
 	var delayedError error
 	for {
 		if taskGroup.CurrentTask == nil {

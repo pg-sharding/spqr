@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pg-sharding/spqr/router/rfqn"
+	spqrparser "github.com/pg-sharding/spqr/yacc/console"
 )
 
 type ShardKey struct {
@@ -104,14 +105,14 @@ func NewShard(id string, hosts []string, options []GenericOption) *Shard {
 	}
 }
 
-var (
-	ColumnTypeVarchar           = "varchar"
-	ColumnTypeVarcharHashed     = "varchar hashed"
-	ColumnTypeVarcharDeprecated = "_varchar"
-	ColumnTypeInteger           = "integer"
-	ColumnTypeUinteger          = "uinteger"
-	ColumnTypeUUID              = "uuid"
-	ColumnTypeUUIDHashed        = "uuid hashed"
+const (
+	ColumnTypeVarchar           = spqrparser.ColumnTypeVarchar
+	ColumnTypeVarcharHashed     = spqrparser.ColumnTypeVarcharHashed
+	ColumnTypeVarcharDeprecated = spqrparser.ColumnTypeVarcharDeprecated
+	ColumnTypeInteger           = spqrparser.ColumnTypeInteger
+	ColumnTypeUinteger          = spqrparser.ColumnTypeUinteger
+	ColumnTypeUUID              = spqrparser.ColumnTypeUUID
+	ColumnTypeUUIDHashed        = spqrparser.ColumnTypeUUIDHashed
 )
 
 type TypedColRef struct {

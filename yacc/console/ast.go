@@ -600,6 +600,16 @@ const (
 
 const DefaultKeyRangeSuffix = "DEFAULT"
 
+const (
+	ColumnTypeVarchar           = "varchar"
+	ColumnTypeVarcharHashed     = "varchar hashed"
+	ColumnTypeVarcharDeprecated = "_varchar"
+	ColumnTypeInteger           = "integer"
+	ColumnTypeUinteger          = "uinteger"
+	ColumnTypeUUID              = "uuid"
+	ColumnTypeUUIDHashed        = "uuid hashed"
+)
+
 // Statement represents a statement.
 type Statement interface {
 	iStatement()
