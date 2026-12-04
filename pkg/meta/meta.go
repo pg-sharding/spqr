@@ -1449,9 +1449,10 @@ func ProcMetadataCommand(ctx context.Context,
 		}
 
 		tts := &tupleslot.TupleTableSlot{
-			Desc: engine.GetVPHeader("merge key ranges"),
+			Desc: engine.GetVPHeader("unite key ranges"),
 		}
-		tts.WriteDataRow(fmt.Sprintf("merge key range \"%v\" into \"%v\"", uniteKeyRange.AppendageKeyRangeID, uniteKeyRange.BaseKeyRangeID))
+		tts.WriteDataRow(fmt.Sprintf("key range id        -> %v", uniteKeyRange.BaseKeyRangeID))
+		tts.WriteDataRow(fmt.Sprintf("merged key range id -> %v", uniteKeyRange.AppendageKeyRangeID))
 		return tts, nil
 	case *spqrparser.Alter:
 		return processAlter(ctx, stmt.Element, mgr)

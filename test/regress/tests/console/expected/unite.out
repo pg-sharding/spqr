@@ -46,10 +46,11 @@ ALTER DISTRIBUTION ds1 ATTACH RELATION test DISTRIBUTION KEY id;
 UNITE KEY RANGE krid1 WITH krid3;
 ERROR:  failed to unite non-adjacent key ranges
 UNITE KEY RANGE krid1 WITH krid2;
-           merge key ranges           
---------------------------------------
- merge key range "krid2" into "krid1"
-(1 row)
+       unite key ranges       
+------------------------------
+ key range id        -> krid1
+ merged key range id -> krid2
+(2 rows)
 
 SHOW key_ranges(key_range_id, shard_id, distribution_id, lower_bound, locked);
  key_range_id | shard_id | distribution_id | lower_bound | locked 
@@ -91,10 +92,11 @@ UNLOCK KEY RANGE krid5;
 
 -- reverse order
 UNITE KEY RANGE krid3 WITH krid1;
-           merge key ranges           
---------------------------------------
- merge key range "krid1" into "krid3"
-(1 row)
+       unite key ranges       
+------------------------------
+ key range id        -> krid3
+ merged key range id -> krid1
+(2 rows)
 
 SHOW key_ranges(key_range_id, shard_id, distribution_id, lower_bound, locked);
  key_range_id | shard_id | distribution_id | lower_bound | locked 
