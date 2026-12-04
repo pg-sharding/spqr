@@ -174,7 +174,7 @@ func (ds *DataShard) Infos() *HostsInfo {
 		/* There is a possibility of concurrent parsing, we don't care though */
 
 		/* XXX: we silently ignore errors here for backwards compatibility sake */
-		parsedHosts, _ := retrieveHostsFromOptions(hi.Options)
+		parsedHosts, _ := HostsFromOptions(hi.Options)
 
 		info := &HostsInfo{
 			Options: hi.Options,
@@ -194,7 +194,7 @@ func (ds *DataShard) HostsAZ() []config.Host {
 	return ds.Infos().Hosts
 }
 
-func retrieveHostsFromOptions(options []GenericOption) ([]config.Host, error) {
+func HostsFromOptions(options []GenericOption) ([]config.Host, error) {
 	var hosts []config.Host
 	for _, opt := range options {
 		if opt.Name == "host" {
@@ -278,7 +278,7 @@ func GenericOptionsToProto(options []GenericOption, hostsWithAZ bool) ([]*proto.
 
 	if !hostsWithAZ {
 		for action, options := range hostsByActions {
-			hosts, err := retrieveHostsFromOptions(options)
+			hosts, err := HostsFromOptions(options)
 			if err != nil {
 				return nil, err
 			}

@@ -3,8 +3,9 @@ package coord
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -121,16 +122,13 @@ func (lc *Coordinator) SyncReferenceRelations(ctx context.Context, relationFQNs 
 
 // AddDataShard implements meta.EntityMgr.
 func (lc *Coordinator) AddDataShard(ctx context.Context, shard *topology.DataShard, force bool, dryRun bool) error {
-	for _, opt := range shard.Options() {
-		if opt.Name == "host" {
-			if _, err := topology.ParseSingleHostSpec(opt.Arg); err != nil {
-				return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid host format: expected 'host:port[:availability_zone]', actually '%s'", opt.Arg)
-			}
-		}
+	hosts, err := topology.HostsFromOptions(shard.Options())
+	if err != nil {
+		return err
 	}
 
 	if !force {
-		if err := lc.checkShardMigration(ctx, shard); err != nil {
+		if err := lc.checkShardMigration(ctx, shard, hosts, dryRun || config.RouterConfig().ValidateShardHostsOnAdd); err != nil {
 			return err
 		}
 	}
@@ -1754,44 +1752,54 @@ func (lc *Coordinator) GetTwoPhaseTxMetaStorage(ctx context.Context) ([]string, 
 	return lc.qdb.GetTxMetaStorage(ctx)
 }
 
-func (lc *Coordinator) checkShardMigration(ctx context.Context, shard *topology.DataShard) error {
-	user := ""
-	host := ""
-	port := ""
-	dbname := ""
-	password := ""
+func (lc *Coordinator) checkShardMigration(ctx context.Context, shard *topology.DataShard, hosts []config.Host, requireReachable bool) error {
+	if len(hosts) == 0 {
+		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "shard %q has no valid hosts configured", shard.ID)
+	}
 
+	params := url.Values{"sslmode": {"disable"}}
 	for _, opt := range shard.Options() {
-		if opt.Name == "user" {
-			user = opt.Arg
-		}
-		if opt.Name == "host" {
-			groups := strings.Split(opt.Arg, ":")
-			host = groups[0]
-			port = groups[1]
-		}
-		if opt.Name == "dbname" {
-			dbname = opt.Arg
-		}
-		if opt.Name == "password" {
-			password = opt.Arg
+		switch opt.Name {
+		case "user", "dbname", "password":
+			params.Set(opt.Name, opt.Arg)
 		}
 	}
 
-	connConfig, err := pgx.ParseConfig(fmt.Sprintf(
-		"user=%s host=%s port=%s dbname=%s password=%s",
-		user, host, port, dbname, password),
-	)
-	if err != nil {
-		return err
+	var conn *pgx.Conn
+	for _, host := range slices.Backward(hosts) {
+		dsn := url.URL{Scheme: "postgres", Host: host.Address, RawQuery: params.Encode()}
+		cfg, err := pgx.ParseConfig(dsn.String())
+		if err != nil {
+			return err
+		}
+		cfg.TLSConfig, err = shard.TLS().Init(cfg.Host)
+		if err != nil {
+			return err
+		}
+
+		// Once TCP succeeds, TLS and PostgreSQL errors must still reject the shard.
+		var reachedHost bool
+		dial := cfg.DialFunc
+		if cfg.ConnectTimeout == 0 {
+			dial = (&net.Dialer{Timeout: topology.ShardHostValidationTimeout}).DialContext
+		}
+		cfg.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := dial(ctx, network, addr)
+			if err == nil {
+				reachedHost = true
+			}
+			return c, err
+		}
+		conn, err = pgx.ConnectConfig(ctx, cfg)
+		if err == nil {
+			break
+		}
+		if requireReachable || reachedHost || ctx.Err() != nil {
+			return err
+		}
 	}
-	connConfig.TLSConfig, err = shard.TLS().Init(host)
-	if err != nil {
-		return err
-	}
-	conn, err := pgx.ConnectConfig(ctx, connConfig)
-	if err != nil {
-		return err
+	if conn == nil {
+		return nil
 	}
 	defer func() { _ = conn.Close(ctx) }()
 
