@@ -107,3 +107,47 @@ Feature: Config reloading works
     """
     1
     """
+
+  @pure_pg
+  Scenario: Frontend rules reload works
+    Given cluster environment is
+    """
+    ROUTER_CONFIG=/spqr/test/feature/conf/router_with_incorrect_password.yaml
+    """
+    Given cluster is up and running
+    When I run command on host "router"
+    """
+    psql -h localhost -p 6432 -U regress -d regress -c 'SELECT 1' 2>&1
+    """
+    Then command return code should be "0"
+    When I run command on host "router"
+    """
+    sed -i '/^frontend_rules:$/a\
+      - db: regress\
+        usr: regress\
+        pool_mode: TRANSACTION\
+        auth_rule:\
+          auth_method: notok' "$ROUTER_CONFIG"
+    """
+    Then command return code should be "0"
+    When I reload configuration on host "router"
+    And I run command on host "router"
+    """
+    psql -h localhost -p 6432 -U regress -d regress -c 'SELECT 1' 2>&1
+    """
+    Then command return code should be "2"
+    And command output should match regexp
+    """
+    user regress regress blocked
+    """
+    When I run command on host "router"
+    """
+    sed -i 's/auth_method: notok/auth_method: ok/' "$ROUTER_CONFIG"
+    """
+    Then command return code should be "0"
+    When I reload configuration on host "router"
+    And I run command on host "router"
+    """
+    psql -h localhost -p 6432 -U regress -d regress -c 'SELECT 1' 2>&1
+    """
+    Then command return code should be "0"
