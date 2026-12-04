@@ -84,7 +84,7 @@ func (srv *ShardServer) Reset() error {
 	// todo there are no shard writes, so use rLock
 	v := srv.shard.Load()
 	if v == nil {
-		return ErrShardUnavailable
+		return spqrerror.Newf(spqrerror.SPQR_NO_DATASHARD, "reset shard connection: %s", ErrShardUnavailable)
 	}
 
 	err := srv.pool.Put(*v)
@@ -131,7 +131,7 @@ func (srv *ShardServer) Send(query pgproto3.FrontendMessage) error {
 	v := srv.shard.Load()
 
 	if v == nil {
-		return ErrShardUnavailable
+		return spqrerror.Newf(spqrerror.SPQR_NO_DATASHARD, "send to shard: %s", ErrShardUnavailable)
 	}
 	spqrlog.Zero.Trace().
 		Uint("single-shard", (*v).ID()).
@@ -145,7 +145,7 @@ func (srv *ShardServer) Send(query pgproto3.FrontendMessage) error {
 func (srv *ShardServer) SendShard(query pgproto3.FrontendMessage, shkey kr.ShardKey) error {
 	v := srv.shard.Load()
 	if v == nil {
-		return ErrShardUnavailable
+		return spqrerror.Newf(spqrerror.SPQR_NO_DATASHARD, "send to shard %q: %s", shkey.Name, ErrShardUnavailable)
 	}
 	localKey := (*v).SHKey().Name
 	if localKey != shkey.Name {
@@ -214,7 +214,7 @@ func (srv *ShardServer) Receive(*planopts.PlanOpts) (pgproto3.BackendMessage, ui
 func (srv *ShardServer) ReceiveShard(shardId uint) (pgproto3.BackendMessage, error) {
 	v := srv.shard.Load()
 	if v == nil {
-		return nil, ErrShardUnavailable
+		return nil, spqrerror.Newf(spqrerror.SPQR_NO_DATASHARD, "receive from shard: %s", ErrShardUnavailable)
 	}
 	if (*v).ID() != shardId {
 		return nil, spqrerror.NewByCode(spqrerror.SPQR_NO_DATASHARD)
@@ -227,7 +227,7 @@ func (srv *ShardServer) ReceiveShard(shardId uint) (pgproto3.BackendMessage, err
 func (srv *ShardServer) Cleanup(rule *config.FrontendRule) error {
 	v := srv.shard.Load()
 	if v == nil {
-		return ErrShardUnavailable
+		return spqrerror.Newf(spqrerror.SPQR_NO_DATASHARD, "clean up shard connection: %s", ErrShardUnavailable)
 	}
 	return srv.cleanupLockFree(*v, rule)
 }
@@ -235,7 +235,7 @@ func (srv *ShardServer) Cleanup(rule *config.FrontendRule) error {
 // TODO : unit tests
 func (srv *ShardServer) cleanupLockFree(v shard.ShardHostInstance, rule *config.FrontendRule) error {
 	if v == nil {
-		return ErrShardUnavailable
+		return spqrerror.Newf(spqrerror.SPQR_NO_DATASHARD, "clean up shard connection (missing host): %s", ErrShardUnavailable)
 	}
 	return v.Cleanup(rule)
 }
@@ -244,7 +244,7 @@ func (srv *ShardServer) cleanupLockFree(v shard.ShardHostInstance, rule *config.
 func (srv *ShardServer) Cancel() error {
 	v := srv.shard.Load()
 	if v == nil {
-		return ErrShardUnavailable
+		return spqrerror.Newf(spqrerror.SPQR_NO_DATASHARD, "cancel shard query: %s", ErrShardUnavailable)
 	}
 	return (*v).Cancel()
 }
