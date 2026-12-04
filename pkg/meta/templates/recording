@@ -1,0 +1,32 @@
+// gowrap template for RecordingEntityMgr method wrappers.
+//
+// Generates a wrapper method for every EntityMgr method marked with the
+// //meta:write doc-comment. The wrapper calls the underlying manager and,
+// only if the call succeeded, records the operation as an XRecord so it can
+// be replayed on commit.
+//
+// The struct itself (RecordingEntityMgr) lives in recording_mgr.go.
+//
+// Regenerate with: make recordingmgrgen
+{{ range $method := .Interface.Methods }}{{ if has "//meta:write" $method.Doc }}
+func (rec *RecordingEntityMgr) {{ $method.Declaration }} {
+{{- if $method.ReturnsError }}
+	{{- if gt (len $method.Results) 1 }}
+	res, err := rec.EntityMgr.{{ $method.Call }}
+	if err != nil {
+		var zero {{ (index $method.Results 0).Type }}
+		return zero, err
+	}
+	return res, rec.appendXRecord("{{ $method.Name }}"{{ range $i, $p := $method.Params }}{{ if gt $i 0 }}, {{ $p.Name }}{{ end }}{{ end }})
+	{{- else }}
+	if err := rec.EntityMgr.{{ $method.Call }}; err != nil {
+		return err
+	}
+	return rec.appendXRecord("{{ $method.Name }}"{{ range $i, $p := $method.Params }}{{ if gt $i 0 }}, {{ $p.Name }}{{ end }}{{ end }})
+	{{- end }}
+{{- else }}
+	{{- /* writes must return error; fail loudly at generation time */ -}}
+	{{- fail (printf "method %s is marked //meta:write but does not return error" $method.Name) }}
+{{- end }}
+}
+{{ end }}{{ end }}

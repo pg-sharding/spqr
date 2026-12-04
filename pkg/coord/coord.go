@@ -32,8 +32,6 @@ type Coordinator struct {
 	qdb         qdb.XQDB
 	dcs         qdb.DCStateKeeper
 	maxTxnBatch uint16
-
-	xrecords []*mtran.XRecord
 }
 
 var _ meta.EntityMgr = &Coordinator{}
@@ -43,8 +41,6 @@ func NewCoordinator(q qdb.XQDB, d qdb.DCStateKeeper, maxTxnBatch uint16) Coordin
 		qdb:         q,
 		dcs:         d,
 		maxTxnBatch: maxTxnBatch,
-
-		xrecords: make([]*mtran.XRecord, 0),
 	}
 }
 
@@ -56,7 +52,7 @@ func (lc *Coordinator) Snapshot() meta.EntityMgr {
 }
 
 func (lc *Coordinator) XRecords() []*mtran.XRecord {
-	return lc.xrecords
+	return nil
 }
 
 func (lc *Coordinator) StartupFinished() bool {
@@ -654,10 +650,6 @@ func (lc *Coordinator) DropBalancerTask(ctx context.Context) error {
 
 // RenameKeyRange implements meta.EntityMgr.
 func (lc *Coordinator) RenameKeyRange(ctx context.Context, krID string, krIDNew string) error {
-	if err := lc.appendXRecord("RenameKeyRange", krID, krIDNew); err != nil {
-		return err
-	}
-
 	if _, err := lc.GetKeyRange(ctx, krIDNew); err == nil {
 		return spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, fmt.Sprintf("key range '%s' already exists", krIDNew))
 	}
@@ -970,7 +962,6 @@ func (lc *Coordinator) ListKeyRanges(ctx context.Context, distribution string) (
 // Returns:
 // - error: an error if the write operation fails.
 func (lc *Coordinator) WriteMoveTaskGroup(ctx context.Context, taskGroup *tasks.MoveTaskGroup) error {
-
 	if err := lc.qdb.WriteMoveTaskGroup(ctx, taskGroup.ID, tasks.TaskGroupToDb(taskGroup), taskGroup.TotalKeys, tasks.MoveTaskToDb(taskGroup.CurrentTask)); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to write move task group")
 		return err
@@ -1323,10 +1314,6 @@ func (lc *Coordinator) UnlockKeyRangeOps(ctx context.Context, keyRangeID string)
 // Returns:
 // - error: an error if the alteration operation fails.
 func (lc *Coordinator) AlterDistributionAttach(ctx context.Context, id string, rels []*distributions.DistributedRelation) error {
-	if err := lc.appendXRecord("AlterDistributionAttach", id, rels); err != nil {
-		return err
-	}
-
 	ds, err := lc.qdb.GetDistribution(ctx, id)
 	if err != nil {
 		return err
@@ -1851,15 +1838,6 @@ func (lc *Coordinator) checkShardMigration(ctx context.Context, shard *topology.
 		}
 	}
 
-	return nil
-}
-
-func (lc *Coordinator) appendXRecord(methodName string, args ...any) error {
-	xrec, err := meta.MakeXRecord(methodName, args...)
-	if err != nil {
-		return err
-	}
-	lc.xrecords = append(lc.xrecords, xrec)
 	return nil
 }
 

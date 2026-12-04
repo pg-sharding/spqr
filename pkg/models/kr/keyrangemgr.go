@@ -74,5 +74,6 @@ type KeyRangeMgr interface {
 	BatchMoveKeyRange(ctx context.Context, req *BatchMoveKeyRange, issuer *tasks.MoveTaskGroupIssuer, ch icp.ICPContextHolder) error
 	RedistributeKeyRange(ctx context.Context, req *RedistributeKeyRange, ch icp.ICPContextHolder) error
 	RebalanceDistribution(ctx context.Context, req *RebalanceDistribution) error
+	//meta:write
 	RenameKeyRange(ctx context.Context, krid, kridNew string) error
 }

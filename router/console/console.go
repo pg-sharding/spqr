@@ -140,6 +140,13 @@ func (l *LocalInstanceConsole) ExecuteMetadataQuery(
 			return err
 		}
 		mgr = l.entityMgr
+	case *spqrparser.Commit:
+		mgr, cf, err = coord.DistributedMgr(ctx, l.entityMgr)
+		if err != nil {
+			return err
+		}
+		defer cf()
+		sess.SetMgr(mgr)
 	default:
 		if err := gc.CheckGrants(catalog.RoleAdmin, rc.Rule()); err != nil {
 			return err

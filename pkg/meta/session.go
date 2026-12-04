@@ -48,7 +48,7 @@ func (s *ConsoleSession) Begin(ctx context.Context) error {
 		return fmt.Errorf("there is already a transaction in progress")
 	}
 
-	txMgr := s.mgr.Snapshot()
+	txMgr := NewRecordingEntityMgr(s.mgr.Snapshot())
 	if err := txMgr.Begin(ctx); err != nil {
 		return err
 	}
