@@ -108,7 +108,7 @@ NOTICE: send query to shard(s) : sh2
 
 \c spqr-console
 UNITE KEY RANGE kr1 WITH kr2;
-      unite key ranges
+      unite key ranges      
 ----------------------------
  key range id        -> kr1
  merged key range id -> kr2
