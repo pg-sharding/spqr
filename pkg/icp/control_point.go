@@ -36,6 +36,8 @@ const (
 	AfterMoveCP                 = "after_move_cp"
 	AfterUniteKeyRangeCP        = "after_unite_key_range_cp"
 	CopyReferenceRelationDataCP = "copy_reference_relation_data_cp"
+
+	EtcdKeepALiveCP = "etcd_keepalive_cp"
 )
 
 type ICPContextHolder interface {
@@ -130,7 +132,8 @@ func DefineICP(name string, a *spqrparser.ICPointAction) error {
 		AfterRouterUpdateKeyRangeCP, AfterUnlockKeyRangeCP, AfterRenameKeyRangeCP,
 		AfterSplitKeyRangeCP, AfterMoveCP, AfterUniteKeyRangeCP,
 		BeforeInsertCP, AfterInsertCP, AfterDeleteQueryCP,
-		AwaitPidCP, TwoPhaseAfterRecordMembersCP, TwoPhaseAfterCommitCP:
+		AwaitPidCP, TwoPhaseAfterRecordMembersCP, TwoPhaseAfterCommitCP,
+		EtcdKeepALiveCP:
 		/* OK */
 	default:
 		return fmt.Errorf("unknown control point name %s", name)
@@ -157,7 +160,8 @@ func ResetICP(name string) error {
 		AfterRouterUpdateKeyRangeCP, AfterUnlockKeyRangeCP, AfterRenameKeyRangeCP,
 		AfterSplitKeyRangeCP, AfterMoveCP, AfterUniteKeyRangeCP,
 		BeforeInsertCP, AfterInsertCP, AfterDeleteQueryCP,
-		AwaitPidCP, TwoPhaseAfterRecordMembersCP, TwoPhaseAfterCommitCP:
+		AwaitPidCP, TwoPhaseAfterRecordMembersCP, TwoPhaseAfterCommitCP,
+		EtcdKeepALiveCP:
 		/* OK */
 
 		f, ok := cpsResetMp[name]

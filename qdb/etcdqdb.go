@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/pg-sharding/spqr/coordinator/statistics"
+	"github.com/pg-sharding/spqr/pkg/config"
+	"github.com/pg-sharding/spqr/pkg/icp"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/router/rfqn"
 
@@ -3057,7 +3059,9 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 	// client will continue sending keep alive requests to the etcd server, but will drop responses
 	// until there is capacity on the channel to send more responses.
 
-	keepAliveCh, err := q.cli.KeepAlive(ctx, leaseGrantResp.ID)
+	keepAliveCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	keepAliveCh, err := q.cli.KeepAlive(keepAliveCtx, leaseGrantResp.ID)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("etcdqdb: lease keep alive failed")
 		return err
@@ -3089,6 +3093,13 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 				Uint64("raft-term", resp.RaftTerm).
 				Int64("lease-id", int64(resp.ID)).
 				Msg("etcd keep alive channel")
+
+			if config.CoordinatorConfig().EnableICP {
+				if err := icp.CheckControlPoint(nil, icp.EtcdKeepALiveCP); err != nil {
+					spqrlog.Zero.Info().Str("cp", icp.EtcdKeepALiveCP).Err(err).Msg("got error from icp, closing keepalive")
+					cancel()
+				}
+			}
 		}
 	}()
 

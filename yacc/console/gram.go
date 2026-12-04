@@ -15,7 +15,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"github.com/pg-sharding/lyx/lyx"
-	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/spqr/router/rfqn"
 	"math"
 	"strings"
@@ -31,7 +30,7 @@ func randomHex(n int) (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
-//line gram.y:33
+//line gram.y:32
 type yySymType struct {
 	yys          int
 	str          string
@@ -455,7 +454,7 @@ const yyEofCode = 1
 const yyErrCode = 2
 const yyInitialStackSize = 16
 
-//line gram.y:2513
+//line gram.y:2512
 
 //line yacctab:1
 var yyExca = [...]int16{
@@ -1457,257 +1456,257 @@ yydefault:
 
 	case 1:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:391
+//line gram.y:390
 		{
 			setParseTree(yylex, yyDollar[1].statementList)
 		}
 	case 2:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:398
+//line gram.y:397
 		{
 			yyVAL.statementList = []Statement{yyDollar[1].statement}
 		}
 	case 3:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:401
+//line gram.y:400
 		{
 			yyVAL.statementList = append(yyDollar[1].statementList, yyDollar[3].statement)
 		}
 	case 4:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:408
+//line gram.y:407
 		{
 		}
 	case 5:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:409
+//line gram.y:408
 		{
 		}
 	case 6:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:413
+//line gram.y:412
 		{
 			yyVAL.statement = nil
 		}
 	case 7:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:418
+//line gram.y:417
 		{
 			yyVAL.statement = yyDollar[1].create
 		}
 	case 8:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:422
+//line gram.y:421
 		{
 			yyVAL.statement = yyDollar[1].create
 		}
 	case 9:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:426
+//line gram.y:425
 		{
 			yyVAL.statement = yyDollar[1].trace
 		}
 	case 10:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:430
+//line gram.y:429
 		{
 			yyVAL.statement = yyDollar[1].stoptrace
 		}
 	case 11:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:434
+//line gram.y:433
 		{
 			yyVAL.statement = yyDollar[1].drop
 		}
 	case 12:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:438
+//line gram.y:437
 		{
 			yyVAL.statement = yyDollar[1].lock
 		}
 	case 13:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:442
+//line gram.y:441
 		{
 			yyVAL.statement = yyDollar[1].unlock
 		}
 	case 14:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:446
+//line gram.y:445
 		{
 			yyVAL.statement = yyDollar[1].show
 		}
 	case 15:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:450
+//line gram.y:449
 		{
 			yyVAL.statement = yyDollar[1].help
 		}
 	case 16:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:454
+//line gram.y:453
 		{
 			yyVAL.statement = yyDollar[1].kill
 		}
 	case 17:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:458
+//line gram.y:457
 		{
 			yyVAL.statement = yyDollar[1].listen
 		}
 	case 18:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:462
+//line gram.y:461
 		{
 			yyVAL.statement = yyDollar[1].shutdown
 		}
 	case 19:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:466
+//line gram.y:465
 		{
 			yyVAL.statement = yyDollar[1].split
 		}
 	case 20:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:470
+//line gram.y:469
 		{
 			yyVAL.statement = yyDollar[1].move
 		}
 	case 21:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:474
+//line gram.y:473
 		{
 			yyVAL.statement = yyDollar[1].redistribute
 		}
 	case 22:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:478
+//line gram.y:477
 		{
 			yyVAL.statement = yyDollar[1].rebalance
 		}
 	case 23:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:482
+//line gram.y:481
 		{
 			yyVAL.statement = yyDollar[1].unite
 		}
 	case 24:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:486
+//line gram.y:485
 		{
 			yyVAL.statement = yyDollar[1].register_router
 		}
 	case 25:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:490
+//line gram.y:489
 		{
 			yyVAL.statement = yyDollar[1].unregister_router
 		}
 	case 26:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:494
+//line gram.y:493
 		{
 			yyVAL.statement = yyDollar[1].alter
 		}
 	case 27:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:498
+//line gram.y:497
 		{
 			yyVAL.statement = yyDollar[1].invalidate
 		}
 	case 28:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:502
+//line gram.y:501
 		{
 			yyVAL.statement = yyDollar[1].retryMoveTaskGroup
 		}
 	case 29:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:506
+//line gram.y:505
 		{
 			yyVAL.statement = yyDollar[1].stopMoveTaskGroup
 		}
 	case 30:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:510
+//line gram.y:509
 		{
 			yyVAL.statement = yyDollar[1].stopRebalance
 		}
 	case 31:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:514
+//line gram.y:513
 		{
 			yyVAL.statement = yyDollar[1].sync_reference_tables
 		}
 	case 32:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:518
+//line gram.y:517
 		{
 			yyVAL.statement = yyDollar[1].alter_reference_table_storage
 		}
 	case 33:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:522
+//line gram.y:521
 		{
 			yyVAL.statement = yyDollar[1].alter
 		}
 	case 34:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:525
+//line gram.y:524
 		{
 			yyVAL.statement = yyDollar[1].icp
 		}
 	case 35:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:528
+//line gram.y:527
 		{
 			yyVAL.statement = yyDollar[1].grant
 		}
 	case 36:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:531
+//line gram.y:530
 		{
 			yyVAL.statement = yyDollar[1].rename
 		}
 	case 37:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:534
+//line gram.y:533
 		{
 			yyVAL.statement = yyDollar[1].begin
 		}
 	case 38:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:537
+//line gram.y:536
 		{
 			yyVAL.statement = yyDollar[1].commit
 		}
 	case 39:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:540
+//line gram.y:539
 		{
 			yyVAL.statement = yyDollar[1].rollback
 		}
 	case 40:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:543
+//line gram.y:542
 		{
 			yyVAL.statement = yyDollar[1].call
 		}
 	case 41:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:548
+//line gram.y:547
 		{
 			yyVAL.uinteger = uint(yyDollar[1].uinteger)
 		}
 	case 42:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:553
+//line gram.y:552
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 43:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:555
+//line gram.y:554
 		{
 			if yyDollar[1].uinteger > uint(math.MaxInt64) {
 				yylex.Error(SIGNED_INT_RANGE_ERROR)
@@ -1720,7 +1719,7 @@ yydefault:
 		}
 	case 44:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:564
+//line gram.y:563
 		{
 			if yyDollar[2].uinteger > uint(-math.MinInt64) {
 				yylex.Error(SIGNED_INT_RANGE_ERROR)
@@ -1733,823 +1732,823 @@ yydefault:
 		}
 	case 45:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:576
+//line gram.y:575
 		{
 			yyVAL.str = string(yyDollar[1].str)
 		}
 	case 46:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:579
+//line gram.y:578
 		{
 			yyVAL.str = string(yyDollar[1].str)
 		}
 	case 47:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:582
+//line gram.y:581
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 48:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:588
+//line gram.y:587
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 49:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:591
+//line gram.y:590
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 50:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:594
+//line gram.y:593
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 51:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:597
+//line gram.y:596
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 52:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:600
+//line gram.y:599
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 53:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:603
+//line gram.y:602
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 54:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:606
+//line gram.y:605
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 55:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:609
+//line gram.y:608
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 56:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:612
+//line gram.y:611
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 57:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:615
+//line gram.y:614
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 58:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:618
+//line gram.y:617
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 59:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:621
+//line gram.y:620
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 60:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:624
+//line gram.y:623
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 61:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:627
+//line gram.y:626
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 62:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:630
+//line gram.y:629
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 63:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:633
+//line gram.y:632
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 64:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:636
+//line gram.y:635
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 65:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:639
+//line gram.y:638
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 66:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:642
+//line gram.y:641
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 67:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:645
+//line gram.y:644
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 68:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:648
+//line gram.y:647
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 69:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:651
+//line gram.y:650
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 70:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:654
+//line gram.y:653
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 71:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:657
+//line gram.y:656
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 72:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:660
+//line gram.y:659
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 73:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:663
+//line gram.y:662
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 74:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:666
+//line gram.y:665
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 75:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:669
+//line gram.y:668
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 76:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:672
+//line gram.y:671
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 77:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:675
+//line gram.y:674
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 78:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:678
+//line gram.y:677
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 79:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:681
+//line gram.y:680
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 80:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:684
+//line gram.y:683
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 81:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:687
+//line gram.y:686
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 82:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:690
+//line gram.y:689
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 83:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:693
+//line gram.y:692
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 84:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:696
+//line gram.y:695
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 85:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:699
+//line gram.y:698
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 86:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:702
+//line gram.y:701
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 87:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:705
+//line gram.y:704
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 88:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:708
+//line gram.y:707
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 89:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:711
+//line gram.y:710
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 90:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:714
+//line gram.y:713
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 91:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:717
+//line gram.y:716
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 92:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:720
+//line gram.y:719
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 93:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:723
+//line gram.y:722
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 94:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:726
+//line gram.y:725
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 95:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:729
+//line gram.y:728
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 96:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:732
+//line gram.y:731
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 97:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:735
+//line gram.y:734
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 98:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:738
+//line gram.y:737
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 99:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:741
+//line gram.y:740
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 100:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:744
+//line gram.y:743
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 101:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:747
+//line gram.y:746
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 102:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:750
+//line gram.y:749
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 103:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:753
+//line gram.y:752
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 104:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:756
+//line gram.y:755
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 105:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:759
+//line gram.y:758
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 106:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:762
+//line gram.y:761
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 107:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:765
+//line gram.y:764
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 108:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:768
+//line gram.y:767
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 109:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:771
+//line gram.y:770
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 110:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:774
+//line gram.y:773
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 111:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:777
+//line gram.y:776
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 112:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:780
+//line gram.y:779
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 113:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:783
+//line gram.y:782
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 114:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:786
+//line gram.y:785
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 115:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:789
+//line gram.y:788
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 116:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:792
+//line gram.y:791
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 117:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:795
+//line gram.y:794
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 118:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:798
+//line gram.y:797
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 119:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:801
+//line gram.y:800
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 120:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:804
+//line gram.y:803
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 121:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:807
+//line gram.y:806
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 122:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:810
+//line gram.y:809
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 123:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:813
+//line gram.y:812
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 124:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:816
+//line gram.y:815
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 125:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:819
+//line gram.y:818
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 126:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:822
+//line gram.y:821
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 127:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:825
+//line gram.y:824
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 128:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:828
+//line gram.y:827
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 129:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:831
+//line gram.y:830
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 130:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:834
+//line gram.y:833
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 131:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:837
+//line gram.y:836
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 132:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:840
+//line gram.y:839
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 133:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:843
+//line gram.y:842
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 134:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:846
+//line gram.y:845
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 135:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:849
+//line gram.y:848
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 136:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:852
+//line gram.y:851
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 137:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:855
+//line gram.y:854
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 138:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:858
+//line gram.y:857
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 139:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:861
+//line gram.y:860
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 140:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:864
+//line gram.y:863
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 141:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:867
+//line gram.y:866
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 142:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:870
+//line gram.y:869
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 143:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:873
+//line gram.y:872
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 144:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:876
+//line gram.y:875
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 145:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:879
+//line gram.y:878
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 146:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:882
+//line gram.y:881
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 147:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:885
+//line gram.y:884
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 148:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:888
+//line gram.y:887
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 149:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:891
+//line gram.y:890
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 150:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:894
+//line gram.y:893
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 151:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:897
+//line gram.y:896
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 152:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:900
+//line gram.y:899
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 153:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:903
+//line gram.y:902
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 154:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:906
+//line gram.y:905
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 155:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:909
+//line gram.y:908
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 156:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:912
+//line gram.y:911
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 157:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:915
+//line gram.y:914
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 158:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:918
+//line gram.y:917
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 159:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:921
+//line gram.y:920
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 160:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:924
+//line gram.y:923
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 161:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:927
+//line gram.y:926
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 162:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:930
+//line gram.y:929
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 163:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:933
+//line gram.y:932
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 164:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:936
+//line gram.y:935
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 165:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:939
+//line gram.y:938
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 166:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:942
+//line gram.y:941
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 167:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:945
+//line gram.y:944
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 168:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:948
+//line gram.y:947
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 169:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:951
+//line gram.y:950
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 170:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:954
+//line gram.y:953
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 171:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:957
+//line gram.y:956
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 172:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:963
+//line gram.y:962
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 173:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:965
+//line gram.y:964
 		{
 			yyVAL.str = ""
 		}
 	case 174:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:969
+//line gram.y:968
 		{
 			yyVAL.str = string(yyDollar[1].str)
 		}
 	case 175:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:972
+//line gram.y:971
 		{
 			yyVAL.str = string(yyDollar[1].str)
 		}
 	case 176:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:983
+//line gram.y:982
 		{
 			yyVAL.qnameList = []*rfqn.RelationFQN{yyDollar[1].qname}
 		}
 	case 177:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:984
+//line gram.y:983
 		{
 			yyVAL.qnameList = append(yyDollar[1].qnameList, yyDollar[3].qname)
 		}
 	case 178:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:990
+//line gram.y:989
 		{
 			yyVAL.qname = &rfqn.RelationFQN{RelationName: yyDollar[1].str}
 		}
 	case 179:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:994
+//line gram.y:993
 		{
 			yyVAL.qname = &rfqn.RelationFQN{RelationName: yyDollar[1].str}
 		}
 	case 180:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:998
+//line gram.y:997
 		{
 			yyVAL.qname = &rfqn.RelationFQN{RelationName: yyDollar[3].str, SchemaName: yyDollar[1].str}
 		}
 	case 181:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1005
+//line gram.y:1004
 		{
 			yyVAL.colref = &lyx.ColumnRef{
 				ColName: yyDollar[1].str,
@@ -2557,13 +2556,13 @@ yydefault:
 		}
 	case 182:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1013
+//line gram.y:1012
 		{
 			yyVAL.colreflist = append(yyDollar[1].colreflist, yyDollar[3].colref)
 		}
 	case 183:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1015
+//line gram.y:1014
 		{
 			yyVAL.colreflist = []*lyx.ColumnRef{
 				yyDollar[1].colref,
@@ -2571,7 +2570,7 @@ yydefault:
 		}
 	case 184:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1026
+//line gram.y:1025
 		{
 			yyVAL.expr = &lyx.AExprSConst{
 				Value: yyDollar[1].str,
@@ -2579,7 +2578,7 @@ yydefault:
 		}
 	case 185:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1031
+//line gram.y:1030
 		{
 			/*
 			 * Integer literals are intentionally represented as string constants.
@@ -2590,25 +2589,25 @@ yydefault:
 		}
 	case 186:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1050
+//line gram.y:1049
 		{
 			yyVAL.expr = yyDollar[1].expr
 		}
 	case 187:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1051
+//line gram.y:1050
 		{
 			yyVAL.expr = yyDollar[2].expr
 		}
 	case 188:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1056
+//line gram.y:1055
 		{
 			yyVAL.expr = yyDollar[1].expr
 		}
 	case 189:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1058
+//line gram.y:1057
 		{
 			/* column ref */
 			yyVAL.expr = &lyx.ColumnRef{
@@ -2618,19 +2617,19 @@ yydefault:
 		}
 	case 190:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1077
+//line gram.y:1076
 		{
 			yyVAL.expr = yyDollar[2].expr
 		}
 	case 191:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1079
+//line gram.y:1078
 		{
 			yyVAL.expr = yyDollar[2].expr
 		}
 	case 192:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1081
+//line gram.y:1080
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2640,7 +2639,7 @@ yydefault:
 		}
 	case 193:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1089
+//line gram.y:1088
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2650,7 +2649,7 @@ yydefault:
 		}
 	case 194:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1097
+//line gram.y:1096
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2660,7 +2659,7 @@ yydefault:
 		}
 	case 195:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1106
+//line gram.y:1105
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2670,7 +2669,7 @@ yydefault:
 		}
 	case 196:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1114
+//line gram.y:1113
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2680,7 +2679,7 @@ yydefault:
 		}
 	case 197:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1122
+//line gram.y:1121
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2690,7 +2689,7 @@ yydefault:
 		}
 	case 198:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1138
+//line gram.y:1137
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2700,7 +2699,7 @@ yydefault:
 		}
 	case 199:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1147
+//line gram.y:1146
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2710,7 +2709,7 @@ yydefault:
 		}
 	case 200:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1155
+//line gram.y:1154
 		{
 			yyVAL.expr = &lyx.AExprOp{
 				Left:  yyDollar[1].expr,
@@ -2720,25 +2719,25 @@ yydefault:
 		}
 	case 201:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1163
+//line gram.y:1162
 		{
 			yyVAL.expr = &lyx.AExprNot{Arg: yyDollar[2].expr}
 		}
 	case 202:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1170
+//line gram.y:1169
 		{
 			yyVAL.where = &lyx.AExprEmpty{}
 		}
 	case 203:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1174
+//line gram.y:1173
 		{
 			yyVAL.where = yyDollar[2].expr
 		}
 	case 204:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1181
+//line gram.y:1180
 		{
 			switch v := strings.ToLower(string(yyDollar[1].str)); v {
 			case DatabasesStr, RoutersStr, PoolsStr,
@@ -2760,44 +2759,44 @@ yydefault:
 		}
 	case 205:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1199
+//line gram.y:1198
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 206:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1201
+//line gram.y:1200
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 207:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1203
+//line gram.y:1202
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 208:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1205
+//line gram.y:1204
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 209:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1211
+//line gram.y:1210
 		{
 			yyVAL.str = string(yyDollar[1].str)
 		}
 	case 210:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1214
+//line gram.y:1213
 		{
 
 			yyVAL.str = string("task")
 		}
 	case 211:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1219
+//line gram.y:1218
 		{
 			switch v := string(yyDollar[1].str); v {
 			case BackendStr:
@@ -2808,43 +2807,43 @@ yydefault:
 		}
 	case 212:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1229
+//line gram.y:1228
 		{
 			yyVAL.bool = true
 		}
 	case 213:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1229
+//line gram.y:1228
 		{
 			yyVAL.bool = false
 		}
 	case 214:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1232
+//line gram.y:1231
 		{
 			yyVAL.bool = true
 		}
 	case 215:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1232
+//line gram.y:1231
 		{
 			yyVAL.bool = false
 		}
 	case 216:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1235
+//line gram.y:1234
 		{
 			yyVAL.bool = true
 		}
 	case 217:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1235
+//line gram.y:1234
 		{
 			yyVAL.bool = false
 		}
 	case 218:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:1239
+//line gram.y:1238
 		{
 			el := yyDollar[2].drop_selector
 			el.SetID(yyDollar[4].str)
@@ -2852,7 +2851,7 @@ yydefault:
 		}
 	case 219:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:1245
+//line gram.y:1244
 		{
 			el := yyDollar[2].drop_selector
 			el.SetID("*")
@@ -2860,100 +2859,100 @@ yydefault:
 		}
 	case 220:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1253
+//line gram.y:1252
 		{
 			yyVAL.drop_selector = &KeyRangeSelector{}
 		}
 	case 221:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1255
+//line gram.y:1254
 		{
 			yyVAL.drop_selector = &ShardSelector{}
 		}
 	case 222:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1257
+//line gram.y:1256
 		{
 			yyVAL.drop_selector = &TaskGroupSelector{}
 		}
 	case 223:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1259
+//line gram.y:1258
 		{
 			yyVAL.drop_selector = &SequenceSelector{}
 		}
 	case 224:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1261
+//line gram.y:1260
 		{
 			yyVAL.drop_selector = &ReferenceRelationSelector{}
 		}
 	case 225:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1263
+//line gram.y:1262
 		{
 			yyVAL.drop_selector = &UniqueIndexSelector{}
 		}
 	case 226:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1265
+//line gram.y:1264
 		{
 			yyVAL.drop_selector = &MoveTaskSelector{}
 		}
 	case 227:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1267
+//line gram.y:1266
 		{
 			yyVAL.drop_selector = &DistributionSelector{}
 		}
 	case 228:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1269
+//line gram.y:1268
 		{
 			yyVAL.drop_selector = &RedistributeTaskSelector{}
 		}
 	case 229:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1277
+//line gram.y:1276
 		{
 			yyVAL.key_range_selector = &KeyRangeSelector{KeyRangeID: yyDollar[3].str}
 		}
 	case 230:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1283
+//line gram.y:1282
 		{
 			yyVAL.distribution_selector = &DistributionSelector{ID: yyDollar[2].str}
 		}
 	case 231:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1290
+//line gram.y:1289
 		{
 			yylex.Error("ADD DISTRIBUTION is deprecated, use CREATE DISTRIBUTION instead")
 			return 1
 		}
 	case 232:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1296
+//line gram.y:1295
 		{
 			yylex.Error("ADD KEY RANGE is deprecated, use CREATE KEY RANGE instead")
 			return 1
 		}
 	case 233:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1301
+//line gram.y:1300
 		{
 			yylex.Error("ADD SHARD is deprecated, use CREATE SHARD instead")
 			return 1
 		}
 	case 234:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1308
+//line gram.y:1307
 		{
 			yyVAL.trace = &TraceStmt{All: true}
 		}
 	case 235:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1311
+//line gram.y:1310
 		{
 			yyVAL.trace = &TraceStmt{
 				Client: yyDollar[4].uinteger,
@@ -2961,13 +2960,13 @@ yydefault:
 		}
 	case 236:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1319
+//line gram.y:1318
 		{
 			yyVAL.stoptrace = &StopTraceStmt{}
 		}
 	case 237:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1325
+//line gram.y:1324
 		{
 			yyVAL.statement = &System{
 				Reload: true,
@@ -2975,7 +2974,7 @@ yydefault:
 		}
 	case 238:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1329
+//line gram.y:1328
 		{
 			yyVAL.statement = &System{
 				Restart: true,
@@ -2983,7 +2982,7 @@ yydefault:
 		}
 	case 239:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1333
+//line gram.y:1332
 		{
 			yyVAL.statement = &System{
 				Rebootstrap: true,
@@ -2991,7 +2990,7 @@ yydefault:
 		}
 	case 240:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1337
+//line gram.y:1336
 		{
 			yyVAL.statement = &System{
 				RotateLog: true,
@@ -2999,7 +2998,7 @@ yydefault:
 		}
 	case 241:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:1341
+//line gram.y:1340
 		{
 			yyVAL.statement = &System{
 				SetGUC:   yyDollar[3].str,
@@ -3008,7 +3007,7 @@ yydefault:
 		}
 	case 242:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:1346
+//line gram.y:1345
 		{
 			yyVAL.statement = &System{
 				SetGUC:   yyDollar[3].str,
@@ -3017,25 +3016,25 @@ yydefault:
 		}
 	case 243:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:1351
+//line gram.y:1350
 		{
 			yyVAL.statement = &AlterSystemMigration{Name: yyDollar[4].str, Value: yyDollar[6].str}
 		}
 	case 244:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:1353
+//line gram.y:1352
 		{
 			yyVAL.statement = &AlterSystemMigration{Name: yyDollar[4].str, Value: yyDollar[6].str}
 		}
 	case 245:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1355
+//line gram.y:1354
 		{
 			yyVAL.statement = &AlterSystemMigration{Name: yyDollar[4].str, Reset: true}
 		}
 	case 246:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:1368
+//line gram.y:1367
 		{
 			n := &GrantStmt{}
 
@@ -3050,7 +3049,7 @@ yydefault:
 		}
 	case 247:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1389
+//line gram.y:1388
 		{
 			n := &PrivTarget{}
 			n.Objtype = "table"
@@ -3059,7 +3058,7 @@ yydefault:
 		}
 	case 248:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1396
+//line gram.y:1395
 		{
 			n := &PrivTarget{}
 			n.Objtype = "table"
@@ -3068,7 +3067,7 @@ yydefault:
 		}
 	case 249:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1403
+//line gram.y:1402
 		{
 			n := &PrivTarget{}
 			n.Objtype = "sequence"
@@ -3077,7 +3076,7 @@ yydefault:
 		}
 	case 250:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1410
+//line gram.y:1409
 		{
 			n := &PrivTarget{}
 			n.Objtype = "distribution"
@@ -3086,91 +3085,91 @@ yydefault:
 		}
 	case 251:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1428
+//line gram.y:1427
 		{
 			yyVAL.privilege_list = yyDollar[1].privilege_list
 		}
 	case 252:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1430
+//line gram.y:1429
 		{
 			yyVAL.privilege_list = nil
 		}
 	case 253:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1432
+//line gram.y:1431
 		{
 			yyVAL.privilege_list = nil
 		}
 	case 254:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1436
+//line gram.y:1435
 		{
 			yyVAL.privilege_list = []Privilege{yyDollar[1].privilege}
 		}
 	case 255:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1437
+//line gram.y:1436
 		{
 			yyVAL.privilege_list = append(yyDollar[1].privilege_list, yyDollar[3].privilege)
 		}
 	case 256:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1442
+//line gram.y:1441
 		{
 			yyVAL.privilege = Privilege("create")
 		}
 	case 257:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1445
+//line gram.y:1444
 		{
 			yyVAL.privilege = Privilege("alter system")
 		}
 	case 258:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1448
+//line gram.y:1447
 		{
 			yyVAL.privilege = Privilege("usage")
 		}
 	case 259:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1455
+//line gram.y:1454
 		{
 			yyVAL.strlist = []string{yyDollar[1].str}
 		}
 	case 260:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1456
+//line gram.y:1455
 		{
 			yyVAL.strlist = append(yyDollar[1].strlist, yyDollar[3].str)
 		}
 	case 261:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1460
+//line gram.y:1459
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 262:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1467
+//line gram.y:1466
 		{
 			yyVAL.alter = &Alter{Element: yyDollar[2].alter_distribution}
 		}
 	case 263:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1471
+//line gram.y:1470
 		{
 			yyVAL.alter = &Alter{Element: yyDollar[2].statement}
 		}
 	case 264:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1476
+//line gram.y:1475
 		{
 			yyVAL.alter = &Alter{Element: yyDollar[2].alter_shard}
 		}
 	case 265:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1482
+//line gram.y:1481
 		{
 			yyVAL.alter_shard = &AlterShard{
 				Shard: &ShardSelector{ID: yyDollar[2].str},
@@ -3181,88 +3180,88 @@ yydefault:
 		}
 	case 266:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1492
+//line gram.y:1491
 		{
 			yyVAL.options = yyDollar[3].options
 		}
 	case 267:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1496
+//line gram.y:1495
 		{
 			yyVAL.options = yyDollar[1].options
 		}
 	case 268:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1499
+//line gram.y:1498
 		{
 			yyVAL.options = nil
 		}
 	case 269:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1503
+//line gram.y:1502
 		{
 			yyVAL.options = []GenericOption{yyDollar[1].option}
 		}
 	case 270:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1507
+//line gram.y:1506
 		{
 			yyVAL.options = append(yyDollar[1].options, yyDollar[3].option)
 		}
 	case 271:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1513
+//line gram.y:1512
 		{
 			yyVAL.option = GenericOption{Name: strings.ToLower(yyDollar[1].str), Arg: string(yyDollar[2].str)}
 		}
 	case 272:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1518
+//line gram.y:1517
 		{
 			yyVAL.options = yyDollar[3].options
 		}
 	case 273:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1522
+//line gram.y:1521
 		{
 			yyVAL.options = []GenericOption{yyDollar[1].option}
 		}
 	case 274:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1526
+//line gram.y:1525
 		{
 			yyVAL.options = append(yyDollar[1].options, yyDollar[3].option)
 		}
 	case 275:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1532
+//line gram.y:1531
 		{
 			yyVAL.option = yyDollar[1].option
 		}
 	case 276:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1536
+//line gram.y:1535
 		{
 			yyVAL.option = yyDollar[2].option
 			yyVAL.option.Action = OptionActionSet
 		}
 	case 277:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1541
+//line gram.y:1540
 		{
 			yyVAL.option = yyDollar[2].option
 			yyVAL.option.Action = OptionActionAdd
 		}
 	case 278:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1546
+//line gram.y:1545
 		{
 			yyVAL.option = GenericOption{Name: strings.ToLower(yyDollar[2].str), Arg: yyDollar[3].str}
 			yyVAL.option.Action = OptionActionDrop
 		}
 	case 279:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1553
+//line gram.y:1552
 		{
 			yyVAL.alter_distribution = &AlterDistribution{
 				Distribution: yyDollar[1].distribution_selector,
@@ -3273,7 +3272,7 @@ yydefault:
 		}
 	case 280:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:1562
+//line gram.y:1561
 		{
 			yyVAL.alter_distribution = &AlterDistribution{
 				Distribution: yyDollar[1].distribution_selector,
@@ -3285,7 +3284,7 @@ yydefault:
 		}
 	case 281:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1572
+//line gram.y:1571
 		{
 			yyVAL.alter_distribution = &AlterDistribution{
 				Distribution: yyDollar[1].distribution_selector,
@@ -3294,7 +3293,7 @@ yydefault:
 		}
 	case 282:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:1579
+//line gram.y:1578
 		{
 			yyVAL.alter_distribution = &AlterDistribution{
 				Distribution: yyDollar[1].distribution_selector,
@@ -3305,7 +3304,7 @@ yydefault:
 		}
 	case 283:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1588
+//line gram.y:1587
 		{
 			yyVAL.alter_distribution = &AlterDistribution{
 				Distribution: yyDollar[1].distribution_selector,
@@ -3314,13 +3313,13 @@ yydefault:
 		}
 	case 284:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1598
+//line gram.y:1597
 		{
 			yyVAL.dEntrieslist = append(yyDollar[1].dEntrieslist, yyDollar[3].distrKeyEntry)
 		}
 	case 285:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1600
+//line gram.y:1599
 		{
 			yyVAL.dEntrieslist = []DistributionKeyEntry{
 				yyDollar[1].distrKeyEntry,
@@ -3328,7 +3327,7 @@ yydefault:
 		}
 	case 286:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1607
+//line gram.y:1606
 		{
 			yyVAL.typedColRef = TypedColRef{
 				Column: yyDollar[1].str,
@@ -3337,19 +3336,19 @@ yydefault:
 		}
 	case 287:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1616
+//line gram.y:1615
 		{
 			yyVAL.routingExpr = []TypedColRef{yyDollar[1].typedColRef}
 		}
 	case 288:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1618
+//line gram.y:1617
 		{
 			yyVAL.routingExpr = append(yyDollar[1].routingExpr, yyDollar[3].typedColRef)
 		}
 	case 289:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1623
+//line gram.y:1622
 		{
 			yyVAL.distrKeyEntry = DistributionKeyEntry{
 				HashFunction: yyDollar[1].str,
@@ -3358,7 +3357,7 @@ yydefault:
 		}
 	case 290:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1632
+//line gram.y:1631
 		{
 			yyVAL.distrKeyEntry = DistributionKeyEntry{
 				Column:       yyDollar[1].str,
@@ -3367,13 +3366,13 @@ yydefault:
 		}
 	case 291:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1637
+//line gram.y:1636
 		{
 			yyVAL.distrKeyEntry = yyDollar[1].distrKeyEntry
 		}
 	case 294:
 		yyDollar = yyS[yypt-7 : yypt+1]
-//line gram.y:1647
+//line gram.y:1646
 		{
 			yyVAL.distributed_relation = &DistributedRelation{
 				Relation:             yyDollar[3].qname,
@@ -3384,7 +3383,7 @@ yydefault:
 		}
 	case 295:
 		yyDollar = yyS[yypt-7 : yypt+1]
-//line gram.y:1656
+//line gram.y:1655
 		{
 			yyVAL.distributed_relation = &DistributedRelation{
 				Relation:             yyDollar[3].qname,
@@ -3395,25 +3394,25 @@ yydefault:
 		}
 	case 296:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1666
+//line gram.y:1665
 		{
 			yyVAL.aiEntrieslist = yyDollar[3].aiEntrieslist
 		}
 	case 297:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1668
+//line gram.y:1667
 		{
 			yyVAL.aiEntrieslist = nil
 		}
 	case 298:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1674
+//line gram.y:1673
 		{
 			yyVAL.aiEntrieslist = append(yyDollar[1].aiEntrieslist, yyDollar[3].aiEntry)
 		}
 	case 299:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1676
+//line gram.y:1675
 		{
 			yyVAL.aiEntrieslist = []*AutoIncrementEntry{
 				yyDollar[1].aiEntry,
@@ -3421,7 +3420,7 @@ yydefault:
 		}
 	case 300:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1684
+//line gram.y:1683
 		{
 			yyVAL.aiEntry = &AutoIncrementEntry{
 				Column: yyDollar[1].str,
@@ -3430,37 +3429,37 @@ yydefault:
 		}
 	case 301:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1693
+//line gram.y:1692
 		{
 			yyVAL.uinteger = yyDollar[2].uinteger
 		}
 	case 302:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1695
+//line gram.y:1694
 		{
 			yyVAL.uinteger = 0
 		}
 	case 303:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1701
+//line gram.y:1700
 		{
 			yyVAL.relations = []*DistributedRelation{yyDollar[1].distributed_relation}
 		}
 	case 304:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1703
+//line gram.y:1702
 		{
 			yyVAL.relations = append(yyDollar[1].relations, yyDollar[2].distributed_relation)
 		}
 	case 305:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1708
+//line gram.y:1707
 		{
 			yyVAL.relations = yyDollar[2].relations
 		}
 	case 306:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:1713
+//line gram.y:1712
 		{
 			yyVAL.alter_relation = &AlterRelationV2{
 				RelationName: yyDollar[3].qname,
@@ -3471,7 +3470,7 @@ yydefault:
 		}
 	case 307:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:1721
+//line gram.y:1720
 		{
 			yyVAL.alter_relation = &AlterRelationV2{
 				RelationName: yyDollar[3].qname,
@@ -3482,7 +3481,7 @@ yydefault:
 		}
 	case 308:
 		yyDollar = yyS[yypt-9 : yypt+1]
-//line gram.y:1729
+//line gram.y:1728
 		{
 			yyVAL.alter_relation = &AlterRelationV2{
 				RelationName: yyDollar[3].qname,
@@ -3494,79 +3493,79 @@ yydefault:
 		}
 	case 310:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1740
+//line gram.y:1739
 		{
 		}
 	case 311:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1743
+//line gram.y:1742
 		{
 		}
 	case 312:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1743
+//line gram.y:1742
 		{
 		}
 	case 313:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1746
+//line gram.y:1745
 		{
 		}
 	case 314:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1746
+//line gram.y:1745
 		{
 		}
 	case 315:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1750
+//line gram.y:1749
 		{
 			yyVAL.strlist = yyDollar[2].strlist
 		}
 	case 316:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1751
+//line gram.y:1750
 		{
 			yyVAL.strlist = yyDollar[3].strlist
 		}
 	case 317:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1751
+//line gram.y:1750
 		{
 		}
 	case 318:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1755
+//line gram.y:1754
 		{
 			yyVAL.create = &Create{Element: yyDollar[2].statement}
 		}
 	case 319:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1761
+//line gram.y:1760
 		{
 			yyVAL.statement = yyDollar[1].ds
 		}
 	case 320:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1763
+//line gram.y:1762
 		{
 			yyVAL.statement = yyDollar[1].kr
 		}
 	case 321:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1765
+//line gram.y:1764
 		{
 			yyVAL.statement = yyDollar[1].krForDistr
 		}
 	case 322:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1767
+//line gram.y:1766
 		{
 			yyVAL.statement = yyDollar[1].shard
 		}
 	case 323:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:1769
+//line gram.y:1768
 		{
 			yyVAL.statement = &ReferenceRelationDefinition{
 				TableName:            yyDollar[4].qname,
@@ -3577,7 +3576,7 @@ yydefault:
 		}
 	case 324:
 		yyDollar = yyS[yypt-9 : yypt+1]
-//line gram.y:1778
+//line gram.y:1777
 		{
 			yyVAL.statement = &UniqueIndexDefinition{
 				ID:        yyDollar[3].str,
@@ -3587,25 +3586,25 @@ yydefault:
 		}
 	case 325:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1787
+//line gram.y:1786
 		{
 			yyVAL.distribution_selector = &DistributionSelector{ID: yyDollar[3].str}
 		}
 	case 326:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1790
+//line gram.y:1789
 		{
 			yyVAL.distribution_selector = &DistributionSelector{ID: yyDollar[2].str}
 		}
 	case 327:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1792
+//line gram.y:1791
 		{
 			yyVAL.distribution_selector = &DistributionSelector{ID: "default"}
 		}
 	case 328:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1798
+//line gram.y:1797
 		{
 			yyVAL.alter = &Alter{
 				Element: &AlterDistribution{
@@ -3618,25 +3617,25 @@ yydefault:
 		}
 	case 329:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1810
+//line gram.y:1809
 		{
 			yyVAL.opt_asc_desc = lyx.SORTBY_ASC
 		}
 	case 330:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1811
+//line gram.y:1810
 		{
 			yyVAL.opt_asc_desc = lyx.SORTBY_DESC
 		}
 	case 331:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1812
+//line gram.y:1811
 		{
 			yyVAL.opt_asc_desc = lyx.SORTBY_DEFAULT
 		}
 	case 332:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:1816
+//line gram.y:1815
 		{
 			yyVAL.order_clause = &lyx.SortBy{
 				Node:      yyDollar[3].colref,
@@ -3645,403 +3644,403 @@ yydefault:
 		}
 	case 333:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1822
+//line gram.y:1821
 		{
 			yyVAL.order_clause = nil
 		}
 	case 334:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1827
+//line gram.y:1826
 		{
 			yyVAL.group_clause = GroupBy{Col: yyDollar[3].colreflist}
 		}
 	case 335:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1830
+//line gram.y:1829
 		{
 			yyVAL.group_clause = GroupByClauseEmpty{}
 		}
 	case 336:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1834
+//line gram.y:1833
 		{
 			yyVAL.strlist = []string{yyDollar[1].str}
 		}
 	case 337:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1834
+//line gram.y:1833
 		{
 			yyVAL.strlist = append(yyDollar[1].strlist, yyDollar[3].str)
 		}
 	case 338:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1837
+//line gram.y:1836
 		{
 			yyVAL.strlist = nil
 		}
 	case 339:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1838
+//line gram.y:1837
 		{
 			yyVAL.strlist = yyDollar[2].strlist
 		}
 	case 340:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1841
+//line gram.y:1840
 		{
 			yyVAL.integer = SHOW_KIND_UNSPEC
 		}
 	case 341:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1842
+//line gram.y:1841
 		{
 			yyVAL.integer = SHOW_KIND_LOCAL
 		}
 	case 342:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1843
+//line gram.y:1842
 		{
 			yyVAL.integer = SHOW_KIND_GLOBAL
 		}
 	case 343:
 		yyDollar = yyS[yypt-7 : yypt+1]
-//line gram.y:1847
+//line gram.y:1846
 		{
 			yyVAL.show = &Show{Kind: yyDollar[2].integer, Cmd: yyDollar[3].str, Columns: yyDollar[4].strlist, Where: yyDollar[5].where, GroupBy: yyDollar[6].group_clause, Order: yyDollar[7].order_clause}
 		}
 	case 344:
 		yyDollar = yyS[yypt-9 : yypt+1]
-//line gram.y:1851
+//line gram.y:1850
 		{
 			yyVAL.show = &Show{Kind: yyDollar[4].integer, Cmd: yyDollar[5].str, Columns: yyDollar[6].strlist, Where: yyDollar[7].where, GroupBy: yyDollar[8].group_clause, Order: yyDollar[9].order_clause}
 		}
 	case 345:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1857
+//line gram.y:1856
 		{
 			yyVAL.help = &Help{CommandName: ""}
 		}
 	case 346:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1861
+//line gram.y:1860
 		{
 			yyVAL.help = &Help{CommandName: yyDollar[2].str}
 		}
 	case 347:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1869
+//line gram.y:1868
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 348:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1873
+//line gram.y:1872
 		{
 			yyVAL.str = yyDollar[1].str + " " + yyDollar[2].str
 		}
 	case 349:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1879
+//line gram.y:1878
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 350:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1880
+//line gram.y:1879
 		{
 			yyVAL.str = "SYSTEM"
 		}
 	case 351:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1881
+//line gram.y:1880
 		{
 			yyVAL.str = "MIGRATION"
 		}
 	case 352:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1882
+//line gram.y:1881
 		{
 			yyVAL.str = "SET"
 		}
 	case 353:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1883
+//line gram.y:1882
 		{
 			yyVAL.str = "RESET"
 		}
 	case 354:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1884
+//line gram.y:1883
 		{
 			yyVAL.str = "CREATE"
 		}
 	case 355:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1885
+//line gram.y:1884
 		{
 			yyVAL.str = "DROP"
 		}
 	case 356:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1886
+//line gram.y:1885
 		{
 			yyVAL.str = "ALTER"
 		}
 	case 357:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1887
+//line gram.y:1886
 		{
 			yyVAL.str = "SHOW"
 		}
 	case 358:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1888
+//line gram.y:1887
 		{
 			yyVAL.str = "KEY"
 		}
 	case 359:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1889
+//line gram.y:1888
 		{
 			yyVAL.str = "RANGE"
 		}
 	case 360:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1890
+//line gram.y:1889
 		{
 			yyVAL.str = "DISTRIBUTION"
 		}
 	case 361:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1891
+//line gram.y:1890
 		{
 			yyVAL.str = "SHARD"
 		}
 	case 362:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1892
+//line gram.y:1891
 		{
 			yyVAL.str = "SHARDS"
 		}
 	case 363:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1893
+//line gram.y:1892
 		{
 			yyVAL.str = "LOCK"
 		}
 	case 364:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1894
+//line gram.y:1893
 		{
 			yyVAL.str = "UNLOCK"
 		}
 	case 365:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1895
+//line gram.y:1894
 		{
 			yyVAL.str = "SPLIT"
 		}
 	case 366:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1896
+//line gram.y:1895
 		{
 			yyVAL.str = "UNITE"
 		}
 	case 367:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1897
+//line gram.y:1896
 		{
 			yyVAL.str = "MOVE"
 		}
 	case 368:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1898
+//line gram.y:1897
 		{
 			yyVAL.str = "REDISTRIBUTE"
 		}
 	case 369:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1899
+//line gram.y:1898
 		{
 			yyVAL.str = "ROUTER"
 		}
 	case 370:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1900
+//line gram.y:1899
 		{
 			yyVAL.str = "REGISTER"
 		}
 	case 371:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1901
+//line gram.y:1900
 		{
 			yyVAL.str = "UNREGISTER"
 		}
 	case 372:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1902
+//line gram.y:1901
 		{
 			yyVAL.str = "TABLE"
 		}
 	case 373:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1903
+//line gram.y:1902
 		{
 			yyVAL.str = "TABLES"
 		}
 	case 374:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1904
+//line gram.y:1903
 		{
 			yyVAL.str = "RELATION"
 		}
 	case 375:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1905
+//line gram.y:1904
 		{
 			yyVAL.str = "RELATIONS"
 		}
 	case 376:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1906
+//line gram.y:1905
 		{
 			yyVAL.str = "REFERENCE"
 		}
 	case 377:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1907
+//line gram.y:1906
 		{
 			yyVAL.str = "ATTACH"
 		}
 	case 378:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1908
+//line gram.y:1907
 		{
 			yyVAL.str = "DETACH"
 		}
 	case 379:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1909
+//line gram.y:1908
 		{
 			yyVAL.str = "SEQUENCE"
 		}
 	case 380:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1910
+//line gram.y:1909
 		{
 			yyVAL.str = "CLIENT"
 		}
 	case 381:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1911
+//line gram.y:1910
 		{
 			yyVAL.str = "CLIENTS"
 		}
 	case 382:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1912
+//line gram.y:1911
 		{
 			yyVAL.str = "CACHE"
 		}
 	case 383:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1913
+//line gram.y:1912
 		{
 			yyVAL.str = "INVALIDATE"
 		}
 	case 384:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1914
+//line gram.y:1913
 		{
 			yyVAL.str = "SYNC"
 		}
 	case 385:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1915
+//line gram.y:1914
 		{
 			yyVAL.str = "TASK"
 		}
 	case 386:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1916
+//line gram.y:1915
 		{
 			yyVAL.str = "GROUP"
 		}
 	case 387:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1917
+//line gram.y:1916
 		{
 			yyVAL.str = "INDEX"
 		}
 	case 388:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1918
+//line gram.y:1917
 		{
 			yyVAL.str = "UNIQUE"
 		}
 	case 389:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1919
+//line gram.y:1918
 		{
 			yyVAL.str = "DEFAULT"
 		}
 	case 390:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1920
+//line gram.y:1919
 		{
 			yyVAL.str = "ALL"
 		}
 	case 391:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1921
+//line gram.y:1920
 		{
 			yyVAL.str = "KILL"
 		}
 	case 392:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1922
+//line gram.y:1921
 		{
 			yyVAL.str = "STORAGE"
 		}
 	case 393:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1923
+//line gram.y:1922
 		{
 			yyVAL.str = "STALE"
 		}
 	case 394:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1924
+//line gram.y:1923
 		{
 			yyVAL.str = "BACKENDS"
 		}
 	case 395:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1925
+//line gram.y:1924
 		{
 			yyVAL.str = "SCHEMA"
 		}
 	case 396:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1926
+//line gram.y:1925
 		{
 			yyVAL.str = "REBALANCE"
 		}
 	case 397:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1927
+//line gram.y:1926
 		{
 			yyVAL.str = "STOP"
 		}
 	case 398:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1931
+//line gram.y:1930
 		{
 			yyVAL.lock = &Lock{KeyRangeID: yyDollar[2].key_range_selector.KeyRangeID}
 		}
 	case 399:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:1939
+//line gram.y:1938
 		{
 			yyVAL.ds = &DistributionDefinition{
 				ID:           yyDollar[3].str,
@@ -4052,33 +4051,33 @@ yydefault:
 		}
 	case 400:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1949
+//line gram.y:1948
 		{
 			yyVAL.strlist = yyDollar[3].strlist
 		}
 	case 401:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1951
+//line gram.y:1950
 		{
 			/* modern variant */
 			yyVAL.strlist = yyDollar[2].strlist
 		}
 	case 402:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1954
+//line gram.y:1953
 		{
 			/* empty column types should be prohibited */
 			yyVAL.strlist = nil
 		}
 	case 403:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1960
+//line gram.y:1959
 		{
 			yyVAL.strlist = append(yyDollar[1].strlist, yyDollar[3].str)
 		}
 	case 404:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1962
+//line gram.y:1961
 		{
 			yyVAL.strlist = []string{
 				yyDollar[1].str,
@@ -4086,125 +4085,125 @@ yydefault:
 		}
 	case 405:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1969
+//line gram.y:1968
 		{
-			yyVAL.str = qdb.ColumnTypeVarchar
+			yyVAL.str = ColumnTypeVarchar
 		}
 	case 406:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1971
+//line gram.y:1970
 		{
-			yyVAL.str = qdb.ColumnTypeVarcharHashed
+			yyVAL.str = ColumnTypeVarcharHashed
 		}
 	case 407:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1973
+//line gram.y:1972
 		{
-			yyVAL.str = qdb.ColumnTypeInteger
+			yyVAL.str = ColumnTypeInteger
 		}
 	case 408:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1975
+//line gram.y:1974
 		{
-			yyVAL.str = qdb.ColumnTypeInteger
+			yyVAL.str = ColumnTypeInteger
 		}
 	case 409:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1977
+//line gram.y:1976
 		{
-			yyVAL.str = qdb.ColumnTypeUinteger
+			yyVAL.str = ColumnTypeUinteger
 		}
 	case 410:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1979
+//line gram.y:1978
 		{
-			yyVAL.str = qdb.ColumnTypeUinteger
+			yyVAL.str = ColumnTypeUinteger
 		}
 	case 411:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1981
+//line gram.y:1980
 		{
-			yyVAL.str = qdb.ColumnTypeUUID
+			yyVAL.str = ColumnTypeUUID
 		}
 	case 412:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:1983
+//line gram.y:1982
 		{
-			yyVAL.str = qdb.ColumnTypeUUIDHashed
+			yyVAL.str = ColumnTypeUUIDHashed
 		}
 	case 413:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:1988
+//line gram.y:1987
 		{
 			yyVAL.str = yyDollar[3].str
 		}
 	case 414:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:1990
+//line gram.y:1989
 		{
 			yyVAL.str = ""
 		}
 	case 415:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1995
+//line gram.y:1994
 		{
 			yyVAL.str = "identity"
 		}
 	case 416:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1997
+//line gram.y:1996
 		{
 			yyVAL.str = "murmur"
 		}
 	case 417:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:1999
+//line gram.y:1998
 		{
 			yyVAL.str = "city"
 		}
 	case 418:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2004
+//line gram.y:2003
 		{
 		}
 	case 419:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2004
+//line gram.y:2003
 		{
 		}
 	case 420:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2008
+//line gram.y:2007
 		{
 			yyVAL.str = yyDollar[3].str
 		}
 	case 421:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2013
+//line gram.y:2012
 		{
 			yyVAL.str = yyDollar[1].str
 		}
 	case 422:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2015
+//line gram.y:2014
 		{
 			yyVAL.str = ""
 		}
 	case 423:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2021
+//line gram.y:2020
 		{
 			yyVAL.bytes = []byte(yyDollar[1].str)
 		}
 	case 424:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2025
+//line gram.y:2024
 		{
 			yyVAL.bytes = []byte(yyDollar[1].str)
 		}
 	case 425:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2027
+//line gram.y:2026
 		{
 			if yyDollar[1].uinteger > uint(math.MaxInt64) {
 				yylex.Error(SIGNED_INT_RANGE_ERROR)
@@ -4217,7 +4216,7 @@ yydefault:
 		}
 	case 426:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:2036
+//line gram.y:2035
 		{
 			if yyDollar[2].uinteger > uint(-math.MinInt64) {
 				yylex.Error(SIGNED_INT_RANGE_ERROR)
@@ -4230,7 +4229,7 @@ yydefault:
 		}
 	case 427:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2048
+//line gram.y:2047
 		{
 			yyVAL.krbound = &KeyRangeBound{
 				Pivots: [][]byte{
@@ -4240,7 +4239,7 @@ yydefault:
 		}
 	case 428:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2055
+//line gram.y:2054
 		{
 			yyVAL.krbound = &KeyRangeBound{
 				Pivots: append(yyDollar[1].krbound.Pivots, yyDollar[3].bytes),
@@ -4248,7 +4247,7 @@ yydefault:
 		}
 	case 429:
 		yyDollar = yyS[yypt-10 : yypt+1]
-//line gram.y:2064
+//line gram.y:2063
 		{
 			yyVAL.kr = &KeyRangeDefinition{
 				KeyRangeID:   yyDollar[4].str,
@@ -4260,7 +4259,7 @@ yydefault:
 		}
 	case 430:
 		yyDollar = yyS[yypt-8 : yypt+1]
-//line gram.y:2074
+//line gram.y:2073
 		{
 			str, err := randomHex(6)
 			if err != nil {
@@ -4275,7 +4274,7 @@ yydefault:
 		}
 	case 431:
 		yyDollar = yyS[yypt-9 : yypt+1]
-//line gram.y:2089
+//line gram.y:2088
 		{
 			yyVAL.krForDistr = &KeyRangesForDistributionDefinition{
 				Distribution: &DistributionSelector{
@@ -4287,7 +4286,7 @@ yydefault:
 		}
 	case 432:
 		yyDollar = yyS[yypt-9 : yypt+1]
-//line gram.y:2099
+//line gram.y:2098
 		{
 			yyVAL.krForDistr = &KeyRangesForDistributionDefinition{
 				Distribution: &DistributionSelector{
@@ -4299,7 +4298,7 @@ yydefault:
 		}
 	case 433:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2109
+//line gram.y:2108
 		{
 			yyVAL.krForDistr = &KeyRangesForDistributionDefinition{
 				Distribution: &DistributionSelector{
@@ -4311,7 +4310,7 @@ yydefault:
 		}
 	case 434:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2121
+//line gram.y:2120
 		{
 			yyVAL.customDistrRange = &CustomDistributionRange{
 				LowerBound: yyDollar[2].krbound,
@@ -4320,13 +4319,13 @@ yydefault:
 		}
 	case 435:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2127
+//line gram.y:2126
 		{
 			yyVAL.customDistrRange = nil
 		}
 	case 436:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2131
+//line gram.y:2130
 		{
 			yyVAL.shard = &ShardDefinition{
 				Id:      yyDollar[2].str,
@@ -4336,7 +4335,7 @@ yydefault:
 		}
 	case 437:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2140
+//line gram.y:2139
 		{
 			yyVAL.shard = &ShardDefinition{
 				Id:      yyDollar[2].str,
@@ -4347,31 +4346,31 @@ yydefault:
 		}
 	case 438:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2150
+//line gram.y:2149
 		{
 			yyVAL.bool = true
 		}
 	case 439:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2150
+//line gram.y:2149
 		{
 			yyVAL.bool = false
 		}
 	case 440:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2153
+//line gram.y:2152
 		{
 			yyVAL.str = string(yyDollar[1].str)
 		}
 	case 441:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2154
+//line gram.y:2153
 		{
 			yyVAL.str = string(yyDollar[1].str)
 		}
 	case 442:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2156
+//line gram.y:2155
 		{
 			str, err := randomHex(6)
 			if err != nil {
@@ -4381,85 +4380,85 @@ yydefault:
 		}
 	case 443:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2166
+//line gram.y:2165
 		{
 			yyVAL.strlist = []string{yyDollar[1].str}
 		}
 	case 444:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2171
+//line gram.y:2170
 		{
 			yyVAL.strlist = append(yyDollar[1].strlist, yyDollar[3].str)
 		}
 	case 445:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:2178
+//line gram.y:2177
 		{
 			yyVAL.unlock = &Unlock{KeyRangeID: yyDollar[2].key_range_selector.KeyRangeID}
 		}
 	case 446:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2184
+//line gram.y:2183
 		{
 			yyVAL.key_range_selector = &KeyRangeSelector{KeyRangeID: yyDollar[3].str}
 		}
 	case 447:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2188
+//line gram.y:2187
 		{
 			yyVAL.key_range_selector = &KeyRangeSelector{KeyRangeID: `*`}
 		}
 	case 448:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2194
+//line gram.y:2193
 		{
 			yyVAL.split = &SplitKeyRange{KeyRangeID: yyDollar[2].key_range_selector.KeyRangeID, KeyRangeFromID: yyDollar[4].str, Border: yyDollar[6].krbound}
 		}
 	case 449:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2200
+//line gram.y:2199
 		{
 			yyVAL.kill = &Kill{Cmd: yyDollar[2].str, Target: yyDollar[3].uinteger}
 		}
 	case 450:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2203
+//line gram.y:2202
 		{
 			yyVAL.kill = &Kill{Cmd: yyDollar[2].str, TargetID: yyDollar[3].str}
 		}
 	case 451:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2206
+//line gram.y:2205
 		{
 			yyVAL.kill = &Kill{Cmd: yyDollar[2].str, TargetID: yyDollar[3].str}
 		}
 	case 452:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2213
+//line gram.y:2212
 		{
 			yyVAL.move = &MoveKeyRange{KeyRangeID: yyDollar[2].key_range_selector.KeyRangeID, DestShardID: yyDollar[4].str}
 		}
 	case 453:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2216
+//line gram.y:2215
 		{
 			yyVAL.move = &MoveKeyRange{KeyRangeID: yyDollar[2].key_range_selector.KeyRangeID, DestShardID: yyDollar[4].str, MetaOnly: true}
 		}
 	case 454:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2221
+//line gram.y:2220
 		{
 			yyVAL.str = yyDollar[3].str
 		}
 	case 455:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2221
+//line gram.y:2220
 		{
 			yyVAL.str = ""
 		}
 	case 456:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2226
+//line gram.y:2225
 		{
 			yyVAL.redistribute = &RedistributeKeyRange{
 				KeyRangeID:  yyDollar[2].key_range_selector.KeyRangeID,
@@ -4472,7 +4471,7 @@ yydefault:
 		}
 	case 457:
 		yyDollar = yyS[yypt-7 : yypt+1]
-//line gram.y:2235
+//line gram.y:2234
 		{
 			yyVAL.redistribute = &RedistributeKeyRange{
 				KeyRangeID:  yyDollar[2].key_range_selector.KeyRangeID,
@@ -4484,7 +4483,7 @@ yydefault:
 		}
 	case 458:
 		yyDollar = yyS[yypt-7 : yypt+1]
-//line gram.y:2243
+//line gram.y:2242
 		{
 			yyVAL.redistribute = &RedistributeKeyRange{
 				KeyRangeID:  yyDollar[2].key_range_selector.KeyRangeID,
@@ -4496,7 +4495,7 @@ yydefault:
 		}
 	case 459:
 		yyDollar = yyS[yypt-7 : yypt+1]
-//line gram.y:2251
+//line gram.y:2250
 		{
 			yyVAL.redistribute = &RedistributeKeyRange{
 				KeyRangeID:  yyDollar[2].key_range_selector.KeyRangeID,
@@ -4510,7 +4509,7 @@ yydefault:
 		}
 	case 460:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2265
+//line gram.y:2264
 		{
 			yyVAL.rebalance = &RebalanceDistribution{
 				Distribution: yyDollar[2].distribution_selector,
@@ -4521,7 +4520,7 @@ yydefault:
 		}
 	case 461:
 		yyDollar = yyS[yypt-7 : yypt+1]
-//line gram.y:2272
+//line gram.y:2271
 		{
 			yyVAL.rebalance = &RebalanceDistribution{
 				Distribution: yyDollar[2].distribution_selector,
@@ -4532,7 +4531,7 @@ yydefault:
 		}
 	case 462:
 		yyDollar = yyS[yypt-7 : yypt+1]
-//line gram.y:2279
+//line gram.y:2278
 		{
 			yyVAL.rebalance = &RebalanceDistribution{
 				Distribution: yyDollar[2].distribution_selector,
@@ -4543,43 +4542,43 @@ yydefault:
 		}
 	case 463:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:2290
+//line gram.y:2289
 		{
 			yyVAL.stopRebalance = &StopRebalance{}
 		}
 	case 464:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2294
+//line gram.y:2293
 		{
 			yyVAL.integer = int(yyDollar[3].uinteger)
 		}
 	case 465:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2295
+//line gram.y:2294
 		{
 			yyVAL.integer = -1
 		}
 	case 466:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2299
+//line gram.y:2298
 		{
 			yyVAL.unite = &UniteKeyRange{KeyRangeIDL: yyDollar[2].key_range_selector.KeyRangeID, KeyRangeIDR: yyDollar[4].str}
 		}
 	case 467:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:2305
+//line gram.y:2304
 		{
 			yyVAL.listen = &Listen{addr: yyDollar[2].str}
 		}
 	case 468:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2311
+//line gram.y:2310
 		{
 			yyVAL.shutdown = &Shutdown{}
 		}
 	case 469:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:2317
+//line gram.y:2316
 		{
 			yyVAL.invalidate = &Invalidate{
 				Target: SchemaCacheInvalidateTarget,
@@ -4587,7 +4586,7 @@ yydefault:
 		}
 	case 470:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2322
+//line gram.y:2321
 		{
 			yyVAL.invalidate = &Invalidate{
 				Target: SchemaCacheInvalidateTarget,
@@ -4595,7 +4594,7 @@ yydefault:
 		}
 	case 471:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:2327
+//line gram.y:2326
 		{
 			yyVAL.invalidate = &Invalidate{
 				Target: BackendConnectionsInvalidateTarget,
@@ -4603,7 +4602,7 @@ yydefault:
 		}
 	case 472:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2332
+//line gram.y:2331
 		{
 			yyVAL.invalidate = &Invalidate{
 				Target: StaleClientsInvalidateTarget,
@@ -4611,7 +4610,7 @@ yydefault:
 		}
 	case 473:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:2340
+//line gram.y:2339
 		{
 			yyVAL.sync_reference_tables = &SyncReferenceTables{
 				ShardID:          yyDollar[5].str,
@@ -4620,7 +4619,7 @@ yydefault:
 		}
 	case 474:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2346
+//line gram.y:2345
 		{
 			yyVAL.sync_reference_tables = &SyncReferenceTables{
 				ShardID:          yyDollar[6].str,
@@ -4629,7 +4628,7 @@ yydefault:
 		}
 	case 475:
 		yyDollar = yyS[yypt-9 : yypt+1]
-//line gram.y:2355
+//line gram.y:2354
 		{
 			yyVAL.alter_reference_table_storage = &AlterReferenceTableStorage{
 				RelationSelector: yyDollar[4].qname,
@@ -4638,95 +4637,95 @@ yydefault:
 		}
 	case 476:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:2366
+//line gram.y:2365
 		{
 			yyVAL.register_router = &RegisterRouter{ID: yyDollar[3].str, Addr: yyDollar[5].str}
 		}
 	case 477:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2372
+//line gram.y:2371
 		{
 			yyVAL.unregister_router = &UnregisterRouter{ID: yyDollar[3].str}
 		}
 	case 478:
 		yyDollar = yyS[yypt-3 : yypt+1]
-//line gram.y:2377
+//line gram.y:2376
 		{
 			yyVAL.unregister_router = &UnregisterRouter{ID: `*`}
 		}
 	case 479:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2385
+//line gram.y:2384
 		{
 			yyVAL.retryMoveTaskGroup = &RetryMoveTaskGroup{ID: yyDollar[5].str, NoWait: yyDollar[6].bool}
 		}
 	case 480:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2390
+//line gram.y:2389
 		{
 			yyVAL.retryMoveTaskGroup = &RetryMoveTaskGroup{ID: "*", NoWait: yyDollar[6].bool}
 		}
 	case 481:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2396
+//line gram.y:2395
 		{
 			yyVAL.bool = true
 		}
 	case 482:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2398
+//line gram.y:2397
 		{
 			yyVAL.bool = false
 		}
 	case 483:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2403
+//line gram.y:2402
 		{
 			yyVAL.bool = true
 		}
 	case 484:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2405
+//line gram.y:2404
 		{
 			yyVAL.bool = false
 		}
 	case 485:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2411
+//line gram.y:2410
 		{
 			yyVAL.stopMoveTaskGroup = &StopMoveTaskGroup{ID: yyDollar[5].str, Immediate: yyDollar[6].bool}
 		}
 	case 486:
 		yyDollar = yyS[yypt-6 : yypt+1]
-//line gram.y:2416
+//line gram.y:2415
 		{
 			yyVAL.stopMoveTaskGroup = &StopMoveTaskGroup{ID: "*", Immediate: yyDollar[6].bool}
 		}
 	case 487:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2421
+//line gram.y:2420
 		{
 		}
 	case 488:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2421
+//line gram.y:2420
 		{
 		}
 	case 489:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:2427
+//line gram.y:2426
 		{
 			yyVAL.duration = time.Duration(time.Duration(yyDollar[1].uinteger) * time.Second)
 		}
 	case 490:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2429
+//line gram.y:2428
 		{
 			yyVAL.duration = time.Duration(1 * time.Minute)
 		}
 	case 491:
 		yyDollar = yyS[yypt-2 : yypt+1]
-//line gram.y:2434
+//line gram.y:2433
 		{
 			yyVAL.icpAction = &ICPointAction{
 				Act:     "sleep",
@@ -4735,7 +4734,7 @@ yydefault:
 		}
 	case 492:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2439
+//line gram.y:2438
 		{
 			yyVAL.icpAction = &ICPointAction{
 				Act: "wait",
@@ -4743,7 +4742,7 @@ yydefault:
 		}
 	case 493:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2443
+//line gram.y:2442
 		{
 			yyVAL.icpAction = &ICPointAction{
 				Act: "panic",
@@ -4751,7 +4750,7 @@ yydefault:
 		}
 	case 494:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2447
+//line gram.y:2446
 		{
 			yyVAL.icpAction = &ICPointAction{
 				Act: "error",
@@ -4759,7 +4758,7 @@ yydefault:
 		}
 	case 495:
 		yyDollar = yyS[yypt-0 : yypt+1]
-//line gram.y:2451
+//line gram.y:2450
 		{
 			yyVAL.icpAction = &ICPointAction{
 				Act: "panic",
@@ -4767,7 +4766,7 @@ yydefault:
 		}
 	case 496:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:2458
+//line gram.y:2457
 		{
 			yyVAL.icp = &InstanceControlPoint{
 				Name:   string(yyDollar[4].str),
@@ -4777,7 +4776,7 @@ yydefault:
 		}
 	case 497:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2465
+//line gram.y:2464
 		{
 			yyVAL.icp = &InstanceControlPoint{
 				Name:   string(yyDollar[4].str),
@@ -4786,7 +4785,7 @@ yydefault:
 		}
 	case 498:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2474
+//line gram.y:2473
 		{
 			yyVAL.rename = &Rename{
 				Element: yyDollar[2].key_range_selector,
@@ -4795,25 +4794,25 @@ yydefault:
 		}
 	case 499:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2483
+//line gram.y:2482
 		{
 			yyVAL.begin = &Begin{}
 		}
 	case 500:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2489
+//line gram.y:2488
 		{
 			yyVAL.commit = &Commit{}
 		}
 	case 501:
 		yyDollar = yyS[yypt-1 : yypt+1]
-//line gram.y:2495
+//line gram.y:2494
 		{
 			yyVAL.rollback = &Rollback{}
 		}
 	case 502:
 		yyDollar = yyS[yypt-5 : yypt+1]
-//line gram.y:2501
+//line gram.y:2500
 		{
 			yyVAL.call = &Call{
 				FuncName: yyDollar[2].str,
@@ -4822,7 +4821,7 @@ yydefault:
 		}
 	case 503:
 		yyDollar = yyS[yypt-4 : yypt+1]
-//line gram.y:2506
+//line gram.y:2505
 		{
 			yyVAL.call = &Call{
 				FuncName: yyDollar[2].str,

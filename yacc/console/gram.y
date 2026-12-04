@@ -11,7 +11,6 @@ import (
 	"encoding/binary"
 	"strings"
 	"math"
-	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/lyx/lyx"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
@@ -1967,21 +1966,21 @@ col_types_list:
 
 col_types_elem:
 	VARCHAR {
-		$$ = qdb.ColumnTypeVarchar
+		$$ = ColumnTypeVarchar
 	} | VARCHAR HASH {
-		$$ = qdb.ColumnTypeVarcharHashed
+		$$ = ColumnTypeVarcharHashed
 	} | INTEGER {
-		$$ = qdb.ColumnTypeInteger
+		$$ = ColumnTypeInteger
 	} | INT {
-		$$ = qdb.ColumnTypeInteger
+		$$ = ColumnTypeInteger
 	} | INTEGER HASH {
-		$$ = qdb.ColumnTypeUinteger
+		$$ = ColumnTypeUinteger
 	} | INT HASH {
-		$$ = qdb.ColumnTypeUinteger
+		$$ = ColumnTypeUinteger
 	} | UUID {
-		$$ = qdb.ColumnTypeUUID
+		$$ = ColumnTypeUUID
 	} | UUID HASH {
-		$$ = qdb.ColumnTypeUUIDHashed
+		$$ = ColumnTypeUUIDHashed
 	}
 
 opt_default_shard:
