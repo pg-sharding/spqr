@@ -154,6 +154,10 @@ func (qr *ProxyQrouter) planInsertV1(
 	if err != nil {
 		return nil, err
 	}
+	cteExecTargets := []kr.ShardKey(nil)
+	if p != nil {
+		cteExecTargets = p.ExecutionTargets()
+	}
 	selectStmt := stmt.SubSelect
 	if selectStmt == nil {
 		return p, nil
@@ -240,6 +244,9 @@ func (qr *ProxyQrouter) planInsertV1(
 					shs, err := planner.PlanDistributedRelationForKeys(ctx, rList, rm, insertColsPos, qualName)
 					if err != nil {
 						return nil, err
+					}
+					if stmt.WithClause != nil && len(cteExecTargets) > 0 && !plan.ExecTargetsEqual(cteExecTargets, shs) {
+						return nil, rerrors.NewComplexQueryError()
 					}
 					for _, sh := range shs {
 						if sh.Name != shs[0].Name {
@@ -356,6 +363,9 @@ func (qr *ProxyQrouter) planInsertV1(
 			shs, err := planner.PlanDistributedRelationForKeys(ctx, routingList, rm, insertColsPos, qualName)
 			if err != nil {
 				return nil, err
+			}
+			if stmt.WithClause != nil && len(cteExecTargets) > 0 && !plan.ExecTargetsEqual(cteExecTargets, shs) {
+				return nil, rerrors.NewComplexQueryError()
 			}
 
 			for _, sh := range shs {

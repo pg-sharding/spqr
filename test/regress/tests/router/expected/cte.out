@@ -485,10 +485,75 @@ NOTICE: send query to shard(s) : sh2
 (2 rows)
 
 ROLLBACK;
+\c spqr-console
+CREATE DISTRIBUTION ds2 COLUMN TYPES integer;
+    add distribution    
+------------------------
+ distribution id -> ds2
+(1 row)
+
+CREATE KEY RANGE FROM 0 ROUTE TO sh2 FOR DISTRIBUTION ds2;
+ add key range 
+---------------
+ bound -> 0
+(1 row)
+
+CREATE DISTRIBUTED RELATION source_relation (a) FOR DISTRIBUTION ds1;
+            attach table            
+------------------------------------
+ relation name   -> source_relation
+ distribution id -> ds1
+(2 rows)
+
+ALTER DISTRIBUTION ds1 DETACH RELATION table2;
+      detach relation      
+---------------------------
+ relation name   -> table2
+ distribution id -> ds1
+(2 rows)
+
+ALTER DISTRIBUTION ds2 ATTACH RELATION table2 DISTRIBUTION KEY a;
+       attach table        
+---------------------------
+ relation name   -> table2
+ distribution id -> ds2
+(2 rows)
+
+\c regress
+CREATE TABLE source_relation(a INT);
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO off;
+WITH d AS (INSERT INTO source_relation (a) VALUES (31) RETURNING a) INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+ERROR:  too complex query to route
+QUERY:  WITH d AS (INSERT INTO source_relation (a) VALUES (31) RETURNING a) INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+ROLLBACK;
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO on;
+WITH d AS (INSERT INTO source_relation (a) VALUES (31) RETURNING a) INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+ERROR:  too complex query to route
+QUERY:  WITH d AS (INSERT INTO source_relation (a) VALUES (31) RETURNING a) INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+ROLLBACK;
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO off;
+WITH d AS (INSERT INTO source_relation (a) VALUES (41) RETURNING a) INSERT INTO source_relation (a) SELECT a + 100 FROM d RETURNING a;
+ERROR:  too complex query to route
+QUERY:  WITH d AS (INSERT INTO source_relation (a) VALUES (41) RETURNING a) INSERT INTO source_relation (a) SELECT a + 100 FROM d RETURNING a;
+ROLLBACK;
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO on;
+WITH d AS (INSERT INTO source_relation (a) VALUES (41) RETURNING a) INSERT INTO source_relation (a) SELECT a + 100 FROM d RETURNING a;
+ERROR:  too complex query to route
+QUERY:  WITH d AS (INSERT INTO source_relation (a) VALUES (41) RETURNING a) INSERT INTO source_relation (a) SELECT a + 100 FROM d RETURNING a;
+ROLLBACK;
 DROP TABLE table1;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 DROP TABLE table2;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+DROP TABLE source_relation;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 DROP TABLE ref_rel_1;
@@ -506,5 +571,6 @@ DROP DISTRIBUTION ALL CASCADE;
 -----------------
  REPLICATED
  ds1
-(2 rows)
+ ds2
+(3 rows)
 
