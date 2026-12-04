@@ -78,6 +78,36 @@ Feature: Config reloading works
     """
 
   @pure_pg
+  Scenario: Default target session attrs reload works
+    Given cluster is up and running
+    When I run SQL on host "router"
+    """
+    SHOW __spqr__target_session_attrs;
+    """
+    Then command return code should be "0"
+    And SQL result should match json_exactly
+    """
+    [{"target session attrs": "smart-read-write"}]
+    """
+    When I run command on host "router"
+    """
+    sed -i '/^query_routing:$/a\
+      default_target_session_attrs: read-only' "$ROUTER_CONFIG"
+    """
+    Then command return code should be "0"
+    When I reload configuration on host "router"
+    And I run command on host "router"
+    """
+    timeout 5s sh -c '
+      until value=$(psql -XAt -h localhost -p 6432 -U regress -d regress -c "SHOW __spqr__target_session_attrs") &&
+        [ "$value" = "read-only" ]; do
+        sleep 0.1
+      done
+    '
+    """
+    Then command return code should be "0"
+
+  @pure_pg
   Scenario: Backend auth works with overwritten user in auth rules
     Given cluster environment is
     """
