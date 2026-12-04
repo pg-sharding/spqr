@@ -46,6 +46,35 @@ Feature: Config reloading works
     """
 
   @pure_pg
+  Scenario: Maintain params reload works
+    Given cluster is up and running
+    When I run SQL on host "router"
+    """
+    SHOW __spqr__maintain_params;
+    """
+    Then command return code should be "0"
+    And SQL result should match json_exactly
+    """
+    [{"maintain params": "false"}]
+    """
+    When I run command on host "router"
+    """
+    printf 'maintain_params: true\n' >> "$ROUTER_CONFIG"
+    """
+    Then command return code should be "0"
+    When I reload configuration on host "router"
+    And I run command on host "router"
+    """
+    timeout 5s sh -c '
+      until value=$(psql -XAt -h localhost -p 6432 -U regress -d regress -c "SHOW __spqr__maintain_params") &&
+        [ "$value" = "true" ]; do
+        sleep 0.1
+      done
+    '
+    """
+    Then command return code should be "0"
+
+  @pure_pg
   Scenario: Show notice messages reload works
     Given cluster environment is
     """
