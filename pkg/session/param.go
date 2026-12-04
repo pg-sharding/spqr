@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/tsa"
 )
 
@@ -186,24 +187,41 @@ func IsKnownSPQRHint(name string) bool {
 
 func ApplyAutoConfGUC(name, val string) error {
 	if ParamIsBoolean(name) {
-		if guc, err := FindBoolGUC(name); err == nil {
-
-			v, err := ParseBoolGUCValue(val)
-
-			if err != nil {
-				return err
-			}
-			guc.SetBoolBootValue(v)
+		guc, err := FindBoolGUC(name)
+		if err != nil {
+			return err
 		}
-	} else if ParamIsString(name) {
+		v, err := ParseBoolGUCValue(val)
+		if err != nil {
+			return err
+		}
+		guc.SetBoolBootValue(v)
+		return nil
+	}
+	if ParamIsString(name) {
 		guc, err := FindStrGUC(name)
 		if err != nil {
 			return err
 		}
-
 		guc.SetStrBootValue(val)
+		return nil
 	}
-	return nil
+	return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "unknown GUC: %s", name)
+}
+
+func ValidateAutoConfGUC(name, val string) error {
+	if ParamIsBoolean(name) {
+		if _, err := FindBoolGUC(name); err != nil {
+			return err
+		}
+		_, err := ParseBoolGUCValue(val)
+		return err
+	}
+	if ParamIsString(name) {
+		_, err := FindStrGUC(name)
+		return err
+	}
+	return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "unknown GUC: %s", name)
 }
 
 func ParamIsBoolean(n string) bool {
