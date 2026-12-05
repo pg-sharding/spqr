@@ -2,6 +2,7 @@ package topology
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -127,6 +128,33 @@ type DataShard struct {
 	HostsInfo atomic.Pointer[HostsInfo]
 
 	tls atomic.Pointer[config.TLSConfig]
+}
+
+func (ds *DataShard) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		ID      string
+		Type    config.ShardType
+		Options []GenericOption
+	}{
+		ID:      ds.ID,
+		Type:    ds.Type,
+		Options: ds.Options(),
+	})
+}
+
+func (ds *DataShard) UnmarshalJSON(raw []byte) error {
+	var shard struct {
+		ID      string
+		Type    config.ShardType
+		Options []GenericOption
+	}
+	if err := json.Unmarshal(raw, &shard); err != nil {
+		return err
+	}
+	ds.ID = shard.ID
+	ds.Type = shard.Type
+	ds.SetOptions(shard.Options)
+	return nil
 }
 
 type ShardsMgr interface {

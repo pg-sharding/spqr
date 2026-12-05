@@ -125,9 +125,7 @@ func TestMemqdbRacing(t *testing.T) {
 
 		},
 		func() {
-			if stmts, err := memqdb.CreateKeyRange(ctx, mockKeyRange); err == nil {
-				_ = memqdb.ExecNoTransaction(ctx, stmts)
-			}
+			_ = memqdb.CreateKeyRange(ctx, mockKeyRange)
 		},
 		func() { _ = memqdb.AddRouter(ctx, mockRouter) },
 		func() { _ = memqdb.AddShard(ctx, mockShard) },
@@ -356,16 +354,15 @@ func TestKeyRanges(t *testing.T) {
 
 	assert.NoError(err)
 
-	statements, err := memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
+	err = memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
 		LowerBound:     [][]byte{[]byte("1111")},
 		ShardID:        "sh1",
 		KeyRangeID:     "krid1",
 		DistributionId: "ds1",
 	})
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
-	_, err = memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
+	err = memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
 		LowerBound:     [][]byte{[]byte("1111")},
 		ShardID:        "sh1",
 		KeyRangeID:     "krid2",
@@ -373,7 +370,7 @@ func TestKeyRanges(t *testing.T) {
 	})
 	assert.Error(err)
 
-	statements, err = memqdb.DropKeyRange(ctx, "nonexistentKeyRange")
+	statements, err := memqdb.DropKeyRange(ctx, "nonexistentKeyRange")
 	assert.NoError(err)
 	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 }
@@ -403,9 +400,8 @@ func Test_MemQDB_GetKeyRange(t *testing.T) {
 		KeyRangeID:     "krid1",
 		DistributionId: "ds1",
 	}
-	statements, err := memqdb.CreateKeyRange(ctx, &keyRange1)
+	err = memqdb.CreateKeyRange(ctx, &keyRange1)
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 	keyRange2 := qdb.KeyRange{
 		LowerBound:     [][]byte{[]byte("1111")},
@@ -413,9 +409,8 @@ func Test_MemQDB_GetKeyRange(t *testing.T) {
 		KeyRangeID:     "krid2",
 		DistributionId: "ds2",
 	}
-	statements, err = memqdb.CreateKeyRange(ctx, &keyRange2)
+	err = memqdb.CreateKeyRange(ctx, &keyRange2)
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 	res, _ := memqdb.GetKeyRange(ctx, keyRange1.KeyRangeID)
 	assert.Equal(keyRange1.ShardID, res.ShardID)
@@ -536,9 +531,8 @@ func TestMemQDB_DropKeyRange(t *testing.T) {
 		ShardID:        "sh1",
 		DistributionId: "ds1",
 	}
-	statements, err := memqdb.CreateKeyRange(ctx, keyRange1)
+	err = memqdb.CreateKeyRange(ctx, keyRange1)
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 	kr1, ok := memqdb.State.Krs["krid1"]
 	assert.True(ok)
@@ -546,7 +540,7 @@ func TestMemQDB_DropKeyRange(t *testing.T) {
 	_, ok = memqdb.State.Locks["krid1"]
 	assert.True(ok)
 
-	statements, err = memqdb.DropKeyRange(ctx, "krid1")
+	statements, err := memqdb.DropKeyRange(ctx, "krid1")
 	assert.NoError(err)
 	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 	_, ok = memqdb.State.Krs["krid1"]
@@ -568,9 +562,8 @@ func TestMemQDB_DropKeyRange(t *testing.T) {
 		ShardID:        "sh1",
 		DistributionId: "ds1",
 	}
-	statements, err = memqdb.CreateKeyRange(ctx, keyRange2)
+	err = memqdb.CreateKeyRange(ctx, keyRange2)
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 	delete(memqdb.State.Locks, "krid2")
 	_, err = memqdb.DropKeyRange(ctx, "krid2")
@@ -590,9 +583,8 @@ func TestMemQDB_DropKeyRange(t *testing.T) {
 		ShardID:        "sh1",
 		DistributionId: "ds1",
 	}
-	statements, err = memqdb.CreateKeyRange(ctx, keyRange3)
+	err = memqdb.CreateKeyRange(ctx, keyRange3)
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 	kr3, ok := memqdb.State.Krs["krid3"]
 	assert.True(ok)
@@ -629,9 +621,8 @@ func TestMemQDB_RenameKeyRange(t *testing.T) {
 		ShardID:        "sh1",
 		DistributionId: "ds1",
 	}
-	statements, err := memqdb.CreateKeyRange(ctx, initKeyRange)
+	err = memqdb.CreateKeyRange(ctx, initKeyRange)
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 	_, ok := memqdb.State.Krs["krid1"]
 	assert.True(ok)
@@ -668,9 +659,8 @@ func TestMemQDB_RenameKeyRange(t *testing.T) {
 		ShardID:        "sh1",
 		DistributionId: "ds1",
 	}
-	statements, err = memqdb.CreateKeyRange(ctx, otherKeyRange)
+	err = memqdb.CreateKeyRange(ctx, otherKeyRange)
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 	assert.Error(memqdb.RenameKeyRange(ctx, "krid2", "krid3"))
 
@@ -1076,9 +1066,8 @@ func TestTransferCreateKeyRangeQdbCommand(t *testing.T) {
 			DistributionId: "ds1",
 			Locked:         false,
 		}
-		statements, err := memqdb.CreateKeyRange(ctx, initKeyRange)
+		err = memqdb.CreateKeyRange(ctx, initKeyRange)
 		is.NoError(err)
-		is.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 		lock, ok := memqdb.State.Locks["krid1"]
 		is.True(ok)
@@ -1100,9 +1089,8 @@ func TestTransferCreateKeyRangeQdbCommand(t *testing.T) {
 			DistributionId: "ds1",
 			Locked:         true,
 		}
-		statements, err := memqdb.CreateKeyRange(ctx, initKeyRange)
+		err = memqdb.CreateKeyRange(ctx, initKeyRange)
 		is.NoError(err)
-		is.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 		lock, ok := memqdb.State.Locks["krid1"]
 		is.True(ok)

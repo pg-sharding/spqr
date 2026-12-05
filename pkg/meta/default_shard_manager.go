@@ -7,7 +7,6 @@ import (
 
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
-	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/qdb"
@@ -83,14 +82,10 @@ func (manager *DefaultShardManager) CreateDefaultShardNoCheck(ctx context.Contex
 			manager.distribution.Id)
 		return err
 	}
-	tranMngr := NewTranEntityManager(manager.mngr)
-	if err := CreateKeyRangeStrict(ctx, tranMngr, keyRange, manager.distribution.ColTypes); err != nil {
+	if err := CreateKeyRangeStrict(ctx, manager.mngr, keyRange, manager.distribution.ColTypes); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("error (2) when adding default key range for: " +
 			manager.distribution.Id)
 		return err
-	}
-	if err = tranMngr.ExecNoTran(ctx); err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to commit a new key range as default: %s", err.Error())
 	}
 	return nil
 }

@@ -85,7 +85,7 @@ type QDB interface {
 	ListMigrations(ctx context.Context) (map[string]string, error)
 
 	// Key ranges
-	CreateKeyRange(ctx context.Context, keyRange *KeyRange) ([]QdbStatement, error)
+	CreateKeyRange(ctx context.Context, keyRange *KeyRange) error
 	GetKeyRange(ctx context.Context, id string) (*KeyRange, error)
 	UpdateKeyRange(ctx context.Context, keyRange *KeyRange) ([]QdbStatement, error)
 	DropKeyRange(ctx context.Context, id string) ([]QdbStatement, error)

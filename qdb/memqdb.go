@@ -312,27 +312,28 @@ func (q *MemQDB) DeleteKeyRangeMove(_ context.Context, _ string, _ bool) error {
 
 func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
 	commands := make([]QdbStatement, 4)
-	if keyRangeJSON, err := json.Marshal(*keyRange); err != nil {
+	keyRangeJSON, err := json.Marshal(*keyRange)
+	if err != nil {
 		return nil, err
-	} else {
-		cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, string(keyRangeJSON), MapKrs)
-		if err != nil {
-			return nil, err
-		}
-		commands[0] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, strconv.FormatBool(keyRange.Locked), MapLocks); err != nil {
-			return nil, err
-		}
-		commands[1] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, strconv.FormatBool(keyRange.Locked), MapFreq); err != nil {
-			return nil, err
-		}
-		commands[2] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions); err != nil {
-			return nil, err
-		}
-		commands[3] = *cmd
 	}
+
+	cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, string(keyRangeJSON), MapKrs)
+	if err != nil {
+		return nil, err
+	}
+	commands[0] = *cmd
+	if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, strconv.FormatBool(keyRange.Locked), MapLocks); err != nil {
+		return nil, err
+	}
+	commands[1] = *cmd
+	if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, strconv.FormatBool(keyRange.Locked), MapFreq); err != nil {
+		return nil, err
+	}
+	commands[2] = *cmd
+	if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions); err != nil {
+		return nil, err
+	}
+	commands[3] = *cmd
 	return commands, nil
 }
 
@@ -377,16 +378,36 @@ func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 }
 
 // TODO : unit tests
-func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
+func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) error {
 	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
+
+	if err := func() error {
+		q.mu.RLock()
+		defer q.mu.RUnlock()
+		if _, ok := q.State.Krs[keyRange.KeyRangeID]; ok {
+			return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range \"%s\" already exists", keyRange.KeyRangeID)
+		}
+		return nil
+	}(); err != nil {
+		return err
+	}
 
 	if len(keyRange.DistributionId) > 0 && keyRange.DistributionId != "default" {
 		if _, ok := q.State.Distributions[keyRange.DistributionId]; !ok {
-			return nil, spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, fmt.Sprintf("no such distribution %s", keyRange.DistributionId))
+			return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, fmt.Sprintf("no such distribution %s", keyRange.DistributionId))
 		}
 	}
 
-	return q.createKeyRangeQdbStatements(keyRange)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if err := ExecuteCommands(q.DumpState, q.createKeyRangeCommands(keyRange)...); err != nil {
+		return err
+	}
+
+	if q.State.Freq[keyRange.KeyRangeID] {
+		q.State.Locks[keyRange.KeyRangeID].Lock()
+	}
+	return nil
 }
 
 func (q *MemQDB) GetKeyRange(_ context.Context, id string) (*KeyRange, error) {

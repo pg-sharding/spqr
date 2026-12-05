@@ -362,7 +362,7 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1",
@@ -374,9 +374,8 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 		},
 	}).ToDB())
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2",
@@ -388,7 +387,6 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 		},
 	}).ToDB())
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -568,7 +566,7 @@ func TestRoutingByExpression(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1",
@@ -581,9 +579,8 @@ func TestRoutingByExpression(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2",
@@ -596,7 +593,6 @@ func TestRoutingByExpression(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -1119,7 +1115,7 @@ func TestComment(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1",
@@ -1132,9 +1128,8 @@ func TestComment(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2",
@@ -1147,7 +1142,6 @@ func TestComment(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -1228,7 +1222,7 @@ func TestCTE(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1", LowerBound: kr.KeyRangeBound{
@@ -1240,9 +1234,8 @@ func TestCTE(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2", LowerBound: kr.KeyRangeBound{
@@ -1254,9 +1247,8 @@ func TestCTE(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh3",
 		Distribution: distribution,
 		ID:           "id3", LowerBound: kr.KeyRangeBound{
@@ -1268,7 +1260,6 @@ func TestCTE(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	expressionDistribution := "dd_expr"
 	chunk, err = db.CreateDistribution(ctx, &qdb.Distribution{
@@ -1294,7 +1285,7 @@ func TestCTE(t *testing.T) {
 	assert.NoError(err)
 	assert.NoError(db.ExecNoTransaction(ctx, chunk))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: expressionDistribution,
 		ID:           "expr_id1",
@@ -1302,9 +1293,8 @@ func TestCTE(t *testing.T) {
 		ColumnTypes:  []string{qdb.ColumnTypeUinteger},
 	}).ToDB())
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: expressionDistribution,
 		ID:           "expr_id2",
@@ -1312,7 +1302,6 @@ func TestCTE(t *testing.T) {
 		ColumnTypes:  []string{qdb.ColumnTypeUinteger},
 	}).ToDB())
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -1772,7 +1761,7 @@ func TestSingleShard(t *testing.T) {
 	assert.NoError(err)
 	ctx := context.TODO()
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1",
@@ -1785,9 +1774,8 @@ func TestSingleShard(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2",
@@ -1800,7 +1788,6 @@ func TestSingleShard(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -2097,7 +2084,7 @@ func TestInsertOffsets(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		LowerBound: []any{int64(1)},
 
 		ShardID:      "sh1",
@@ -2107,9 +2094,8 @@ func TestInsertOffsets(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		LowerBound: []any{int64(11)},
 
 		ShardID:      "sh2",
@@ -2119,7 +2105,6 @@ func TestInsertOffsets(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -2275,7 +2260,7 @@ func TestJoins(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1",
@@ -2284,9 +2269,8 @@ func TestJoins(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2",
@@ -2295,7 +2279,6 @@ func TestJoins(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -2432,7 +2415,7 @@ func TestUnnest(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1",
@@ -2441,9 +2424,8 @@ func TestUnnest(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2",
@@ -2452,7 +2434,6 @@ func TestUnnest(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -2543,7 +2524,7 @@ func TestCopySingleShard(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1",
@@ -2553,9 +2534,8 @@ func TestCopySingleShard(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2",
@@ -2565,7 +2545,6 @@ func TestCopySingleShard(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -2641,7 +2620,7 @@ func TestCopyMultiShard(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "id1",
@@ -2651,9 +2630,8 @@ func TestCopyMultiShard(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh2",
 		Distribution: distribution,
 		ID:           "id2",
@@ -2663,7 +2641,6 @@ func TestCopyMultiShard(t *testing.T) {
 	}).ToDB())
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -2735,7 +2712,7 @@ func TestSetStmt(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk2)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, &qdb.KeyRange{
+	err = db.CreateKeyRange(ctx, &qdb.KeyRange{
 		ShardID:        "sh1",
 		DistributionId: distribution1,
 		KeyRangeID:     "id1",
@@ -2743,9 +2720,8 @@ func TestSetStmt(t *testing.T) {
 	})
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, &qdb.KeyRange{
+	err = db.CreateKeyRange(ctx, &qdb.KeyRange{
 		ShardID:        "sh2",
 		DistributionId: distribution2,
 		KeyRangeID:     "id2",
@@ -2753,7 +2729,6 @@ func TestSetStmt(t *testing.T) {
 	})
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -2858,7 +2833,7 @@ func TestRouteWithRules_Select(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk2)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, &qdb.KeyRange{
+	err = db.CreateKeyRange(ctx, &qdb.KeyRange{
 		ShardID:        "sh1",
 		DistributionId: distribution.ID,
 		KeyRangeID:     "id1",
@@ -2866,9 +2841,8 @@ func TestRouteWithRules_Select(t *testing.T) {
 	})
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
-	statements, err = db.CreateKeyRange(ctx, &qdb.KeyRange{
+	err = db.CreateKeyRange(ctx, &qdb.KeyRange{
 		ShardID:        "sh2",
 		DistributionId: unusedDistribution.ID,
 		KeyRangeID:     "id2",
@@ -2876,7 +2850,6 @@ func TestRouteWithRules_Select(t *testing.T) {
 	})
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -3186,7 +3159,7 @@ func TestHashRouting(t *testing.T) {
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution1,
 		ID:           "id1",
@@ -3200,7 +3173,6 @@ func TestHashRouting(t *testing.T) {
 	)
 
 	assert.NoError(err)
-	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
 	err = db.AlterDistributionAttach(context.TODO(), distribution1, []*qdb.DistributedRelation{
 		{
@@ -3299,7 +3271,7 @@ func prepareTestCheckTableIsRoutable(t *testing.T) (*qrouter.ProxyQrouter, error
 	err = db.ExecNoTransaction(ctx, chunk)
 	assert.NoError(err)
 
-	statements, err := db.CreateKeyRange(ctx, (&kr.KeyRange{
+	err = db.CreateKeyRange(ctx, (&kr.KeyRange{
 		ShardID:      "sh1",
 		Distribution: distribution,
 		ID:           "krid1",
@@ -3307,9 +3279,6 @@ func prepareTestCheckTableIsRoutable(t *testing.T) (*qrouter.ProxyQrouter, error
 		ColumnTypes:  []string{qdb.ColumnTypeInteger},
 	}).ToDB())
 	if err != nil {
-		return nil, err
-	}
-	if err = db.ExecNoTransaction(ctx, statements); err != nil {
 		return nil, err
 	}
 

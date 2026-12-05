@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
+	"github.com/pg-sharding/spqr/pkg/models/kr"
 )
 
 // gowrap template for RecordingEntityMgr method wrappers.
@@ -26,6 +27,13 @@ func (rec *RecordingEntityMgr) AlterDistributionAttach(ctx context.Context, id s
 		return err
 	}
 	return rec.appendXRecord("AlterDistributionAttach", id, rels)
+}
+
+func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
+	if err := rec.EntityMgr.CreateKeyRange(ctx, kr); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateKeyRange", kr)
 }
 
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {

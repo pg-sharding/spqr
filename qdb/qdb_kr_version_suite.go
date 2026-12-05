@@ -28,9 +28,7 @@ func RunTestKeyRangeChangeVersion(t *testing.T, qdb XQDB) {
 		DistributionId: "ds1",
 		ShardID:        "sh1",
 	}
-	statements, err = qdb.CreateKeyRange(ctx, testkr)
-	assert.NoError(err)
-	err = qdb.ExecNoTransaction(ctx, statements)
+	err = qdb.CreateKeyRange(ctx, testkr)
 	assert.NoError(err)
 
 	testkr2 := &KeyRange{
@@ -38,9 +36,7 @@ func RunTestKeyRangeChangeVersion(t *testing.T, qdb XQDB) {
 		DistributionId: "ds1",
 		ShardID:        "sh1",
 	}
-	statements, err = qdb.CreateKeyRange(ctx, testkr2)
-	assert.NoError(err)
-	err = qdb.ExecNoTransaction(ctx, statements)
+	err = qdb.CreateKeyRange(ctx, testkr2)
 	assert.NoError(err)
 
 	kr, err := qdb.GetKeyRange(ctx, testkr.KeyRangeID)

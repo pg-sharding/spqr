@@ -241,40 +241,27 @@ func (q *EtcdQDB) Snapshot() XQDB {
 // ==============================================================================
 
 // TODO : unit tests
-func (q *EtcdQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
+func (q *EtcdQDB) CreateKeyRange(ctx context.Context, keyRange *KeyRange) error {
 	spqrlog.Zero.Debug().
 		Interface("key-range", keyRange).
 		Msg("etcdqdb: add key range")
 
 	t := time.Now()
 
-	rawKeyRange, err := json.Marshal(keyRangeToInternal(keyRange))
+	ops, err := q.createKeyRangeOps(keyRange)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	respKR := make([]QdbStatement, 2, 3)
-	resp, err := NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
-	if err != nil {
-		return nil, err
-	}
-	respKR[0] = *resp
 
-	meta, err := json.Marshal(KeyRangeMeta{Version: 1, UpdatedAt: time.Now(), ModifiedBy: "etcdqdb_create"})
+	resp, err := q.cli.Txn(ctx).
+		If(clientv3.Compare(clientv3.Version(keyRangeNodePath(keyRange.KeyRangeID)), "=", 0)).
+		Then(ops...).
+		Commit()
 	if err != nil {
-		return nil, fmt.Errorf("failed to create key range: failed to marshal metadata: %s", err)
+		return err
 	}
-	resp, err = NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta))
-	if err != nil {
-		return nil, err
-	}
-	respKR[1] = *resp
-
-	if keyRange.Locked {
-		resp, err := NewQdbStatement(CmdPut, LockPath(keyRange.KeyRangeID), string(rawKeyRange))
-		if err != nil {
-			return nil, err
-		}
-		respKR = append(respKR, *resp)
+	if !resp.Succeeded {
+		return fmt.Errorf("key range \"%s\" already exists", keyRange.KeyRangeID)
 	}
 
 	spqrlog.Zero.Debug().
@@ -282,7 +269,7 @@ func (q *EtcdQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSt
 		Msg("etcdqdb: put key range to qdb")
 
 	statistics.RecordQDBOperation("CreateKeyRange", time.Since(t))
-	return respKR, nil
+	return nil
 }
 
 // TODO : unit tests
@@ -742,16 +729,19 @@ func (q *EtcdQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) erro
 	kr.KeyRangeID = krIdNew
 	kr.Locked = false
 
-	createStatements, err := q.CreateKeyRange(ctx, kr)
-	if err != nil {
-		return err
-	}
-	etcdCommands, err := packEtcdCommands(createStatements)
+	createNewKrOps, err := q.createKeyRangeOps(kr)
 	if err != nil {
 		return err
 	}
 
-	resp, err := q.cli.Txn(ctx).If(clientv3util.KeyMissing(keyRangeNodePath(krIdNew))).Then(append([]clientv3.Op{clientv3.OpDelete(keyRangeNodePath(krId)), clientv3.OpDelete(LockPath(keyRangeNodePath(krId))), clientv3.OpDelete(keyRangeMetaNodePath(krId))}, etcdCommands...)...).Commit()
+	resp, err := q.cli.Txn(ctx).
+		If(clientv3util.KeyMissing(keyRangeNodePath(krIdNew))).
+		Then(append([]clientv3.Op{
+			clientv3.OpDelete(keyRangeNodePath(krId)),
+			clientv3.OpDelete(LockPath(keyRangeNodePath(krId))),
+			clientv3.OpDelete(keyRangeMetaNodePath(krId))},
+			createNewKrOps...,
+		)...).Commit()
 	if err != nil {
 		return err
 	}
@@ -760,6 +750,27 @@ func (q *EtcdQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) erro
 	}
 	statistics.RecordQDBOperation("RenameKeyRange", time.Since(t))
 	return err
+}
+
+func (q *EtcdQDB) createKeyRangeOps(keyRange *KeyRange) ([]clientv3.Op, error) {
+	rawKeyRange, err := json.Marshal(keyRangeToInternal(keyRange))
+	if err != nil {
+		return nil, err
+	}
+
+	ops := []clientv3.Op{
+		clientv3.OpPut(keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)),
+	}
+	if keyRange.Locked {
+		ops = append(ops, clientv3.OpPut(LockPath(keyRange.KeyRangeID), string(rawKeyRange)))
+	}
+	meta, err := json.Marshal(KeyRangeMeta{Version: 1, UpdatedAt: time.Now(), ModifiedBy: "etcdqdb_create"})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create key range: failed to marshal metadata: %s", err)
+	}
+	ops = append(ops, clientv3.OpPut(keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta)))
+
+	return ops, nil
 }
 
 // ==============================================================================

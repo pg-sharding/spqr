@@ -816,12 +816,11 @@ func (mr *MockQDBMockRecorder) CreateDistribution(ctx, distr any) *gomock.Call {
 }
 
 // CreateKeyRange mocks base method.
-func (m *MockQDB) CreateKeyRange(ctx context.Context, keyRange *qdb.KeyRange) ([]qdb.QdbStatement, error) {
+func (m *MockQDB) CreateKeyRange(ctx context.Context, keyRange *qdb.KeyRange) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateKeyRange", ctx, keyRange)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // CreateKeyRange indicates an expected call of CreateKeyRange.
@@ -2730,12 +2729,11 @@ func (mr *MockXQDBMockRecorder) CreateDistribution(ctx, distr any) *gomock.Call 
 }
 
 // CreateKeyRange mocks base method.
-func (m *MockXQDB) CreateKeyRange(ctx context.Context, keyRange *qdb.KeyRange) ([]qdb.QdbStatement, error) {
+func (m *MockXQDB) CreateKeyRange(ctx context.Context, keyRange *qdb.KeyRange) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateKeyRange", ctx, keyRange)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // CreateKeyRange indicates an expected call of CreateKeyRange.
@@ -4360,12 +4358,11 @@ func (mr *MockStateKeeperQDBMockRecorder) CreateDistribution(ctx, distr any) *go
 }
 
 // CreateKeyRange mocks base method.
-func (m *MockStateKeeperQDB) CreateKeyRange(ctx context.Context, keyRange *qdb.KeyRange) ([]qdb.QdbStatement, error) {
+func (m *MockStateKeeperQDB) CreateKeyRange(ctx context.Context, keyRange *qdb.KeyRange) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateKeyRange", ctx, keyRange)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // CreateKeyRange indicates an expected call of CreateKeyRange.

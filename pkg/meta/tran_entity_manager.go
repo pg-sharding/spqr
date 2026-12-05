@@ -132,24 +132,6 @@ func (t *TranEntityManager) CreateDistribution(_ context.Context, ds *distributi
 	return nil
 }
 
-// CreateKeyRange implements [EntityMgr].
-func (t *TranEntityManager) CreateKeyRange(_ context.Context, kr *kr.KeyRange, colTypes []string) error {
-	commands := []*proto.MetaTransactionGossipCommand{
-		{CreateKeyRange: &proto.CreateKeyRangeGossip{
-			KeyRangeInfo: kr.ToProto(),
-			ColumnTypes:  colTypes,
-		}},
-	}
-	if err := t.state.Append(commands); err != nil {
-		return err
-	}
-	if _, ok := t.keyRanges.Items()[kr.ID]; ok {
-		return fmt.Errorf("key range %s already present in qdb", kr.ID)
-	}
-	t.keyRanges.Save(kr.ID, kr)
-	return nil
-}
-
 func (t *TranEntityManager) DropKeyRange(_ context.Context, idKeyRange string) error {
 	commands := []*proto.MetaTransactionGossipCommand{
 		{DropKeyRange: &proto.DropKeyRangeGossip{

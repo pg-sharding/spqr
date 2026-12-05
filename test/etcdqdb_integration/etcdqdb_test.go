@@ -137,9 +137,8 @@ func TestLockUnlock(t *testing.T) {
 				KeyRangeID:     "krid1",
 				DistributionId: "ds1",
 			}
-			statements, err := db.CreateKeyRange(ctx, &keyRange1)
+			err = db.CreateKeyRange(ctx, &keyRange1)
 			is.NoError(err)
-			is.NoError(db.ExecNoTransaction(ctx, statements))
 			_, err = db.LockKeyRange(ctx, keyRange1.KeyRangeID)
 			is.NoError(err)
 			err = db.UnlockKeyRange(ctx, keyRange1.KeyRangeID)

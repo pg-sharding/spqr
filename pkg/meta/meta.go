@@ -2,7 +2,6 @@ package meta
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -644,7 +643,9 @@ func createReferenceRelation(ctx context.Context, mngr EntityMgr, stmt *spqrpars
 // Returns:
 // - *tupleslot.TupleTableSlot: the result of the query.
 // - error: An error if the creation encounters any issues.
-func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityMgr) (*tupleslot.TupleTableSlot, error) {
+func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, sess *ConsoleSession) (*tupleslot.TupleTableSlot, error) {
+	mngr := sess.EffectiveMgr()
+
 	switch stmt := astmt.(type) {
 	case *spqrparser.ReferenceRelationDefinition:
 		return createReferenceRelation(ctx, mngr, stmt)
@@ -713,8 +714,7 @@ func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityM
 				return nil, err
 			}
 		}
-		tranMngr := NewTranEntityManager(mngr)
-		createdKr, err := createKeyRange(ctx, tranMngr, stmt, true)
+		createdKr, err := createKeyRange(ctx, mngr, stmt)
 		if err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("Error when adding key range")
 			return nil, err
@@ -727,8 +727,7 @@ func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityM
 		}
 		return tts, nil
 	case *spqrparser.KeyRangesForDistributionDefinition:
-		tranMngr := NewTranEntityManager(mngr)
-		createdKrs, err := createKeyRangesForDistribution(ctx, tranMngr, stmt)
+		createdKrs, err := createKeyRangesForDistribution(ctx, sess, stmt)
 		if err != nil {
 			return nil, err
 		}
@@ -1308,7 +1307,7 @@ func ProcMetadataCommand(ctx context.Context,
 	case *spqrparser.Drop:
 		return processDrop(ctx, stmt.Element, stmt.CascadeDelete, stmt.IfExists, mgr)
 	case *spqrparser.Create:
-		return ProcessCreate(ctx, stmt.Element, mgr)
+		return ProcessCreate(ctx, stmt.Element, sess)
 	case *spqrparser.MoveKeyRange:
 		move := &kr.MoveKeyRange{
 			ShardID:    stmt.DestShardID,
@@ -2801,7 +2800,7 @@ func ApplyXRecords(
 
 		arg := reflect.New(argType)
 
-		if err := json.Unmarshal([]byte(raw), arg.Interface()); err != nil {
+		if err := unmarshalXRecordArg([]byte(raw), arg.Elem()); err != nil {
 			return fmt.Errorf(
 				"failed to decode argument %d of %s: %w",
 				i,
@@ -2825,7 +2824,7 @@ func ApplyXRecords(
 func MakeXRecord(method string, args ...any) (*mtran.XRecord, error) {
 	jsonArgs := make([]string, 0, len(args))
 	for _, arg := range args {
-		raw, err := json.Marshal(arg)
+		raw, err := marshalXRecordArg(arg)
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal args: %s", err)
 		}
