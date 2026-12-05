@@ -91,19 +91,13 @@ func EtcdReBootstrap(ctx context.Context, mngr meta.EntityMgr, qdbAddrs []string
 				r, _ := kr.KeyRangeFromDB(krs[j], d.ColTypes)
 				return !kr.CmpRangesLess(l.LowerBound, r.LowerBound, d.ColTypes)
 			})
-			// TODO: We need to group the key ranges into batches. Executing in batches will improve performance.
 			for _, ckr := range krs {
 				kRange, err := kr.KeyRangeFromDB(ckr, d.ColTypes)
 				if err != nil {
 					return err
 				}
-				tranMngr := meta.NewTranEntityManager(mngr)
-				if err := tranMngr.CreateKeyRange(ctx, kRange); err != nil {
+				if err := mngr.CreateKeyRange(ctx, kRange); err != nil {
 					spqrlog.Zero.Error().Err(err).Msg("failed to initialize instance")
-					return err
-				}
-				if err = tranMngr.ExecNoTran(ctx); err != nil {
-					spqrlog.Zero.Error().Err(err).Msg("failed to initialize instance (exec phase)")
 					return err
 				}
 			}

@@ -80,7 +80,7 @@ func (s *ConsoleSession) Rollback(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.inTx {
-		return fmt.Errorf("there is no transaction in progress")
+		return nil
 	}
 
 	txMgr := s.txMgr

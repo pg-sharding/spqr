@@ -78,8 +78,10 @@ func TestNoManualCreateDefaultShardKeyRange(t *testing.T) {
 	memqdb, err := prepareDB(ctx)
 	assert.NoError(t, err)
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
-	//
-	_, err = meta.ProcessCreate(ctx, &statement, mngr)
+
+	sess := meta.NewConsoleSession(mngr)
+
+	_, err = meta.ProcessCreate(ctx, &statement, sess)
 	assert.ErrorContains(t, err, "ds1.DEFAULT is reserved")
 }
 
@@ -129,7 +131,9 @@ func TestCreateShardValidatesReachableHosts(t *testing.T) {
 	assert.NoError(t, err)
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 
-	_, err = meta.ProcessCreate(ctx, &statement, mngr)
+	sess := meta.NewConsoleSession(mngr)
+
+	_, err = meta.ProcessCreate(ctx, &statement, sess)
 	assert.NoError(t, err)
 
 	_, err = memqdb.GetShard(ctx, "sh-new")
@@ -165,7 +169,9 @@ func TestCreateShardRejectsUnreachableHosts(t *testing.T) {
 	assert.NoError(t, err)
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 
-	_, err = meta.ProcessCreate(ctx, &statement, mngr)
+	sess := meta.NewConsoleSession(mngr)
+
+	_, err = meta.ProcessCreate(ctx, &statement, sess)
 	assert.ErrorContains(t, err, "not reachable")
 
 	_, err = memqdb.GetShard(ctx, "sh-bad")
@@ -198,7 +204,9 @@ func TestCreateShardAllowsGrpcWrappedUnknownShardError(t *testing.T) {
 		return nil
 	})
 
-	_, err = meta.ProcessCreate(ctx, &statement, mngr)
+	sess := meta.NewConsoleSession(mngr)
+
+	_, err = meta.ProcessCreate(ctx, &statement, sess)
 	assert.NoError(t, err)
 }
 

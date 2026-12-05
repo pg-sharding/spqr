@@ -869,7 +869,23 @@ func (qc *ClusteredCoordinator) CreateKeyRange(ctx context.Context, keyRange *kr
 		Str("key-range-id", keyRange.ID).
 		Msg("add key range")
 
-	return qc.Coordinator.CreateKeyRange(ctx, keyRange)
+	if err := qc.Coordinator.CreateKeyRange(ctx, keyRange); err != nil {
+		return err
+	}
+
+	if config.CoordinatorConfig().UseSPQRGuard {
+		if err := coord.CreateKeyRangeMetaOnShard(ctx, keyRange.ShardID, keyRange.ID); err != nil {
+			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
+		}
+	}
+
+	return qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {
+		cl := proto.NewKeyRangeServiceClient(cc)
+		_, err := cl.CreateKeyRange(ctx, &proto.CreateKeyRangeRequest{
+			KeyRangeInfo: keyRange.ToProto(),
+		})
+		return err
+	})
 }
 
 // TODO : unit tests
