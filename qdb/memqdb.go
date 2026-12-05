@@ -381,18 +381,24 @@ func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 func (q *MemQDB) CreateKeyRange(ctx context.Context, keyRange *KeyRange) error {
 	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
 
+	if err := func() error {
+		q.mu.RLock()
+		defer q.mu.RUnlock()
+		if _, ok := q.State.Krs[keyRange.KeyRangeID]; ok {
+			return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range \"%s\" already exists", keyRange.KeyRangeID)
+		}
+		return nil
+	}(); err != nil {
+		return err
+	}
+
 	if len(keyRange.DistributionId) > 0 && keyRange.DistributionId != "default" {
 		if _, ok := q.State.Distributions[keyRange.DistributionId]; !ok {
 			return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, fmt.Sprintf("no such distribution %s", keyRange.DistributionId))
 		}
 	}
 
-	statements, err := q.createKeyRangeQdbStatements(keyRange)
-	if err != nil {
-		return err
-	}
-
-	return q.ExecNoTransaction(ctx, statements)
+	return ExecuteCommands(q.DumpState, q.createKeyRangeCommands(keyRange)...)
 }
 
 func (q *MemQDB) GetKeyRange(_ context.Context, id string) (*KeyRange, error) {
