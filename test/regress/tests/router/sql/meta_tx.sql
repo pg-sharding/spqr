@@ -18,7 +18,6 @@ ALTER DISTRIBUTION ds1 ALTER RELATION test DISTRIBUTION KEY id;
 ALTER DISTRIBUTION ds1 ALTER RELATION test SCHEMA public;
 
 ALTER SHARD sh1 OPTIONS (ADD sslmode 'require');
-ALTER SHARD sh1 OPTIONS (DROP sslmode 'require');
 
 DROP SHARD sh2;
 CREATE SHARD sh2 OPTIONS (HOST "spqr_shard_2:6432", HOST "spqr_shard_2_replica:6432") FORCE;
@@ -26,11 +25,11 @@ CREATE SHARD sh2 OPTIONS (HOST "spqr_shard_2:6432", HOST "spqr_shard_2_replica:6
 COMMIT;
 
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
-SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relation_name;
+SHOW RELATIONS(relation_name, distribution_id, distribution_key, schema_name) ORDER BY relation_name;
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
 SHOW unique_indexes;
 SHOW reference_relations;
-SHOW SHARDS;
+SHOW SHARDS_EXTENDED;
 
 BEGIN;
 

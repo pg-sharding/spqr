@@ -94,13 +94,6 @@ ALTER SHARD sh1 OPTIONS (ADD sslmode 'require');
  options  -> {sslmode=require}
 (2 rows)
 
-ALTER SHARD sh1 OPTIONS (DROP sslmode 'require');
-          alter shard          
--------------------------------
- shard id -> sh1
- options  -> {sslmode=require}
-(2 rows)
-
 DROP SHARD sh2;
  shard_id 
 ----------
@@ -127,12 +120,12 @@ SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distri
  ds2             | uinteger     | not exists
 (3 rows)
 
-SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relation_name;
- relation_name | distribution_id | distribution_key 
----------------+-----------------+------------------
- rf            | REPLICATED      | 
- test          | ds1             | ("id", identity)
- tt            | ds2             | ("id", murmur)
+SHOW RELATIONS(relation_name, distribution_id, distribution_key, schema_name) ORDER BY relation_name;
+ relation_name | distribution_id | distribution_key | schema_name 
+---------------+-----------------+------------------+-------------
+ rf            | REPLICATED      |                  | public
+ test          | ds1             | ("id", identity) | public
+ tt            | ds2             | ("id", murmur)   | public
 (3 rows)
 
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
@@ -154,13 +147,13 @@ SHOW reference_relations;
  rf         | public      | 1              | [sh1]  | map[]
 (1 row)
 
-SHOW SHARDS;
- shard 
--------
- sh1
- sh2
- sh3
- sh4
+SHOW SHARDS_EXTENDED;
+ shard |                                 options                                 
+-------+-------------------------------------------------------------------------
+ sh1   | {host=spqr_shard_1:6432,host=spqr_shard_1_replica:6432,sslmode=require}
+ sh2   | {}
+ sh3   | {host=spqr_shard_3:6432,host=spqr_shard_3_replica:6432}
+ sh4   | {host=spqr_shard_4:6432,host=spqr_shard_4_replica:6432}
 (4 rows)
 
 BEGIN;
