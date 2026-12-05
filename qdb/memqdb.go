@@ -398,7 +398,16 @@ func (q *MemQDB) CreateKeyRange(ctx context.Context, keyRange *KeyRange) error {
 		}
 	}
 
-	return ExecuteCommands(q.DumpState, q.createKeyRangeCommands(keyRange)...)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if err := ExecuteCommands(q.DumpState, q.createKeyRangeCommands(keyRange)...); err != nil {
+		return err
+	}
+
+	if q.State.Freq[keyRange.KeyRangeID] {
+		q.State.Locks[keyRange.KeyRangeID].Lock()
+	}
+	return nil
 }
 
 func (q *MemQDB) GetKeyRange(_ context.Context, id string) (*KeyRange, error) {

@@ -398,8 +398,20 @@ func (l *LocalQrouterServer) MoveKeyRange(ctx context.Context, request *protos.M
 }
 
 // TODO : unit tests
-func (l *LocalQrouterServer) CreateKeyRange(_ context.Context, _ *protos.CreateKeyRangeRequest) (*protos.ModifyReply, error) {
-	return nil, fmt.Errorf("DEPRECATED (CreateKeyRange), remove after meta transaction implementation")
+func (l *LocalQrouterServer) CreateKeyRange(ctx context.Context, request *protos.CreateKeyRangeRequest) (*protos.ModifyReply, error) {
+	ds, err := l.mgr.GetDistribution(ctx, request.KeyRangeInfo.DistributionId)
+	if err != nil {
+		return nil, err
+	}
+	kRange, err := kr.KeyRangeFromProto(request.KeyRangeInfo, ds.ColTypes)
+	if err != nil {
+		return nil, err
+	}
+	err = l.mgr.CreateKeyRange(ctx, kRange)
+	if err != nil {
+		return nil, err
+	}
+	return &protos.ModifyReply{}, nil
 }
 
 // GetKeyRange gets key ranges with given ids
