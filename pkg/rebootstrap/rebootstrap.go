@@ -53,17 +53,11 @@ func MemQDBReBootstrap(ctx context.Context, memqdb *qdb.MemQDB, etcdConn *qdb.Et
 			return !kr.CmpRangesLess(l.LowerBound, r.LowerBound, d.ColTypes)
 		})
 
-		ops := make([]qdb.QdbStatement, 0)
-		// TODO: We need to group the key ranges into batches. Executing in batches will improve performance.
 		for _, ckr := range krs {
-			krStmts, err := swapDb.CreateKeyRange(ctx, ckr)
+			err := swapDb.CreateKeyRange(ctx, ckr)
 			if err != nil {
 				return err
 			}
-			ops = append(ops, krStmts...)
-		}
-		if err := swapDb.ExecNoTransaction(ctx, ops); err != nil {
-			return err
 		}
 	}
 
@@ -131,17 +125,11 @@ func MemQDBReBootstrapGRPC(ctx context.Context, memqdb *qdb.MemQDB, cc *grpc.Cli
 			return !kr.CmpRangesLess(l.LowerBound, r.LowerBound, d.ColTypes)
 		})
 
-		ops := make([]qdb.QdbStatement, 0)
-		// TODO: We need to group the key ranges into batches. Executing in batches will improve performance.
 		for _, ckr := range krs {
-			krStmts, err := swapDb.CreateKeyRange(ctx, ckr)
+			err := swapDb.CreateKeyRange(ctx, ckr)
 			if err != nil {
 				return err
 			}
-			ops = append(ops, krStmts...)
-		}
-		if err := swapDb.ExecNoTransaction(ctx, ops); err != nil {
-			return err
 		}
 	}
 

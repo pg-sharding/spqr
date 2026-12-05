@@ -153,9 +153,7 @@ func TestTranGetKeyRange(t *testing.T) {
 			ColumnTypes:  []string{qdb.ColumnTypeInteger},
 			IsLocked:     true,
 		}
-		statements, err := mngr.CreateKeyRange(ctx, kr1)
-		is.NoError(err)
-		err = memqdb.ExecNoTransaction(ctx, statements)
+		err = mngr.CreateKeyRange(ctx, kr1)
 		is.NoError(err)
 
 		tranMngr := meta.NewTranEntityManager(mngr)
@@ -194,13 +192,13 @@ func TestTranGetKeyRange(t *testing.T) {
 		is.EqualError(err, "key range kr1 already present in qdb")
 		err = meta.ValidateKeyRangeForCreate(ctx, tranMngr, kr2)
 		is.NoError(err)
-		err = tranMngr.CreateKeyRange(ctx, kr2, []string{qdb.ColumnTypeInteger})
+		err = tranMngr.CreateKeyRange(ctx, kr2)
 		//NO COMMIT QDB!!!
 		is.NoError(err)
-		err = tranMngr.CreateKeyRange(ctx, kr2Ds2, []string{qdb.ColumnTypeInteger})
+		err = tranMngr.CreateKeyRange(ctx, kr2Ds2)
 		//NO COMMIT QDB!!!
 		is.NoError(err)
-		err = tranMngr.CreateKeyRange(ctx, kr2Double, []string{qdb.ColumnTypeInteger})
+		err = tranMngr.CreateKeyRange(ctx, kr2Double)
 		//NO COMMIT QDB!!!
 		is.EqualError(err, "key range kr2 already present in qdb")
 
@@ -235,9 +233,7 @@ func TestTranGetKeyRange(t *testing.T) {
 			ColumnTypes:  []string{qdb.ColumnTypeInteger},
 			IsLocked:     true,
 		}
-		statements, err := mngr.CreateKeyRange(ctx, kr1)
-		is.NoError(err)
-		err = memqdb.ExecNoTransaction(ctx, statements)
+		err = mngr.CreateKeyRange(ctx, kr1)
 		is.NoError(err)
 
 		tranMngr := meta.NewTranEntityManager(mngr)
@@ -252,7 +248,7 @@ func TestTranGetKeyRange(t *testing.T) {
 		}
 		err = meta.ValidateKeyRangeForCreate(ctx, tranMngr, kr2)
 		is.NoError(err)
-		err = tranMngr.CreateKeyRange(ctx, kr2, []string{qdb.ColumnTypeInteger})
+		err = tranMngr.CreateKeyRange(ctx, kr2)
 		is.NoError(err)
 		//NO COMMIT QDB!!!
 

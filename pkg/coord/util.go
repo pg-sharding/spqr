@@ -22,10 +22,6 @@ func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransac
 	for _, gossipRequest := range gossipRequests {
 		reqType, _ := mtran.GetGossipRequestType(gossipRequest)
 		switch reqType {
-		case mtran.GRCreateKeyRange:
-			if err := updateKeyRangeMetaOnShard(ctx, gossipRequest.CreateKeyRange.KeyRangeInfo.ShardId, datatransfers.InsertKeyRangeMeta, gossipRequest.CreateKeyRange.KeyRangeInfo.Krid); err != nil {
-				return err
-			}
 		case mtran.GRDropKeyRange:
 			for _, id := range gossipRequest.DropKeyRange.Id {
 				if err := updateKeyRangeMetaOnShard(ctx, "", datatransfers.DeleteKeyRangeMeta, id); err != nil {
@@ -35,6 +31,10 @@ func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransac
 		}
 	}
 	return nil
+}
+
+func CreateKeyRangeMetaOnShard(ctx context.Context, shardID string, krID string) error {
+	return updateKeyRangeMetaOnShard(ctx, shardID, datatransfers.InsertKeyRangeMeta, krID)
 }
 
 func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string, args ...any) error {

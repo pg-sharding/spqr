@@ -476,6 +476,39 @@ func TestRenameDistributionColumnRelationNotAttached(t *testing.T) {
 }
 
 func TestApplyXRecords(t *testing.T) {
+	t.Run("key range bound types are preserved", func(t *testing.T) {
+		for _, tc := range []struct {
+			name       string
+			columnType string
+			bound      any
+		}{
+			{name: "integer", columnType: qdb.ColumnTypeInteger, bound: int64(1 << 60)},
+			{name: "uinteger", columnType: qdb.ColumnTypeUinteger, bound: uint64(1<<63 + 1)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ctrl := gomock.NewController(t)
+				mgr := mockmgr.NewMockEntityMgr(ctrl)
+				ctx := context.Background()
+				keyRange := &kr.KeyRange{
+					LowerBound:  kr.KeyRangeBound{tc.bound},
+					ColumnTypes: []string{tc.columnType},
+				}
+
+				mgr.EXPECT().CreateKeyRange(gomock.Any(), gomock.Any()).DoAndReturn(
+					func(_ context.Context, replayed *kr.KeyRange) ([]qdb.QdbStatement, error) {
+						assert.IsType(t, tc.bound, replayed.LowerBound[0])
+						assert.Equal(t, tc.bound, replayed.LowerBound[0])
+						return nil, nil
+					},
+				)
+
+				xrecord, err := meta.MakeXRecord("CreateKeyRange", keyRange)
+				assert.NoError(t, err)
+				assert.NoError(t, meta.ApplyXRecords(ctx, mgr, xrecord))
+			})
+		}
+	})
+
 	t.Run("happy path", func(t *testing.T) {
 		assert := assert.New(t)
 
@@ -488,7 +521,13 @@ func TestApplyXRecords(t *testing.T) {
 		datashard := &topology.DataShard{
 			ID: "sh1",
 		}
-		mmgr.EXPECT().AddDataShard(gomock.Any(), datashard, false, true).Times(1).Return(nil)
+		datashard.SetOptions([]topology.GenericOption{{Name: "host", Arg: "db:5432"}})
+		mmgr.EXPECT().AddDataShard(gomock.Any(), gomock.Any(), false, true).DoAndReturn(
+			func(_ context.Context, replayed *topology.DataShard, _, _ bool) error {
+				assert.Equal(datashard.Options(), replayed.Options())
+				return nil
+			},
+		)
 		addDataShardXRecord, err := meta.MakeXRecord("AddDataShard", datashard, false, true)
 		assert.NoError(err)
 

@@ -33,27 +33,6 @@ func createDistributionPrepare(ctx context.Context, mngr meta.EntityMgr, gossip 
 	return result, nil
 }
 
-// prepare QDB CreateKeyRange commands
-// TODO: unit tests
-func createKeyRangePrepare(ctx context.Context,
-	mngr meta.EntityMgr,
-	gossip *proto.CreateKeyRangeGossip) ([]qdb.QdbStatement, error) {
-	result := make([]qdb.QdbStatement, 0)
-	krToCreate, err := kr.KeyRangeFromProto(gossip.KeyRangeInfo, gossip.ColumnTypes)
-	if err != nil {
-		return nil, err
-	}
-	qdbStatements, err := mngr.CreateKeyRange(ctx, krToCreate)
-	if err != nil {
-		return nil, err
-	}
-	if len(qdbStatements) == 0 {
-		return nil, fmt.Errorf("transaction chunk must have a qdb statement (createKeyRangePrepare)")
-	}
-	result = append(result, qdbStatements...)
-	return result, nil
-}
-
 func updateKeyRangePrepare(ctx context.Context,
 	mngr meta.EntityMgr,
 	gossip *proto.UpdateKeyRangeGossip) ([]qdb.QdbStatement, error) {
@@ -96,8 +75,6 @@ func transactionChunkToQdbStatements(ctx context.Context, mngr meta.EntityMgr, c
 		switch cmdType {
 		case mtran.GRCreateDistributionRequest:
 			cmdList, err = createDistributionPrepare(ctx, mngr, gossipCommand.CreateDistribution)
-		case mtran.GRCreateKeyRange:
-			cmdList, err = createKeyRangePrepare(ctx, mngr, gossipCommand.CreateKeyRange)
 		case mtran.GRUpdateKeyRange:
 			cmdList, err = updateKeyRangePrepare(ctx, mngr, gossipCommand.UpdateKeyRange)
 		case mtran.GRDropKeyRange:

@@ -7,13 +7,14 @@
 package proto
 
 import (
+	reflect "reflect"
+	sync "sync"
+	unsafe "unsafe"
+
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
-	reflect "reflect"
-	sync "sync"
-	unsafe "unsafe"
 )
 
 const (
@@ -271,7 +272,6 @@ func (x *CreateSequenceGossip) GetInitialValue() int64 {
 type MetaTransactionGossipCommand struct {
 	state              protoimpl.MessageState    `protogen:"open.v1"`
 	CreateDistribution *CreateDistributionGossip `protobuf:"bytes,1,opt,name=createDistribution,proto3" json:"createDistribution,omitempty"`
-	CreateKeyRange     *CreateKeyRangeGossip     `protobuf:"bytes,2,opt,name=createKeyRange,proto3" json:"createKeyRange,omitempty"`
 	DropKeyRange       *DropKeyRangeGossip       `protobuf:"bytes,3,opt,name=dropKeyRange,proto3" json:"dropKeyRange,omitempty"`
 	UpdateKeyRange     *UpdateKeyRangeGossip     `protobuf:"bytes,4,opt,name=updateKeyRange,proto3" json:"updateKeyRange,omitempty"`
 	CreateSequence     *CreateSequenceGossip     `protobuf:"bytes,5,opt,name=createSequence,proto3" json:"createSequence,omitempty"`
@@ -312,13 +312,6 @@ func (*MetaTransactionGossipCommand) Descriptor() ([]byte, []int) {
 func (x *MetaTransactionGossipCommand) GetCreateDistribution() *CreateDistributionGossip {
 	if x != nil {
 		return x.CreateDistribution
-	}
-	return nil
-}
-
-func (x *MetaTransactionGossipCommand) GetCreateKeyRange() *CreateKeyRangeGossip {
-	if x != nil {
-		return x.CreateKeyRange
 	}
 	return nil
 }

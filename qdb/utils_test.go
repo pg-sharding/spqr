@@ -37,14 +37,13 @@ func TestGetQDBStateHash(t *testing.T) {
 		relation,
 	}))
 
-	statements, err := memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
+	err = memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
 		LowerBound:     [][]byte{[]byte("1111")},
 		ShardID:        "sh1",
 		KeyRangeID:     "krid1",
 		DistributionId: "ds1",
 	})
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
 	hash, err = qdb.GetQDBStateHash(ctx, memqdb)
 	assert.NoError(err)

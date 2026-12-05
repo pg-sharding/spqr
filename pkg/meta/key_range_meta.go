@@ -105,7 +105,7 @@ func CreateKeyRangeStrict(ctx context.Context, mngr *TranEntityManager, keyRange
 		return err
 	}
 
-	err := mngr.CreateKeyRange(ctx, keyRange, colTypes)
+	err := mngr.CreateKeyRange(ctx, keyRange)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("CreateKeyRange failed while CreateKeyRangeStrict")
 		return err

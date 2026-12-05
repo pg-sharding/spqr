@@ -294,8 +294,8 @@ func (a *Adapter) ListAllKeyRanges(ctx context.Context) ([]*kr.KeyRange, error) 
 }
 
 // DEPRECATED
-func (a *Adapter) CreateKeyRange(_ context.Context, _ *kr.KeyRange) ([]qdb.QdbStatement, error) {
-	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (CreateKeyRange in Adapter). Use ExecuteNoTran or CommitTran")
+func (a *Adapter) CreateKeyRange(_ context.Context, _ *kr.KeyRange) error {
+	return spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (CreateKeyRange in Adapter). Use ExecuteNoTran or CommitTran")
 }
 
 // DEPRECATED

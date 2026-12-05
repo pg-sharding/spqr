@@ -1201,7 +1201,7 @@ func (lc *Coordinator) ShareKeyRange(id string) error {
 // Returns:
 // - []qdb.QdbStatement: qdb statements to apply changes
 // - error: An error if the creation encounters any issues.
-func (lc *Coordinator) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) ([]qdb.QdbStatement, error) {
+func (lc *Coordinator) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
 	return lc.qdb.CreateKeyRange(ctx, kr.ToDB())
 }
 
@@ -1556,7 +1556,7 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		krTemp.ID = req.SourceID
 		krOld.ID = req.KeyRangeID
 		krOld.IsLocked = false
-		err = tranMngr.CreateKeyRange(ctx, krOld, ds.ColTypes)
+		err = tranMngr.CreateKeyRange(ctx, krOld)
 		if err != nil {
 			return fmt.Errorf("could not update source key range in left key range split: %s", err)
 		}
@@ -1564,15 +1564,16 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		if err != nil {
 			return fmt.Errorf("could not create new key range in left key range split: %s", err)
 		}
+
+		if err = tranMngr.ExecNoTran(ctx); err != nil {
+			return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to commit a new key range: %s", err)
+		}
 	} else {
 		krTemp.ID = req.KeyRangeID
-		err = tranMngr.CreateKeyRange(ctx, krTemp, ds.ColTypes)
+		err = tranMngr.CreateKeyRange(ctx, krTemp)
 		if err != nil {
 			return fmt.Errorf("could not create new key range in right key range split: %s", err)
 		}
-	}
-	if err = tranMngr.ExecNoTran(ctx); err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to commit a new key range: %s", err)
 	}
 	return nil
 }

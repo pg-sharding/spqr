@@ -98,7 +98,7 @@ func EtcdReBootstrap(ctx context.Context, mngr meta.EntityMgr, qdbAddrs []string
 					return err
 				}
 				tranMngr := meta.NewTranEntityManager(mngr)
-				if err := tranMngr.CreateKeyRange(ctx, kRange, d.ColTypes); err != nil {
+				if err := tranMngr.CreateKeyRange(ctx, kRange); err != nil {
 					spqrlog.Zero.Error().Err(err).Msg("failed to initialize instance")
 					return err
 				}

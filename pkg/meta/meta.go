@@ -2,7 +2,6 @@ package meta
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -2801,7 +2800,7 @@ func ApplyXRecords(
 
 		arg := reflect.New(argType)
 
-		if err := json.Unmarshal([]byte(raw), arg.Interface()); err != nil {
+		if err := unmarshalXRecordArg([]byte(raw), arg.Elem()); err != nil {
 			return fmt.Errorf(
 				"failed to decode argument %d of %s: %w",
 				i,
@@ -2825,7 +2824,7 @@ func ApplyXRecords(
 func MakeXRecord(method string, args ...any) (*mtran.XRecord, error) {
 	jsonArgs := make([]string, 0, len(args))
 	for _, arg := range args {
-		raw, err := json.Marshal(arg)
+		raw, err := marshalXRecordArg(arg)
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal args: %s", err)
 		}
