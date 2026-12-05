@@ -83,32 +83,6 @@ ALTER DISTRIBUTION ds1 ALTER RELATION test SCHEMA public;
  relation name   -> public.test
 (2 rows)
 
-ALTER SHARD sh1 OPTIONS (ADD sslmode 'require');
-          alter shard          
--------------------------------
- shard id -> sh1
- options  -> {sslmode=require}
-(2 rows)
-
-ALTER SHARD sh1 OPTIONS (DROP sslmode 'require');
-          alter shard          
--------------------------------
- shard id -> sh1
- options  -> {sslmode=require}
-(2 rows)
-
-DROP SHARD sh2;
- shard_id 
-----------
- sh2
-(1 row)
-
-CREATE SHARD sh2 OPTIONS (HOST "spqr_shard_2:6432", HOST "spqr_shard_2_replica:6432") FORCE;
-    add shard    
------------------
- shard id -> sh2
-(1 row)
-
 COMMIT;
 ERROR:  Transactions are not supported in clustered coordinator
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
@@ -145,15 +119,6 @@ SHOW reference_relations;
  rf         | public      | 1              | [sh1]  | map[]
 (1 row)
 
-SHOW SHARDS;
- shard 
--------
- sh1
- sh2
- sh3
- sh4
-(4 rows)
-
 BEGIN;
 ERROR:  Transactions are not supported in clustered coordinator
 DROP UNIQUE INDEX ui;
@@ -181,18 +146,6 @@ ALTER DISTRIBUTION ds2 DETACH RELATION tt;
  relation name   -> tt
  distribution id -> ds2
 (2 rows)
-
-DROP SHARD sh2;
- shard_id 
-----------
- sh2
-(1 row)
-
-CREATE SHARD sh2 OPTIONS (HOST "spqr_shard_2:6432", HOST "spqr_shard_2_replica:6432") FORCE;
-    add shard    
------------------
- shard id -> sh2
-(1 row)
 
 ROLLBACK;
 ERROR:  Transactions are not supported in clustered coordinator
@@ -225,15 +178,6 @@ SHOW reference_relations;
  table_name | schema_name | schema_version | shards | column_sequence_mapping 
 ------------+-------------+----------------+--------+-------------------------
 (0 rows)
-
-SHOW SHARDS;
- shard 
--------
- sh1
- sh2
- sh3
- sh4
-(4 rows)
 
 DROP DISTRIBUTION ALL CASCADE;
  distribution_id 

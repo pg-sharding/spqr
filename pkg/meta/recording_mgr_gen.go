@@ -9,7 +9,6 @@ import (
 
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	"github.com/pg-sharding/spqr/pkg/models/rrelation"
-	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
 
@@ -23,20 +22,6 @@ import (
 // The struct itself (RecordingEntityMgr) lives in recording_mgr.go.
 //
 // Regenerate with: make recordingmgrgen
-
-func (rec *RecordingEntityMgr) AddDataShard(ctx context.Context, shard *topology.DataShard, force bool, dryRun bool) (err error) {
-	if err := rec.EntityMgr.AddDataShard(ctx, shard, force, dryRun); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AddDataShard", shard, force, dryRun)
-}
-
-func (rec *RecordingEntityMgr) AddWorldShard(ctx context.Context, shard *topology.DataShard) (err error) {
-	if err := rec.EntityMgr.AddWorldShard(ctx, shard); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AddWorldShard", shard)
-}
 
 func (rec *RecordingEntityMgr) AlterDistributedRelation(ctx context.Context, id string, rel *distributions.DistributedRelation) (err error) {
 	if err := rec.EntityMgr.AlterDistributedRelation(ctx, id, rel); err != nil {
@@ -80,13 +65,6 @@ func (rec *RecordingEntityMgr) AlterReferenceRelationStorage(ctx context.Context
 	return rec.appendXRecord("AlterReferenceRelationStorage", relationFQN, shs)
 }
 
-func (rec *RecordingEntityMgr) AlterShardOptions(ctx context.Context, shardID string, options []topology.GenericOption) (err error) {
-	if err := rec.EntityMgr.AlterShardOptions(ctx, shardID, options); err != nil {
-		return err
-	}
-	return rec.appendXRecord("AlterShardOptions", shardID, options)
-}
-
 func (rec *RecordingEntityMgr) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, e []*rrelation.AutoIncrementEntry) (err error) {
 	if err := rec.EntityMgr.CreateReferenceRelation(ctx, r, e); err != nil {
 		return err
@@ -115,13 +93,6 @@ func (rec *RecordingEntityMgr) DropReferenceRelation(ctx context.Context, relati
 	return rec.appendXRecord("DropReferenceRelation", relationFQN)
 }
 
-func (rec *RecordingEntityMgr) DropShard(ctx context.Context, id string) (err error) {
-	if err := rec.EntityMgr.DropShard(ctx, id); err != nil {
-		return err
-	}
-	return rec.appendXRecord("DropShard", id)
-}
-
 func (rec *RecordingEntityMgr) DropUniqueIndex(ctx context.Context, idxID string) (err error) {
 	if err := rec.EntityMgr.DropUniqueIndex(ctx, idxID); err != nil {
 		return err
@@ -134,11 +105,4 @@ func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, 
 		return err
 	}
 	return rec.appendXRecord("RenameKeyRange", krid, kridNew)
-}
-
-func (rec *RecordingEntityMgr) SetShardOptions(ctx context.Context, shardID string, options []topology.GenericOption) (err error) {
-	if err := rec.EntityMgr.SetShardOptions(ctx, shardID, options); err != nil {
-		return err
-	}
-	return rec.appendXRecord("SetShardOptions", shardID, options)
 }
