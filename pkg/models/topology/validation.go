@@ -10,26 +10,47 @@ import (
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 )
 
-const defaultShardHostValidationTimeout = 3 * time.Second
+const ShardHostValidationTimeout = 3 * time.Second
+
+func validShardHostAddress(ctx context.Context, address string) bool {
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return false
+	}
+	number, err := net.DefaultResolver.LookupPort(ctx, "tcp", port)
+	return err == nil && number > 0
+}
 
 func ValidateDataShardHosts(ctx context.Context, shard *DataShard) error {
+	return shard.ValidateHosts(ctx, true)
+}
+
+func (shard *DataShard) ValidateHosts(ctx context.Context, checkReachability bool) error {
 	if shard == nil {
 		return spqrerror.New(spqrerror.SPQR_INVALID_REQUEST, "shard definition is nil")
 	}
 
-	hosts, err := retrieveHostsFromOptions(shard.Options())
+	hosts, err := HostsFromOptions(shard.Options())
 	if err != nil {
 		return err
 	}
 	if len(hosts) == 0 {
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "shard %q has no valid hosts configured", shard.ID)
 	}
+	for _, host := range hosts {
+		if !validShardHostAddress(ctx, host.Address) {
+			return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "invalid shard host address %q", host.Address)
+		}
+	}
+	if !checkReachability {
+		return nil
+	}
 
-	dialer := &net.Dialer{Timeout: defaultShardHostValidationTimeout}
+	dialer := &net.Dialer{Timeout: ShardHostValidationTimeout}
 	errCh := make(chan error, len(hosts))
 	var wg sync.WaitGroup
 
-	for _, host := range shard.HostsAZ() {
+	for _, host := range hosts {
 		wg.Add(1)
 		go func(h string) {
 			defer wg.Done()
