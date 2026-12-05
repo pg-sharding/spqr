@@ -378,7 +378,7 @@ func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 }
 
 // TODO : unit tests
-func (q *MemQDB) CreateKeyRange(ctx context.Context, keyRange *KeyRange) error {
+func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) error {
 	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
 
 	if err := func() error {

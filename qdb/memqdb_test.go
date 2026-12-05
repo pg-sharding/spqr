@@ -125,7 +125,7 @@ func TestMemqdbRacing(t *testing.T) {
 
 		},
 		func() {
-			memqdb.CreateKeyRange(ctx, mockKeyRange)
+			_ = memqdb.CreateKeyRange(ctx, mockKeyRange)
 		},
 		func() { _ = memqdb.AddRouter(ctx, mockRouter) },
 		func() { _ = memqdb.AddShard(ctx, mockShard) },

@@ -100,7 +100,7 @@ func ValidateKeyRangeForModify(ctx context.Context, mngr EntityMgrReader, keyRan
 	return nil
 }
 
-func CreateKeyRangeStrict(ctx context.Context, mngr EntityMgr, keyRange *kr.KeyRange, colTypes []string) error {
+func CreateKeyRangeStrict(ctx context.Context, mngr EntityMgr, keyRange *kr.KeyRange, _ []string) error {
 	if err := ValidateKeyRangeForCreate(ctx, mngr, keyRange); err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func createKeyRangesForDistribution(ctx context.Context, sess *ConsoleSession, s
 	if err := sess.Begin(ctx); err != nil {
 		return nil, err
 	}
-	defer sess.Rollback(ctx)
+	defer func() { _ = sess.Rollback(ctx) }()
 	mngr := sess.EffectiveMgr()
 
 	selectedShards := make([]*topology.DataShard, 0)

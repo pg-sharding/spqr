@@ -13,8 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-var ds1ColTypes = []string{qdb.ColumnTypeInteger}
-
 var kr1 = &kr.KeyRange{
 	ID:           "kr1",
 	ShardID:      "sh1",
