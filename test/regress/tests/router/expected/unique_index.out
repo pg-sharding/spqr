@@ -408,6 +408,24 @@ NOTICE: send query to shard(s) : sh1
 (0 rows)
 
 \c spqr-console
+DROP UNIQUE index ui1;
+ id  
+-----
+ ui1
+(1 row)
+
+DROP UNIQUE index ui2;
+ id  
+-----
+ ui2
+(1 row)
+
+DROP UNIQUE index ui3;
+ id  
+-----
+ ui3
+(1 row)
+
 DROP DISTRIBUTION ALL CASCADE;
  distribution_id 
 -----------------
