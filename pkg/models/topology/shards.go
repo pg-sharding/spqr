@@ -130,12 +130,17 @@ type DataShard struct {
 }
 
 type ShardsMgr interface {
+	//meta:write
 	AddDataShard(ctx context.Context, shard *DataShard, force bool, dryRun bool) error
+	//meta:write
 	AddWorldShard(ctx context.Context, shard *DataShard) error
 	ListShards(ctx context.Context) ([]*DataShard, error)
 	GetShard(ctx context.Context, shardID string) (*DataShard, error)
+	//meta:write
 	AlterShardOptions(ctx context.Context, shardID string, options []GenericOption) error
+	//meta:write
 	SetShardOptions(ctx context.Context, shardID string, options []GenericOption) error
+	//meta:write
 	DropShard(ctx context.Context, id string) error
 }
 
