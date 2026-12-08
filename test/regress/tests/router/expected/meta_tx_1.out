@@ -5,6 +5,12 @@ CREATE DISTRIBUTION ds1 COLUMN TYPES integer;
  distribution id -> ds1
 (1 row)
 
+CREATE DISTRIBUTION ds2 COLUMN TYPES integer HASH;
+    add distribution    
+------------------------
+ distribution id -> ds2
+(1 row)
+
 CREATE KEY RANGE kr1 FROM 100 ROUTE TO sh1 FOR DISTRIBUTION ds1;
  add key range 
 ---------------
@@ -32,19 +38,67 @@ RENAME KEY RANGE kr1 TO kr1_new;
  kr1          | kr1_new
 (1 row)
 
+CREATE RELATION tt (id HASH MURMUR) IN ds2;
+      attach table      
+------------------------
+ relation name   -> tt
+ distribution id -> ds2
+(2 rows)
+
+CREATE UNIQUE INDEX ui ON tt COLUMNS (j integer HASH);
+      create unique index       
+--------------------------------
+ index ID -> ui
+ relation name -> tt
+ column names  -> j
+ column types -> integer hashed
+(4 rows)
+
+CREATE REFERENCE TABLE rf ON sh1;
+ create reference table 
+------------------------
+ table    -> rf
+ shard id -> sh1
+(2 rows)
+
+ALTER DISTRIBUTION ds1 ALTER RELATION test RENAME DISTRIBUTION COLUMN id TO rid;
+  rename distribution column  
+------------------------------
+ distribution id -> ds1
+ relation name   -> test
+ renamed column  -> id to rid
+(3 rows)
+
+ALTER DISTRIBUTION ds1 ALTER RELATION test DISTRIBUTION KEY id;
+     alter relation      
+-------------------------
+ distribution id -> ds1
+ relation name   -> test
+(2 rows)
+
+ALTER DISTRIBUTION ds1 ALTER RELATION test SCHEMA public;
+         alter relation         
+--------------------------------
+ distribution id -> ds1
+ relation name   -> public.test
+(2 rows)
+
 COMMIT;
 ERROR:  Transactions are not supported in clustered coordinator
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
  distribution_id | column_types | default_shard 
 -----------------+--------------+---------------
+ REPLICATED      |              | not exists
  ds1             | integer      | not exists
-(1 row)
+ ds2             | uinteger     | not exists
+(3 rows)
 
 SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relation_name;
  relation_name | distribution_id | distribution_key 
 ---------------+-----------------+------------------
  test          | ds1             | ("id", identity)
-(1 row)
+ tt            | ds2             | ("id", murmur)
+(2 rows)
 
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
  key_range_id | shard_id | distribution_id | lower_bound | locked 
@@ -53,20 +107,55 @@ SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) OR
  kr2          | sh1      | ds1             | 0           | false
 (2 rows)
 
+SHOW unique_indexes;
+ id | relation_name | columns | column_types  
+----+---------------+---------+---------------
+ ui | tt            | j       | integer hashed
+(1 row)
+
+SHOW reference_relations;
+ table_name | schema_name | schema_version | shards | column_sequence_mapping 
+------------+-------------+----------------+--------+--------------------------
+ rf         | public      | 1              | [sh1]  | map[]
+(1 row)
+
 BEGIN;
 ERROR:  Transactions are not supported in clustered coordinator
-DROP DISTRIBUTION ALL CASCADE;
- distribution_id 
------------------
- ds1
+DROP UNIQUE INDEX ui;
+ id 
+----
+ ui
 (1 row)
+
+DROP REFERENCE TABLE rf;
+ relation_name 
+---------------
+ rf
+(1 row)
+
+ALTER DISTRIBUTION ds1 DETACH RELATION test;
+     detach relation      
+-------------------------
+ relation name   -> test
+ distribution id -> ds1
+(2 rows)
+
+ALTER DISTRIBUTION ds2 DETACH RELATION tt;
+    detach relation     
+------------------------
+ relation name   -> tt
+ distribution id -> ds2
+(2 rows)
 
 ROLLBACK;
 ERROR:  Transactions are not supported in clustered coordinator
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
  distribution_id | column_types | default_shard 
 -----------------+--------------+---------------
-(0 rows)
+ REPLICATED      |              | not exists
+ ds1             | integer      | not exists
+ ds2             | uinteger     | not exists
+(3 rows)
 
 SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relation_name;
  relation_name | distribution_id | distribution_key 
@@ -76,10 +165,24 @@ SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relati
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
  key_range_id | shard_id | distribution_id | lower_bound | locked 
 --------------+----------+-----------------+-------------+--------
+ kr1_new      | sh1      | ds1             | 100         | false
+ kr2          | sh1      | ds1             | 0           | false
+(2 rows)
+
+SHOW unique_indexes;
+ id | relation_name | columns | column_types 
+----+---------------+---------+--------------
+(0 rows)
+
+SHOW reference_relations;
+ table_name | schema_name | schema_version | shards | column_sequence_mapping 
+------------+-------------+----------------+--------+-------------------------
 (0 rows)
 
 DROP DISTRIBUTION ALL CASCADE;
  distribution_id 
 -----------------
-(0 rows)
-
+ REPLICATED
+ ds1
+ ds2
+(3 rows)

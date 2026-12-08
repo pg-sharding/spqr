@@ -8,6 +8,8 @@ import (
 	"context"
 
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
+	"github.com/pg-sharding/spqr/pkg/models/rrelation"
+	"github.com/pg-sharding/spqr/router/rfqn"
 )
 
 // gowrap template for RecordingEntityMgr method wrappers.
@@ -21,11 +23,81 @@ import (
 //
 // Regenerate with: make recordingmgrgen
 
+func (rec *RecordingEntityMgr) AlterDistributedRelation(ctx context.Context, id string, rel *distributions.DistributedRelation) (err error) {
+	if err := rec.EntityMgr.AlterDistributedRelation(ctx, id, rel); err != nil {
+		return err
+	}
+	return rec.appendXRecord("AlterDistributedRelation", id, rel)
+}
+
+func (rec *RecordingEntityMgr) AlterDistributedRelationDistributionKey(ctx context.Context, id string, relationFQN *rfqn.RelationFQN, distributionKey []distributions.DistributionKeyEntry) (err error) {
+	if err := rec.EntityMgr.AlterDistributedRelationDistributionKey(ctx, id, relationFQN, distributionKey); err != nil {
+		return err
+	}
+	return rec.appendXRecord("AlterDistributedRelationDistributionKey", id, relationFQN, distributionKey)
+}
+
+func (rec *RecordingEntityMgr) AlterDistributedRelationSchema(ctx context.Context, id string, relationFQN *rfqn.RelationFQN, schemaName string) (err error) {
+	if err := rec.EntityMgr.AlterDistributedRelationSchema(ctx, id, relationFQN, schemaName); err != nil {
+		return err
+	}
+	return rec.appendXRecord("AlterDistributedRelationSchema", id, relationFQN, schemaName)
+}
+
 func (rec *RecordingEntityMgr) AlterDistributionAttach(ctx context.Context, id string, rels []*distributions.DistributedRelation) (err error) {
 	if err := rec.EntityMgr.AlterDistributionAttach(ctx, id, rels); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributionAttach", id, rels)
+}
+
+func (rec *RecordingEntityMgr) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) (err error) {
+	if err := rec.EntityMgr.AlterDistributionDetach(ctx, id, relationFQN); err != nil {
+		return err
+	}
+	return rec.appendXRecord("AlterDistributionDetach", id, relationFQN)
+}
+
+func (rec *RecordingEntityMgr) AlterReferenceRelationStorage(ctx context.Context, relationFQN *rfqn.RelationFQN, shs []string) (err error) {
+	if err := rec.EntityMgr.AlterReferenceRelationStorage(ctx, relationFQN, shs); err != nil {
+		return err
+	}
+	return rec.appendXRecord("AlterReferenceRelationStorage", relationFQN, shs)
+}
+
+func (rec *RecordingEntityMgr) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, e []*rrelation.AutoIncrementEntry) (err error) {
+	if err := rec.EntityMgr.CreateReferenceRelation(ctx, r, e); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateReferenceRelation", r, e)
+}
+
+func (rec *RecordingEntityMgr) CreateUniqueIndex(ctx context.Context, dsID string, idx *distributions.UniqueIndex) (err error) {
+	if err := rec.EntityMgr.CreateUniqueIndex(ctx, dsID, idx); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateUniqueIndex", dsID, idx)
+}
+
+func (rec *RecordingEntityMgr) DropDistribution(ctx context.Context, id string) (err error) {
+	if err := rec.EntityMgr.DropDistribution(ctx, id); err != nil {
+		return err
+	}
+	return rec.appendXRecord("DropDistribution", id)
+}
+
+func (rec *RecordingEntityMgr) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (err error) {
+	if err := rec.EntityMgr.DropReferenceRelation(ctx, relationFQN); err != nil {
+		return err
+	}
+	return rec.appendXRecord("DropReferenceRelation", relationFQN)
+}
+
+func (rec *RecordingEntityMgr) DropUniqueIndex(ctx context.Context, idxID string) (err error) {
+	if err := rec.EntityMgr.DropUniqueIndex(ctx, idxID); err != nil {
+		return err
+	}
+	return rec.appendXRecord("DropUniqueIndex", idxID)
 }
 
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {

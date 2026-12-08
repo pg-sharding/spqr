@@ -8,11 +8,14 @@ import (
 
 type ReferenceRelationMgr interface {
 	ListReferenceRelations(ctx context.Context) ([]*ReferenceRelation, error)
+	//meta:write
 	CreateReferenceRelation(ctx context.Context, r *ReferenceRelation, e []*AutoIncrementEntry) error
 	GetReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (*ReferenceRelation, error)
+	//meta:write
 	DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error
 
 	/* Method for managing routers metadata */
+	//meta:write
 	AlterReferenceRelationStorage(ctx context.Context, relationFQN *rfqn.RelationFQN, shs []string) error
 
 	/* Method for cluster-wide reference relation data replication */
