@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"context"
 	"time"
 
 	"github.com/pg-sharding/spqr/pkg/config"
@@ -64,6 +65,7 @@ type ConnAllocParams struct {
 	Clid       uint
 	Tsa        tsa.TSA
 	HostFilter string
+	Context    context.Context
 }
 
 type ConnectionProvider interface {

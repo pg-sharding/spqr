@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"context"
 	"fmt"
 	"math/rand"
 	"sync"
@@ -130,25 +131,47 @@ var (
 //
 // TODO : unit tests
 func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.ShardHostInstance, error) {
-	if err := func() error {
+	return h.ConnectionContext(context.Background(), clid, shardKey)
+}
 
+func (h *shardHostPool) ConnectionContext(ctx context.Context, clid uint, shardKey kr.ShardKey) (shard.ShardHostInstance, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if h.disableJitter {
 		/* If jitter-based wait is not configured, skip */
-		if h.disableJitter {
-			<-h.queue
-			return nil
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-h.queue:
+			if err := ctx.Err(); err != nil {
+				h.queue <- ConnLimitToken
+				return nil, err
+			}
 		}
-
+	} else {
 		// TODO: remove this wait under separate setting
+		acquired := false
 		for range h.connectionRetries {
 			// TODO: configure waits using backend rule
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			select {
+			case <-h.queue:
+				acquired = true
+			default:
+			}
+			if acquired {
+				break
+			}
+
 			jitter := time.Duration(h.connectionRetrySleepSlice) * time.Millisecond * time.Duration(1+rand.Int31()%int32(h.connectionRetryRandomSleep))
 			timer := time.NewTimer(jitter)
 			select {
-			case <-timer.C:
-				spqrlog.Zero.Info().
-					Uint("client", clid).
-					Str("host", h.host).
-					Msg("still waiting for backend connection to host")
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
 			case <-h.queue:
 				// Normally you dont need to stop
 				// short-lived timer (which this timer is).
@@ -156,12 +179,45 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 				// Also prevents memory leakage for very badly
 				// misconfigured servers
 				timer.Stop()
-				return nil
+				acquired = true
+			case <-timer.C:
+				spqrlog.Zero.Info().
+					Uint("client", clid).
+					Str("host", h.host).
+					Msg("still waiting for backend connection to host")
+			}
+			if acquired {
+				break
 			}
 		}
+		if !acquired {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			select {
+			case <-h.queue:
+				acquired = true
+			default:
+			}
+		}
+		if !acquired {
+			return nil, fmt.Errorf("failed to get connection to host %s due to too much concurrent connections", h.host)
+		}
+		if err := ctx.Err(); err != nil {
+			h.queue <- ConnLimitToken
+			return nil, err
+		}
+	}
 
-		return fmt.Errorf("failed to get connection to host %s due to too much concurrent connections", h.host)
-	}(); err != nil {
+	// return acquired token
+	tokenAcquired := true
+	defer func() {
+		if tokenAcquired {
+			h.queue <- ConnLimitToken
+		}
+	}()
+
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
@@ -172,25 +228,25 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 		/* try to get non-stale (not invalidated connection) */
 		/* TDB: per-bucket lock */
 		h.mu.Lock()
-
 		if len(h.pool) == 0 {
 			h.mu.Unlock()
 			break
 		}
-
 		sh, h.pool = h.pool[0], h.pool[1:]
-
 		if sh.IsStale() {
 			h.mu.Unlock()
 			_ = sh.Close()
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			continue
 		}
-
 		h.active[sh.ID()] = sh
 		h.reuseCount++
 		h.acquireCount++
 		h.mu.Unlock()
 
+		tokenAcquired = false
 		spqrlog.Zero.Debug().
 			Uint("pool", spqrlog.GetPointer(h)).
 			Uint("client", clid).
@@ -202,26 +258,24 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 	}
 
 	// do not hold lock on poolRW while allocate new connection
-	var err error
-	sh, err = h.alloc(shardKey, config.Host{Address: h.host, AZ: h.az}, h.beRule)
+	sh, err := h.alloc(shardKey, config.Host{Address: h.host, AZ: h.az}, h.beRule)
 	if err != nil {
-		// return acquired token
-		h.queue <- ConnLimitToken
 		return nil, err
 	}
-
+	if err := ctx.Err(); err != nil {
+		_ = sh.Close()
+		return nil, err
+	}
 	spqrlog.Zero.Debug().
 		Uint("pool", spqrlog.GetPointer(h)).
 		Str("key", shardKey.Name).
 		Str("host", h.host).Uint("id", sh.ID()).
 		Msg("allocated new connections")
-
 	h.mu.Lock()
-	defer h.mu.Unlock()
-
 	h.acquireCount++
 	h.active[sh.ID()] = sh
-
+	h.mu.Unlock()
+	tokenAcquired = false
 	return sh, nil
 }
 
@@ -445,6 +499,10 @@ func (c *cPool) ForEachPool(cb func(p Pool) error) error {
 //
 // TODO : unit tests
 func (c *cPool) ConnectionHost(clid uint, shardKey kr.ShardKey, host config.Host) (shard.ShardHostInstance, error) {
+	return c.ConnectionHostContext(context.Background(), clid, shardKey, host)
+}
+
+func (c *cPool) ConnectionHostContext(ctx context.Context, clid uint, shardKey kr.ShardKey, host config.Host) (shard.ShardHostInstance, error) {
 	beRule := c.beRule.Load()
 	if beRule == nil {
 		return nil, fmt.Errorf("pool backend rule is not set")
@@ -467,6 +525,11 @@ func (c *cPool) ConnectionHost(clid uint, shardKey kr.ShardKey, host config.Host
 			return nil, fmt.Errorf("unexpected pool type %T for host %s", val, host.Address)
 		}
 		pool = p
+	}
+	if contextualPool, ok := pool.(interface {
+		ConnectionContext(context.Context, uint, kr.ShardKey) (shard.ShardHostInstance, error)
+	}); ok {
+		return contextualPool.ConnectionContext(ctx, clid, shardKey)
 	}
 	return pool.Connection(clid, shardKey)
 }

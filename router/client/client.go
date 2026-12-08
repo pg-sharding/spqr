@@ -2,9 +2,11 @@ package client
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math/rand"
 	"net"
 	"strings"
@@ -99,6 +101,11 @@ type PsqlClient struct {
 
 	be *pgproto3.Backend
 
+	incoming       chan pgproto3.FrontendMessage
+	incomingCtx    context.Context
+	incomingCancel context.CancelFunc
+	incomingErr    atomic.Pointer[readAheadError]
+
 	startupMsg *pgproto3.StartupMessage
 	id         uint
 
@@ -117,6 +124,10 @@ type PsqlClient struct {
 }
 
 var _ RouterClient = &PsqlClient{}
+
+type readAheadError struct {
+	err error
+}
 
 // Wait implements [RouterClient].
 func (cl *PsqlClient) Wait() {
@@ -432,8 +443,9 @@ func (cl *PsqlClient) ID() uint {
 // AllocParams implements [RouterClient].
 func (cl *PsqlClient) AllocParams() pool.ConnAllocParams {
 	params := pool.ConnAllocParams{
-		Clid: cl.ID(),
-		Tsa:  cl.GetTsa(),
+		Clid:    cl.ID(),
+		Tsa:     cl.GetTsa(),
+		Context: cl.incomingCtx,
 	}
 
 	if guc, err := cl.FindStrGUC(session.SPQR_EXECUTE_ON); err == nil &&
@@ -833,18 +845,102 @@ func (cl *PsqlClient) PasswordMD5(salt [4]byte) (string, error) {
 	return cl.receivePassword()
 }
 
+func (cl *PsqlClient) StartReadAhead() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cl.incoming = make(chan pgproto3.FrontendMessage, 64)
+	cl.incomingCtx = ctx
+	cl.incomingCancel = cancel
+
+	go func() {
+		defer close(cl.incoming)
+		for {
+			msg, err := cl.be.Receive()
+			if err != nil {
+				cl.incomingErr.Store(&readAheadError{err: err})
+				cancel()
+				return
+			}
+			select {
+			case cl.incoming <- msg:
+			case <-ctx.Done():
+				return
+			}
+			if _, ok := msg.(*pgproto3.Terminate); ok {
+				cl.incomingErr.Store(&readAheadError{err: io.EOF})
+				cancel()
+				return
+			}
+		}
+	}()
+
+	return ctx
+}
+
+func (cl *PsqlClient) StopReadAhead() {
+	if cl.incomingCancel != nil {
+		cl.incomingCancel()
+	}
+}
+
+func (cl *PsqlClient) readAheadError() error {
+	if err := cl.incomingErr.Load(); err != nil {
+		return err.err
+	}
+	return io.EOF
+}
+
 func (cl *PsqlClient) Receive() (pgproto3.FrontendMessage, error) {
+	if cl.incomingCtx != nil {
+		if cl.peekMsg != nil {
+			msg := cl.peekMsg
+			cl.peekMsg = nil
+			return msg, nil
+		}
+
+		// Deliver messages already read from the socket even if EOF was read ahead.
+		select {
+		case msg, ok := <-cl.incoming:
+			if ok {
+				return cl.logReceivedMessage(msg), nil
+			}
+		default:
+		}
+		if cl.incomingCtx.Err() != nil {
+			return nil, cl.readAheadError()
+		}
+
+		select {
+		case msg, ok := <-cl.incoming:
+			if ok {
+				return cl.logReceivedMessage(msg), nil
+			}
+			return nil, cl.readAheadError()
+		case <-cl.incomingCtx.Done():
+			select {
+			case msg, ok := <-cl.incoming:
+				if ok {
+					return cl.logReceivedMessage(msg), nil
+				}
+			default:
+			}
+			return nil, cl.readAheadError()
+		}
+	}
 	if cl.peekMsg != nil {
 		msg := cl.peekMsg
 		cl.peekMsg = nil
 		return msg, nil
 	}
 	msg, err := cl.be.Receive()
+	return cl.logReceivedMessage(msg), err
+}
+
+func (cl *PsqlClient) logReceivedMessage(msg pgproto3.FrontendMessage) pgproto3.FrontendMessage {
 	spqrlog.Zero.Trace().
 		Uint("client", cl.ID()).
 		Interface("message", msg).
 		Msg("received message from client")
-	return msg, err
+	return msg
 }
 
 func (cl *PsqlClient) Peek() (pgproto3.FrontendMessage, error) {
@@ -855,7 +951,7 @@ func (cl *PsqlClient) Peek() (pgproto3.FrontendMessage, error) {
 			Msg("peek message from client")
 		return cl.peekMsg, nil
 	}
-	msg, err := cl.be.Receive()
+	msg, err := cl.Receive()
 	spqrlog.Zero.Debug().
 		Uint("client", cl.ID()).
 		Interface("message", msg).

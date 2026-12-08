@@ -270,6 +270,15 @@ func Frontend(qr qrouter.QueryRouter, cl client.RouterClient, cmngr poolmgr.Pool
 	}
 	rst := relay.NewRelayState(qr, cl, cmngr)
 
+	readCtx := context.Background()
+	if readAheadClient, ok := cl.(interface {
+		StartReadAhead() context.Context
+		StopReadAhead()
+	}); ok {
+		readCtx = readAheadClient.StartReadAhead()
+		defer readAheadClient.StopReadAhead()
+	}
+
 	defer func() {
 		spqrlog.Zero.Debug().Uint("client", cl.ID()).Msg("closing relay")
 		if err := rst.Close(); err != nil {
@@ -306,6 +315,9 @@ func Frontend(qr qrouter.QueryRouter, cl client.RouterClient, cmngr poolmgr.Pool
 		}
 
 		err := ProcessMessage(rst, msg)
+		if readCtx.Err() != nil {
+			return nil
+		}
 
 		switch err {
 		case io.ErrUnexpectedEOF:

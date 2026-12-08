@@ -340,6 +340,9 @@ func (s *DBPool) ConnectionHost(clid uint, shardKey kr.ShardKey, host config.Hos
 // TODO : unit tests
 func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, hosts []config.Host, hostToReason map[string]string, cb func(shard.ShardHostInstance) bool) shard.ShardHostInstance {
 	for _, host := range hosts {
+		if params.Context != nil && params.Context.Err() != nil {
+			return nil
+		}
 
 		/* skip	hosts whose hostname does not match the filter. */
 		if params.HostFilter != "" &&
@@ -359,8 +362,20 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 		var err error
 
 		for retry := 0; retry < s.AcquireRetryCount; retry++ {
-			sh, err = s.pool.ConnectionHost(params.Clid, key, host)
+			if params.Context != nil && params.Context.Err() != nil {
+				return nil
+			}
+			if contextualPool, ok := s.pool.(interface {
+				ConnectionHostContext(context.Context, uint, kr.ShardKey, config.Host) (shard.ShardHostInstance, error)
+			}); ok {
+				sh, err = contextualPool.ConnectionHostContext(params.Context, params.Clid, key, host)
+			} else {
+				sh, err = s.pool.ConnectionHost(params.Clid, key, host)
+			}
 			if err != nil {
+				if params.Context != nil && params.Context.Err() != nil {
+					return nil
+				}
 				hostToReason[host.Address] = err.Error()
 
 				s.cache.MarkUnmatched(params.Tsa, host.Address, host.AZ, false, err.Error())
@@ -402,6 +417,10 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 		* `AcquireRetryCount` times  */
 		if sh == nil {
 			continue
+		}
+		if params.Context != nil && params.Context.Err() != nil {
+			_ = s.Put(sh)
+			return nil
 		}
 
 		// callback should Discard/Put connection to Pool properly here
@@ -493,6 +512,9 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 	if sh != nil {
 		return sh, nil
 	}
+	if params.Context != nil && params.Context.Err() != nil {
+		return nil, params.Context.Err()
+	}
 
 	messages := make([]string, 0, len(hostToReason))
 	for host, reason := range hostToReason {
@@ -520,6 +542,9 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 //
 // TODO : unit tests
 func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (shard.ShardHostInstance, error) {
+	if params.Context == nil {
+		params.Context = context.Background()
+	}
 
 	var effectiveTargetSessionAttrs tsa.TSA
 	if params.Tsa == config.TargetSessionAttrsSmartRW {

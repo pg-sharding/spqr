@@ -1,11 +1,13 @@
 package pool_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/pg-sharding/spqr/pkg/config"
 	mockinst "github.com/pg-sharding/spqr/pkg/mock/conn"
@@ -310,4 +312,51 @@ func TestShardPoolConnectionAcquireLimit(t *testing.T) {
 	} {
 		runnerPool(t, tt.connLimit, tt.clients)
 	}
+}
+
+func TestShardPoolConnectionWaitCanBeCanceled(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	assert := assert.New(t)
+
+	instance := mockinst.NewMockDBInstance(ctrl)
+	instance.EXPECT().Hostname().AnyTimes().Return("h1")
+
+	shardConn := mockshard.NewMockShardHostInstance(ctrl)
+	shardConn.EXPECT().Instance().AnyTimes().Return(instance)
+	shardConn.EXPECT().ID().AnyTimes().Return(uint(1234))
+	shardConn.EXPECT().TxStatus().AnyTimes().Return(txstatus.TXIDLE)
+
+	var allocations atomic.Int64
+	shp := pool.NewShardHostPool(func(_ kr.ShardKey, _ config.Host, _ *config.BackendRule) (shard.ShardHostInstance, error) {
+		allocations.Add(1)
+		return shardConn, nil
+	}, config.Host{Address: "h1"}, &config.BackendRule{ConnectionLimit: 1})
+
+	connection, err := shp.Connection(1, kr.ShardKey{Name: "sh1"})
+	assert.NoError(err)
+
+	contextualPool, ok := shp.(interface {
+		ConnectionContext(context.Context, uint, kr.ShardKey) (shard.ShardHostInstance, error)
+	})
+	assert.True(ok)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		_, err := contextualPool.ConnectionContext(ctx, 2, kr.ShardKey{Name: "sh1"})
+		result <- err
+	}()
+	time.Sleep(10 * time.Millisecond)
+	cancel()
+
+	select {
+	case err := <-result:
+		assert.ErrorIs(err, context.Canceled)
+	case <-time.After(time.Second):
+		t.Fatal("connection acquisition did not stop after context cancellation")
+	}
+
+	assert.Equal(int64(1), allocations.Load())
+	assert.NoError(shp.Put(connection))
+	assert.Equal(int64(1), shp.View().QueueResidualSize)
 }
