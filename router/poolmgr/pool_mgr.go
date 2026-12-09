@@ -51,7 +51,7 @@ func UnrouteCommon(
 	}
 
 	/* XXX: this block duplicates gang cleanup logic, however do not remove this untill next stable release */
-	if serv.TxStatus() != txstatus.TXIDLE {
+	if serv.TxStatus() != txstatus.TXIDLE && len(serv.Datashards()) != 0 {
 		if err := serv.Cleanup(&config.FrontendRule{
 			PoolRollback: true,
 		}); err != nil {
