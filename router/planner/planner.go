@@ -236,20 +236,17 @@ func PlanReferenceRelationInsertValues(ctx context.Context,
 		return nil, err
 	}
 
-	mp := map[string]string{}
-	for _, sh := range rel.ListStorageRoutes() {
-		mp[sh.Name] = q
-	}
-
-	return &plan.ScatterPlan{
+	targets := rel.ListStorageRoutes()
+	sp := &plan.ScatterPlan{
 		BasePlan: plan.BasePlan{
 			H: planopts.PlanOpts{
 				ResultRelationIsRef: true,
 			},
 		},
-		OverwriteQuery: mp,
-		ExecTargets:    rel.ListStorageRoutes(),
-	}, nil
+		ExecTargets: targets,
+	}
+	sp.SetCommonOverwriteQuery(q)
+	return sp, nil
 }
 
 func CalculateRoutingListTupleItemValue(

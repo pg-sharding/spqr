@@ -153,8 +153,6 @@ func PlanUtility(ctx context.Context, rm *rmeta.RoutingMetadataContext, stmt lyx
 			return nil, fmt.Errorf("cannot mark relation in spqrguard: unknown relation name")
 		}
 		relFQN := rfqn.RelationFQNFromFullName(rvNode.SchemaName, rvNode.RelationName)
-		tmpPlan.OverwriteQuery = make(map[string]string)
-		p.OverwriteQuery = make(map[string]string)
 		relType := "distributed"
 		if isReferenceRel {
 			relType = "reference"
@@ -169,13 +167,13 @@ func PlanUtility(ctx context.Context, rm *rmeta.RoutingMetadataContext, stmt lyx
 		}
 		targets := make([]kr.ShardKey, len(shards))
 		for i, sh := range shards {
-			tmpPlan.OverwriteQuery[sh.ID] = oq
-			p.OverwriteQuery[sh.ID] = rm.Query
 			targets[i] = kr.ShardKey{
 				Name: sh.ID,
 			}
 		}
 		p.ExecTargets = targets
+		p.SetCommonOverwriteQuery(rm.Query)
+		tmpPlan.SetCommonOverwriteQuery(oq)
 
 		/* TODO: do we need this? */
 		tmpPlan.RunF = func(serv server.Server) error {
@@ -338,8 +336,6 @@ func PlanUtility(ctx context.Context, rm *rmeta.RoutingMetadataContext, stmt lyx
 				}
 			}
 			relFQN := rfqn.RelationFQNFromFullName(rv.SchemaName, rv.RelationName)
-			tmpPlan.OverwriteQuery = make(map[string]string)
-			p.OverwriteQuery = make(map[string]string)
 			relType := "distributed"
 			if isReferenceRel {
 				relType = "reference"
@@ -356,14 +352,15 @@ func PlanUtility(ctx context.Context, rm *rmeta.RoutingMetadataContext, stmt lyx
 			return nil, err
 		}
 		targets := make([]kr.ShardKey, len(shards))
+		query := strings.Join(oq, ";")
 		for i, sh := range shards {
-			p.OverwriteQuery[sh.ID] = strings.Join(oq, ";")
-			tmpPlan.OverwriteQuery[sh.ID] = rm.Query
 			targets[i] = kr.ShardKey{
 				Name: sh.ID,
 			}
 		}
 		p.ExecTargets = targets
+		p.SetCommonOverwriteQuery(query)
+		tmpPlan.SetCommonOverwriteQuery(rm.Query)
 
 		return tmpPlan, nil
 
