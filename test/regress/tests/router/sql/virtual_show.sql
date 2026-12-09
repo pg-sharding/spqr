@@ -54,3 +54,5 @@ SET __spqr__preferred_engine TO v2;
 SHOW __spqr__preferred_engine;
 SET __spqr__preferred_engine TO '';
 SHOW __spqr__preferred_engine;
+SHOW relations;
+SHOW reference_relations;

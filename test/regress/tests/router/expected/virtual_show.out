@@ -185,3 +185,11 @@ SHOW __spqr__preferred_engine;
  
 (1 row)
 
+SHOW relations;
+ERROR:  SHOW relations is an SPQR admin console command
+HINT:  You are connected to an application database. In psql, run \connect spqr-console and retry.
+QUERY:  SHOW relations;
+SHOW reference_relations;
+ERROR:  SHOW reference_relations is an SPQR admin console command
+HINT:  You are connected to an application database. In psql, run \connect spqr-console and retry.
+QUERY:  SHOW reference_relations;
