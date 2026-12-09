@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -154,4 +156,27 @@ func TestCompareConfigs(t *testing.T) {
 		}
 		assert.Subset(t, diff, tc.hasDiff)
 	}
+}
+
+func TestParseCfgYAMLIncludes(t *testing.T) {
+	dir := t.TempDir()
+	mainPath := filepath.Join(dir, "router.yaml")
+	includedPath := filepath.Join(dir, "base.yaml")
+
+	if !assert.NoError(t, os.WriteFile(includedPath, []byte(`host: 127.0.0.1
+router_port: '7432'
+`), 0600)) {
+		return
+	}
+	if !assert.NoError(t, os.WriteFile(mainPath, []byte(`include:
+  - base.yaml
+router_port: '6432'
+`), 0600)) {
+		return
+	}
+
+	cfg := &Router{}
+	assert.NoError(t, ParseCfg(mainPath, cfg))
+	assert.Equal(t, "127.0.0.1", cfg.Host)
+	assert.Equal(t, "6432", cfg.RouterPort)
 }
