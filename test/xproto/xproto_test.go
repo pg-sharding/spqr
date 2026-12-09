@@ -5,6 +5,7 @@ package prep_stmt_test
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"testing"
 	"time"
@@ -6368,6 +6369,103 @@ func TestUUIDBindRouting(t *testing.T) {
 			Response: response,
 		},
 	})
+}
+
+func TestMultiShardWriteCancelledOnClientDisconnect(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	host := os.Getenv("POSTGRES_HOST")
+	if host == "" {
+		host = "[::1]"
+	}
+	port := os.Getenv("POSTGRES_PORT")
+	if port == "" {
+		port = "6432"
+	}
+
+	suffix := fmt.Sprintf("%d", os.Getpid())
+	table := "xproto_disconnect_" + suffix
+	tag := "xproto_disconnect_probe_" + suffix
+
+	consoleConn, err := pgx.Connect(ctx, fmt.Sprintf(
+		"host=%s port=%s user=spqr-console dbname=spqr-console", host, port))
+	require.NoError(t, err)
+	defer func() { _ = consoleConn.Close(ctx) }()
+
+	params := getConnectionParams()
+	dsn := fmt.Sprintf("host=%s port=%s user=%s dbname=%s", host, port, params["user"], params["database"])
+	if password := params["password"]; password != "" {
+		dsn += " password=" + password
+	}
+
+	appConn, err := pgx.Connect(ctx, dsn)
+	require.NoError(t, err)
+	defer func() { _ = appConn.Close(ctx) }()
+
+	var relationCreated, tableCreated bool
+	var blocker *pgx.Conn
+	var tx pgx.Tx
+	var clientConn net.Conn
+	defer func() {
+		if clientConn != nil {
+			_ = clientConn.Close()
+		}
+
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanupCancel()
+		if tx != nil {
+			_ = tx.Rollback(cleanupCtx)
+		}
+		if blocker != nil {
+			_ = blocker.Close(cleanupCtx)
+		}
+		if tableCreated {
+			_, _ = appConn.Exec(cleanupCtx, "DROP TABLE IF EXISTS "+table)
+		}
+		if relationCreated {
+			_, _ = consoleConn.Exec(cleanupCtx, "ALTER DISTRIBUTION ds1 DETACH RELATION "+table)
+		}
+	}()
+
+	_, err = consoleConn.Exec(ctx, "CREATE RELATION "+table+" (id) IN ds1")
+	require.NoError(t, err)
+	relationCreated = true
+	_, err = appConn.Exec(ctx, "CREATE TABLE "+table+" (id integer PRIMARY KEY)")
+	require.NoError(t, err)
+	tableCreated = true
+	blocker, err = pgx.Connect(ctx, dsn)
+	require.NoError(t, err)
+	tx, err = blocker.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "INSERT INTO "+table+" VALUES (1)")
+	require.NoError(t, err)
+
+	frontend, clientConn, err := bootstrapConnection(t)
+	require.NoError(t, err)
+
+	activeLockWaits := func() int {
+		var count int
+		query := fmt.Sprintf(
+			"SELECT count(*) FROM pg_stat_activity WHERE query LIKE '%%%s%%' AND state = 'active' AND wait_event_type = 'Lock' /* __spqr__execute_on: sh1 */",
+			tag,
+		)
+		if err := appConn.QueryRow(ctx, query).Scan(&count); err != nil {
+			return -1
+		}
+		return count
+	}
+
+	frontend.Send(&pgproto3.Query{String: fmt.Sprintf(
+		"INSERT INTO %s (id) VALUES (1), (1000) ON CONFLICT DO NOTHING /* %s */",
+		table, tag,
+	)})
+	require.NoError(t, frontend.Flush())
+	require.Eventually(t, func() bool { return activeLockWaits() == 1 }, 10*time.Second, 25*time.Millisecond)
+	require.NoError(t, clientConn.Close())
+	require.Eventually(t, func() bool { return activeLockWaits() == 0 }, 10*time.Second, 25*time.Millisecond)
 }
 
 func TestHintRoutingXproto(t *testing.T) {

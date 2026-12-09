@@ -3,6 +3,7 @@ package relay
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -56,6 +57,11 @@ type QueryStateExecutorImpl struct {
 
 	d qdb.DCStateKeeper
 
+	disconnected context.Context
+	stopWatching func()
+	stopCancel   func() bool
+	cancelDone   chan struct{}
+
 	localConn map[string]shard.ShardHostInstance
 
 	es ExecutorState
@@ -63,6 +69,12 @@ type QueryStateExecutorImpl struct {
 
 // Close implements [QueryStateExecutor].
 func (s *QueryStateExecutorImpl) Close() {
+	if s.stopCancel != nil && !s.stopCancel() {
+		<-s.cancelDone
+	}
+	if s.stopWatching != nil {
+		s.stopWatching()
+	}
 	for _, sh := range s.localConn {
 		_ = s.Client().Route().MultiShardPool().Put(sh)
 	}
@@ -1202,6 +1214,10 @@ func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Pl
 		return errUnAttached
 	}
 
+	if s.disconnected.Err() != nil {
+		return io.EOF
+	}
+
 	/* Now dispatch this toplevel slice */
 	if err := DispatchSlice(qd, topPlan, s.Client(), replyCl); err != nil {
 		return err
@@ -1500,12 +1516,30 @@ func (s *QueryStateExecutorImpl) Reset() {
 var _ QueryStateExecutor = &QueryStateExecutorImpl{}
 
 func NewQueryStateExecutor(d qdb.DCStateKeeper, mgr meta.EntityMgr, poolMgr poolmgr.PoolMgr, cl client.RouterClient) QueryStateExecutor {
-	return &QueryStateExecutorImpl{
-		cl:        cl,
-		d:         d,
-		localConn: map[string]shard.ShardHostInstance{},
-		poolMgr:   poolMgr,
-		mgr:       mgr,
-		txStatus:  txstatus.TXIDLE,
+	disconnected, stopWatching, err := watchDisconnect(cl.Conn())
+	if err != nil {
+		spqrlog.Zero.Error().Err(err).Msg("watch client disconnect")
+		disconnected = context.Background()
 	}
+
+	s := &QueryStateExecutorImpl{
+		cl:           cl,
+		d:            d,
+		localConn:    map[string]shard.ShardHostInstance{},
+		poolMgr:      poolMgr,
+		mgr:          mgr,
+		txStatus:     txstatus.TXIDLE,
+		disconnected: disconnected,
+		stopWatching: stopWatching,
+	}
+	if disconnected.Done() != nil {
+		s.cancelDone = make(chan struct{})
+		s.stopCancel = context.AfterFunc(disconnected, func() {
+			defer close(s.cancelDone)
+			if err := cl.Cancel(); err != nil {
+				spqrlog.Zero.Error().Err(err).Msg("cancel after client disconnect")
+			}
+		})
+	}
+	return s
 }
