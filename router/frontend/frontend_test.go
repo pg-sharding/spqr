@@ -37,6 +37,7 @@ func TestFrontendSimpleEOF(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	cl := mockcl.NewMockRouterClient(ctrl)
+	cl.EXPECT().Conn().AnyTimes().Return(nil)
 	qr := mockqr.NewMockQueryRouter(ctrl)
 
 	mmgr := mockmgr.NewMockEntityMgr(ctrl)
@@ -67,6 +68,7 @@ func TestFrontendSimple(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	cl := mockcl.NewMockRouterClient(ctrl)
+	cl.EXPECT().Conn().AnyTimes().Return(nil)
 	srv := mocksrv.NewMockServer(ctrl)
 
 	qr := mockqr.NewMockQueryRouter(ctrl)
@@ -197,6 +199,7 @@ func TestFrontendXProto(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
 	cl := mockcl.NewMockRouterClient(ctrl)
+	cl.EXPECT().Conn().AnyTimes().Return(nil)
 	srv := mocksrv.NewMockServer(ctrl)
 	sh := mocksh.NewMockShardHostInstance(ctrl)
 	qr := mockqr.NewMockQueryRouter(ctrl)
