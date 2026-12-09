@@ -391,7 +391,6 @@ func mergeExecTargets(l, r []kr.ShardKey) []kr.ShardKey {
 	return ret
 }
 
-// TODO : unit tests
 func Combine(p1, p2 Plan) Plan {
 	if p1 == nil && p2 == nil {
 		return nil
