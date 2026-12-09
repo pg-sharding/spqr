@@ -24,14 +24,14 @@ Feature: Config reloading works
     """
     And I reload configuration on host "shard1"
 
-    When I run command on host "router"
+    When I run SQL in a new session on host "router" as user "regress2"
     """
-    psql -h localhost -p 6432 -U regress2 -d regress -c 'SELECT 1' 2>&1
+    SELECT 1;
     """
-    Then command return code should be "2"
-    And command output should match regexp
+    Then command return code should be "1"
+    And SQL error on host "router" should match json_regexp
     """
-    password authentication failed for user "regress2"
+    "password authentication failed for user \"regress2\""
     """
     When I replace "(?m)^([ \t]+password: )12345679$" in router configuration on host "router"
     """
@@ -55,12 +55,12 @@ Feature: Config reloading works
     ROUTER_CONFIG=/spqr/test/feature/conf/router_with_incorrect_password.yaml
     """
     Given cluster is up and running
-    When I run command on host "router"
+    When I run SQL in a new session on host "router" as user "regress"
     """
-    psql -h localhost -p 6432 -U regress -d regress -c "SELECT 1 /* __spqr__execute_on: sh1 */" 2>&1
+    SELECT 1 /* __spqr__execute_on: sh1 */;
     """
     Then command return code should be "0"
-    And command output should match regexp
+    And SQL notices should match regexp
     """
     NOTICE:.*send query to shard\(s\) : sh1
     """
@@ -69,12 +69,12 @@ Feature: Config reloading works
     show_notice_messages: false
     """
     And I reload configuration on host "router"
-    When I run command on host "router"
+    When I run SQL in a new session on host "router" as user "regress"
     """
-    psql -h localhost -p 6432 -U regress -d regress -c "SELECT 1 /* __spqr__execute_on: sh1 */" 2>&1
+    SELECT 1 /* __spqr__execute_on: sh1 */;
     """
     Then command return code should be "0"
-    And command output should not match regexp
+    And SQL notices should not match regexp
     """
     NOTICE:.*send query to shard\(s\) : sh1
     """
@@ -134,11 +134,10 @@ Feature: Config reloading works
     ALTER SYSTEM SET __spqr__maintain_params = 'on';
     """
     And I reload configuration on host "router"
-    And I run command on host "router"
+    Then file "/var/log/spqr-router.log" on host "router" should eventually match regexp
     """
-    timeout 5s sh -c 'until grep -Fq "executed autoconf" "$ROUTER_LOG"; do sleep 0.1; done'
+    executed autoconf
     """
-    Then command return code should be "0"
     When I run SQL on host "router"
     """
     SHOW __spqr__maintain_params;
@@ -151,14 +150,14 @@ Feature: Config reloading works
   @pure_pg
   Scenario: Default target session attrs reload works
     Given cluster is up and running
-    When I run command on host "router"
+    When I run SQL in a new session on host "router" as user "regress"
     """
-    psql -XAt -h localhost -p 6432 -U regress -d regress -c 'SHOW __spqr__target_session_attrs'
+    SHOW __spqr__target_session_attrs;
     """
     Then command return code should be "0"
-    And command output should match regexp
+    And SQL result should match json_exactly
     """
-    (?m)^smart-read-write$
+    [{"target session attrs": "smart-read-write"}]
     """
     When I replace "(?m)^query_routing:$" in router configuration on host "router"
     """
@@ -166,14 +165,14 @@ Feature: Config reloading works
       default_target_session_attrs: read-only
     """
     And I reload configuration on host "router"
-    And I run command on host "router"
+    And I run SQL in a new session on host "router" as user "regress"
     """
-    psql -XAt -h localhost -p 6432 -U regress -d regress -c 'SHOW __spqr__target_session_attrs'
+    SHOW __spqr__target_session_attrs;
     """
     Then command return code should be "0"
-    And command output should match regexp
+    And SQL result should match json_exactly
     """
-    (?m)^read-only$
+    [{"target session attrs": "read-only"}]
     """
 
   @pure_pg
@@ -188,9 +187,9 @@ Feature: Config reloading works
     CREATE ROLE regress2 LOGIN PASSWORD '12345679';
     """
     Then command return code should be "0"
-    When I run command on host "router"
+    When I run SQL in a new session on host "router" as user "regress2"
     """
-    psql -X -h localhost -p 6432 -U regress2 -d regress -c 'SELECT 1' 2>&1
+    SELECT 1;
     """
     Then command return code should be "0"
     When I replace "(?m)^(    usr: regress2\n    pool_default: false\n    pool_mode: TRANSACTION\n    auth_rule:\n      auth_method: )ok$" in router configuration on host "router"
@@ -198,12 +197,12 @@ Feature: Config reloading works
     ${1}notok
     """
     And I reload configuration on host "router"
-    And I run command on host "router"
+    And I run SQL in a new session on host "router" as user "regress2"
     """
-    psql -X -h localhost -p 6432 -U regress2 -d regress -c 'SELECT 1' 2>&1
+    SELECT 1;
     """
-    Then command return code should be "2"
-    And command output should match regexp
+    Then command return code should be "1"
+    And SQL error on host "router" should match regexp
     """
     user regress2 regress blocked
     """
@@ -212,9 +211,9 @@ Feature: Config reloading works
     ${1}ok
     """
     And I reload configuration on host "router"
-    And I run command on host "router"
+    And I run SQL in a new session on host "router" as user "regress2"
     """
-    psql -X -h localhost -p 6432 -U regress2 -d regress -c 'SELECT 1' 2>&1
+    SELECT 1;
     """
     Then command return code should be "0"
 
@@ -232,8 +231,7 @@ Feature: Config reloading works
     SELECT 1 AS reload_log_marker;
     """
     Then command return code should be "0"
-    When I run command on host "router"
+    And file "/tmp/spqr-reloaded.log" on host "router" should eventually match regexp
     """
-    timeout 5s sh -c 'until grep -Fq "SELECT 1 AS reload_log_marker" /tmp/spqr-reloaded.log; do sleep 0.1; done'
+    SELECT 1 AS reload_log_marker
     """
-    Then command return code should be "0"
