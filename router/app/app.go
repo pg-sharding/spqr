@@ -109,6 +109,7 @@ func (app *App) ServeGrpcAPI(ctx context.Context) error {
 
 	options, err := app.grpcOptions()
 	if err != nil {
+		_ = listener.Close()
 		return err
 	}
 	server := grpc.NewServer(options...)
