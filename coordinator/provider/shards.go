@@ -136,6 +136,11 @@ func (c *CoordShardInfo) Pid() uint32 {
 	return 0
 }
 
+// Pid implements shard.Shardinfo.
+func (c *CoordShardInfo) SourcePort() uint32 {
+	return 0
+}
+
 // ListPreparedStatements implements shard.Shardinfo.
 func (c *CoordShardInfo) ListPreparedStatements() []shard.PreparedStatementsMgrDescriptor {
 	return nil

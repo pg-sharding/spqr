@@ -311,6 +311,10 @@ func (sh *Conn) Pid() uint32 {
 	return sh.backendKeyPid
 }
 
+func (sh *Conn) SourcePort() uint32 {
+	return 0
+}
+
 // ShardKeyName returns the name of the shard key.
 //
 // It returns the name of the shard key by calling the SHKey method of the Conn struct and accessing the Name field of the returned ShardKey struct.
