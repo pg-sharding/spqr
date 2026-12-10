@@ -235,6 +235,13 @@ func (rec *RecordingEntityMgr) RegisterRouter(ctx context.Context, r *topology.R
 	return
 }
 
+func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
+	if err := rec.EntityMgr.CreateKeyRange(ctx, kr); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateKeyRange", kr)
+}
+
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {
 	if err := rec.EntityMgr.RenameKeyRange(ctx, krid, kridNew); err != nil {
 		return err

@@ -69,7 +69,7 @@ func TestSplitKeyRange(t *testing.T) {
 			ColumnTypes:  []string{qdb.ColumnTypeInteger},
 			IsLocked:     false,
 		}
-		err = tranMngr.CreateKeyRange(ctx, kr1, ds1.ColTypes)
+		err = tranMngr.CreateKeyRange(ctx, kr1)
 		is.NoError(err)
 		err = tranMngr.ExecNoTran(ctx)
 		is.NoError(err)
@@ -111,7 +111,7 @@ func TestSplitKeyRange(t *testing.T) {
 			IsLocked:     false,
 			Version:      1,
 		}
-		err = tranMngr.CreateKeyRange(ctx, kr1, []string{qdb.ColumnTypeInteger})
+		err = tranMngr.CreateKeyRange(ctx, kr1)
 		is.NoError(err)
 		err = tranMngr.ExecNoTran(ctx)
 		is.NoError(err)

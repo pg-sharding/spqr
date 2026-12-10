@@ -66,7 +66,8 @@ type KeyRangeMgr interface {
 	ListAllKeyRanges(ctx context.Context) ([]*KeyRange, error)
 	//meta:read
 	ListKeyRangeLocks(ctx context.Context) ([]string, error)
-	CreateKeyRange(ctx context.Context, kr *KeyRange) ([]qdb.QdbStatement, error)
+	//meta:write
+	CreateKeyRange(ctx context.Context, kr *KeyRange) error
 	UpdateKeyRange(ctx context.Context, kr *KeyRange) ([]qdb.QdbStatement, error)
 	LockKeyRange(ctx context.Context, krid string) (*KeyRange, error)
 	UnlockKeyRange(ctx context.Context, krid string) error

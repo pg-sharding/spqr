@@ -1,0 +1,146 @@
+CREATE DISTRIBUTION ds1 COLUMN TYPES integer;
+    add distribution    
+------------------------
+ distribution id -> ds1
+(1 row)
+
+CREATE DISTRIBUTION compositeds COLUMN TYPES integer, integer;
+        add distribution        
+--------------------------------
+ distribution id -> compositeds
+(1 row)
+
+CREATE DISTRIBUTION varchards COLUMN TYPES varchar;
+       add distribution       
+------------------------------
+ distribution id -> varchards
+(1 row)
+
+-- create key ranges for all shards by default
+CREATE KEY RANGES FOR DISTRIBUTION ds1;
+ERROR:  Transactions are not supported in clustered coordinator
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+(0 rows)
+
+DROP KEY RANGE ALL;
+ key_range_id 
+--------------
+(0 rows)
+
+-- create key ranges for all shards
+CREATE KEY RANGES FOR DISTRIBUTION ds1 USING ALL SHARDS;
+ERROR:  Transactions are not supported in clustered coordinator
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+(0 rows)
+
+DROP KEY RANGE ALL;
+ key_range_id 
+--------------
+(0 rows)
+
+-- create key range for some shards
+CREATE KEY RANGES FOR DISTRIBUTION ds1 USING SHARDS sh1, sh2;
+ERROR:  Transactions are not supported in clustered coordinator
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+(0 rows)
+
+DROP KEY RANGE ALL;
+ key_range_id 
+--------------
+(0 rows)
+
+-- check if there is intersecting key range
+CREATE KEY RANGE kr1 FROM -100000 ROUTE TO sh1 FOR DISTRIBUTION ds1;
+  add key range   
+------------------
+ bound -> -100000
+(1 row)
+
+CREATE KEY RANGES FOR DISTRIBUTION ds1 USING ALL SHARDS;
+ERROR:  Transactions are not supported in clustered coordinator
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+ kr1          | sh1      | ds1             | -100000     | false
+(1 row)
+
+DROP KEY RANGE ALL;
+ key_range_id 
+--------------
+ kr1
+(1 row)
+
+CREATE KEY RANGES FOR DISTRIBUTION ds1 BETWEEN 0 AND 1000 USING ALL SHARDS;
+ERROR:  Transactions are not supported in clustered coordinator
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+(0 rows)
+
+DROP KEY RANGE ALL;
+ key_range_id 
+--------------
+(0 rows)
+
+CREATE KEY RANGES FOR DISTRIBUTION ds1 BETWEEN 0 AND 1000 USING SHARDS sh1, sh2;
+ERROR:  Transactions are not supported in clustered coordinator
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+(0 rows)
+
+DROP KEY RANGE ALL;
+ key_range_id 
+--------------
+(0 rows)
+
+CREATE KEY RANGES FOR DISTRIBUTION ds1 BETWEEN -1 AND 1 USING SHARDS sh1, sh2;
+ERROR:  Transactions are not supported in clustered coordinator
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+(0 rows)
+
+DROP KEY RANGE ALL;
+ key_range_id 
+--------------
+(0 rows)
+
+CREATE KEY RANGE kr1 FROM 100 ROUTE TO sh4 FOR DISTRIBUTION ds1;
+ add key range 
+---------------
+ bound -> 100
+(1 row)
+
+CREATE KEY RANGES FOR DISTRIBUTION ds1 BETWEEN 0 AND 1000 USING ALL SHARDS;
+ERROR:  Transactions are not supported in clustered coordinator
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+ kr1          | sh4      | ds1             | 100         | false
+(1 row)
+
+DROP KEY RANGE ALL;
+ key_range_id 
+--------------
+ kr1
+(1 row)
+
+CREATE KEY RANGES FOR DISTRIBUTION compositeds USING ALL SHARDS;
+ERROR:  Transactions are not supported in clustered coordinator
+CREATE KEY RANGES FOR DISTRIBUTION varchards USING ALL SHARDS;
+ERROR:  Transactions are not supported in clustered coordinator
+DROP DISTRIBUTION ALL CASCADE;
+ distribution_id 
+-----------------
+ compositeds
+ ds1
+ varchards
+(3 rows)
+
