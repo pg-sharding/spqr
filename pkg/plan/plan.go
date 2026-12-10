@@ -22,6 +22,10 @@ func (b *BasePlan) Opts() *planopts.PlanOpts {
 	return &b.H
 }
 
+func (b *BasePlan) OverwriteQueryIsCommon() bool {
+	return false
+}
+
 type Plan interface {
 	Stmt() lyx.Node
 	SetStmt(lyx.Node)
@@ -30,6 +34,8 @@ type Plan interface {
 
 	ExecutionTargets() []kr.ShardKey
 	GetGangMemberMsg(sh kr.ShardKey) string
+
+	OverwriteQueryIsCommon() bool
 
 	/* get SubPlan if any */
 
@@ -57,10 +63,11 @@ type ScatterPlan struct {
 
 	RunF func(server.Server) error `json:"-"`
 
-	OverwriteQuery         map[string]string
-	CommonOverwriteQuery   string
-	OverwriteQueryIsCommon bool
-	OverwriteCC            *pgproto3.CommandComplete
+	OverwriteQuery       map[string]string
+	CommonOverwriteQuery string
+	OvQueryIsCommon      bool
+
+	OverwriteCC *pgproto3.CommandComplete
 	/* Empty means execute everywhere */
 	ExecTargets []kr.ShardKey
 }
@@ -88,7 +95,7 @@ func (sp *ScatterPlan) GetGangMemberMsg(sh kr.ShardKey) string {
 	if msg, ok := sp.OverwriteQuery[sh.Name]; ok {
 		return msg
 	}
-	if sp.OverwriteQueryIsCommon {
+	if sp.OvQueryIsCommon {
 		return sp.CommonOverwriteQuery
 	}
 	return ""
@@ -97,17 +104,21 @@ func (sp *ScatterPlan) GetGangMemberMsg(sh kr.ShardKey) string {
 func (sp *ScatterPlan) SetCommonOverwriteQuery(query string) {
 	sp.OverwriteQuery = nil
 	sp.CommonOverwriteQuery = query
-	sp.OverwriteQueryIsCommon = true
+	sp.OvQueryIsCommon = true
 }
 
 func (sp *ScatterPlan) SetOverwriteQueries(queries map[string]string) {
 	sp.OverwriteQuery = queries
 	sp.CommonOverwriteQuery = ""
-	sp.OverwriteQueryIsCommon = false
+	sp.OvQueryIsCommon = false
 }
 
 func (sp *ScatterPlan) HasOverwriteQuery() bool {
-	return sp.OverwriteQuery != nil || sp.OverwriteQueryIsCommon
+	return sp.OverwriteQuery != nil || sp.OvQueryIsCommon
+}
+
+func (sp *ScatterPlan) OverwriteQueryIsCommon() bool {
+	return sp.OvQueryIsCommon
 }
 
 func (sp *ScatterPlan) Subplan() Plan {
@@ -143,14 +154,14 @@ type ModifyTable struct {
 func (sp *ScatterPlan) combineOverwriteQueries(plans ...*ScatterPlan) {
 	sp.OverwriteQuery = make(map[string]string)
 	sp.CommonOverwriteQuery = ""
-	sp.OverwriteQueryIsCommon = false
+	sp.OvQueryIsCommon = false
 
 	for _, p := range plans {
-		if p.OverwriteQueryIsCommon && p.ExecutionTargets() == nil {
+		if p.OvQueryIsCommon && p.ExecutionTargets() == nil {
 			sp.CommonOverwriteQuery = p.CommonOverwriteQuery
-			sp.OverwriteQueryIsCommon = true
+			sp.OvQueryIsCommon = true
 			clear(sp.OverwriteQuery)
-		} else if p.OverwriteQueryIsCommon {
+		} else if p.OvQueryIsCommon {
 			for _, target := range p.ExecutionTargets() {
 				sp.OverwriteQuery[target.Name] = p.CommonOverwriteQuery
 			}
