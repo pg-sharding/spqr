@@ -95,12 +95,12 @@ func ValidateKeyRangeForModify(ctx context.Context, mngr EntityMgrReader, keyRan
 	return nil
 }
 
-func CreateKeyRangeStrict(ctx context.Context, mngr *TranEntityManager, keyRange *kr.KeyRange, colTypes []string) error {
+func CreateKeyRangeStrict(ctx context.Context, mngr EntityMgr, keyRange *kr.KeyRange, _ []string) error {
 	if err := ValidateKeyRangeForCreate(ctx, mngr, keyRange); err != nil {
 		return err
 	}
 
-	err := mngr.CreateKeyRange(ctx, keyRange, colTypes)
+	err := mngr.CreateKeyRange(ctx, keyRange)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("CreateKeyRange failed while CreateKeyRangeStrict")
 		return err
@@ -119,12 +119,7 @@ func CreateKeyRangeStrict(ctx context.Context, mngr *TranEntityManager, keyRange
 // Returns:
 // - *kr.KeyRange: created key range.
 // - error: An error if the creation encounters any issues.
-func createKeyRange(ctx context.Context, mngr *TranEntityManager, stmt *spqrparser.KeyRangeDefinition, beginTran bool) (*kr.KeyRange, error) {
-	if beginTran {
-		if err := mngr.BeginTran(ctx); err != nil {
-			return nil, err
-		}
-	}
+func createKeyRange(ctx context.Context, mngr EntityMgr, stmt *spqrparser.KeyRangeDefinition) (*kr.KeyRange, error) {
 	if stmt.Distribution.ID == "default" {
 		list, err := mngr.ListDistributions(ctx)
 		if err != nil {
@@ -160,15 +155,16 @@ func createKeyRange(ctx context.Context, mngr *TranEntityManager, stmt *spqrpars
 		spqrlog.Zero.Error().Err(err).Msg("CreateKeyRangeStrict failed while createKeyRange")
 		return nil, err
 	}
-	if beginTran {
-		if err = mngr.CommitTran(ctx); err != nil {
-			return nil, err
-		}
-	}
 	return keyRange, nil
 }
 
-func createKeyRangesForDistribution(ctx context.Context, mngr *TranEntityManager, stmt *spqrparser.KeyRangesForDistributionDefinition) ([]*kr.KeyRange, error) {
+func createKeyRangesForDistribution(ctx context.Context, sess *ConsoleSession, stmt *spqrparser.KeyRangesForDistributionDefinition) ([]*kr.KeyRange, error) {
+	if err := sess.Begin(ctx); err != nil {
+		return nil, err
+	}
+	defer func() { _ = sess.Rollback(ctx) }()
+	mngr := sess.EffectiveMgr()
+
 	selectedShards := make([]*topology.DataShard, 0)
 	if len(stmt.Shards) == 1 && stmt.Shards[0] == "*" {
 		shards, err := mngr.ListShards(ctx)
@@ -201,9 +197,6 @@ func createKeyRangesForDistribution(ctx context.Context, mngr *TranEntityManager
 	}
 
 	createdKrs := make([]*kr.KeyRange, 0, len(selectedShards))
-	if err := mngr.BeginTran(ctx); err != nil {
-		return nil, err
-	}
 	for i, bound := range bounds {
 		tmp := kr.KeyRange{
 			LowerBound:  bound,
@@ -214,13 +207,14 @@ func createKeyRangesForDistribution(ctx context.Context, mngr *TranEntityManager
 			ShardID:      selectedShards[i].ID,
 			LowerBound:   &spqrparser.KeyRangeBound{Pivots: tmp.Raw()},
 			KeyRangeID:   fmt.Sprintf("%s-%d", stmt.Distribution.ID, i),
-		}, false)
+		})
 		if err != nil {
 			return nil, err
 		}
 		createdKrs = append(createdKrs, newKr)
 	}
-	if err := mngr.CommitTran(ctx); err != nil {
+
+	if err := sess.Commit(ctx); err != nil {
 		return nil, err
 	}
 
