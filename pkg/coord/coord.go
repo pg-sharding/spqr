@@ -1202,6 +1202,9 @@ func (lc *Coordinator) ShareKeyRange(id string) error {
 // - []qdb.QdbStatement: qdb statements to apply changes
 // - error: An error if the creation encounters any issues.
 func (lc *Coordinator) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
+	if err := meta.ValidateKeyRangeForCreate(ctx, lc, kr); err != nil {
+		return err
+	}
 	ops, err := lc.qdb.CreateKeyRange(ctx, kr.ToDB())
 	if err != nil {
 		return err
