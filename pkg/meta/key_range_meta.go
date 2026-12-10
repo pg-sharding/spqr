@@ -100,19 +100,6 @@ func ValidateKeyRangeForModify(ctx context.Context, mngr EntityMgrReader, keyRan
 	return nil
 }
 
-func CreateKeyRangeStrict(ctx context.Context, mngr EntityMgr, keyRange *kr.KeyRange, _ []string) error {
-	if err := ValidateKeyRangeForCreate(ctx, mngr, keyRange); err != nil {
-		return err
-	}
-
-	err := mngr.CreateKeyRange(ctx, keyRange)
-	if err != nil {
-		spqrlog.Zero.Error().Err(err).Msg("CreateKeyRange failed while CreateKeyRangeStrict")
-		return err
-	}
-	return nil
-}
-
 // TODO : unit tests
 
 // createKeyRange creates key range
@@ -155,7 +142,7 @@ func createKeyRange(ctx context.Context, mngr EntityMgr, stmt *spqrparser.KeyRan
 		spqrlog.Zero.Error().Err(err).Msg("KeyRangeFromSQL failed while createKeyRange")
 		return nil, err
 	}
-	err = CreateKeyRangeStrict(ctx, mngr, keyRange, ds.ColTypes)
+	err = mngr.CreateKeyRange(ctx, keyRange)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("CreateKeyRangeStrict failed while createKeyRange")
 		return nil, err
