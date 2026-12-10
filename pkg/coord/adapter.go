@@ -294,11 +294,18 @@ func (a *Adapter) ListAllKeyRanges(ctx context.Context) ([]*kr.KeyRange, error) 
 }
 
 func (a *Adapter) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
+<<<<<<< Updated upstream
 	c := proto.NewKeyRangeServiceClient(a.conn)
 	_, err := c.CreateKeyRange(ctx, &proto.CreateKeyRangeRequest{
 		KeyRangeInfo: kr.ToProto(),
 	})
 
+=======
+	client := proto.NewKeyRangeServiceClient(a.conn)
+	_, err := client.CreateKeyRange(ctx, &proto.CreateKeyRangeRequest{
+		KeyRangeInfo: kr.ToProto(),
+	})
+>>>>>>> Stashed changes
 	return spqrerror.CleanGrpcError(err)
 }
 
