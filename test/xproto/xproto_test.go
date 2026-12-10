@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -8574,4 +8575,83 @@ func TestXProtoClosedUnnamedPortalStaysClosedAfterSync(t *testing.T) {
 			},
 		},
 	})
+}
+
+func TestXProtoAutoLinearizeAfterScatterPlan(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
+	frontend, conn, err := bootstrapConnection(t)
+	require.NoError(t, err)
+	defer func() {
+		_ = conn.Close()
+	}()
+	require.NoError(t, conn.SetDeadline(time.Now().Add(10*time.Second)))
+
+	run := func(messages ...pgproto3.FrontendMessage) []pgproto3.BackendMessage {
+		t.Helper()
+		for _, msg := range messages {
+			frontend.Send(msg)
+		}
+		require.NoError(t, frontend.Flush())
+
+		var responses []pgproto3.BackendMessage
+		for {
+			msg, err := frontend.Receive()
+			require.NoError(t, err)
+			if msg, ok := msg.(*pgproto3.ErrorResponse); ok {
+				require.FailNow(t, "unexpected error", "%+v", msg)
+			}
+			responses = append(responses, msg)
+			if _, ok := msg.(*pgproto3.ReadyForQuery); ok {
+				return responses
+			}
+		}
+	}
+
+	setResponses := run(&pgproto3.Query{String: "SET __spqr__reply_notice = on"})
+	require.IsType(t, &pgproto3.CommandComplete{}, setResponses[0])
+
+	engineResponses := run(&pgproto3.Query{String: "SET __spqr__engine_v2 = on"})
+	require.IsType(t, &pgproto3.CommandComplete{}, engineResponses[0])
+
+	beginResponses := run(&pgproto3.Query{String: "BEGIN"})
+	require.IsType(t, &pgproto3.CommandComplete{}, beginResponses[0])
+
+	scatterResponses := run(&pgproto3.Query{String: "SELECT id FROM t WHERE id IN (1, 12)"})
+	var scatteredToMultipleShards bool
+	for _, msg := range scatterResponses {
+		if msg, ok := msg.(*pgproto3.NoticeResponse); ok {
+			scatteredToMultipleShards = scatteredToMultipleShards ||
+				strings.Contains(msg.Message, "sh1@") && strings.Contains(msg.Message, "sh2@")
+		}
+	}
+	require.True(t, scatteredToMultipleShards, "first query should execute on multiple shards")
+
+	responses := run(
+		&pgproto3.Parse{
+			Name:  "replicated_upsert",
+			Query: "INSERT INTO xproto_ref_upsert (id, value) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value",
+		},
+		&pgproto3.Bind{
+			PreparedStatement: "replicated_upsert",
+			Parameters:        [][]byte{[]byte("1"), []byte("1")},
+		},
+		&pgproto3.Execute{},
+		&pgproto3.Sync{},
+	)
+
+	var autoLinearizeNotice bool
+	var commandComplete bool
+	for _, msg := range responses {
+		switch msg := msg.(type) {
+		case *pgproto3.NoticeResponse:
+			autoLinearizeNotice = autoLinearizeNotice || msg.Message == "NOTICE: auto-linearize query dispatch because of hazard upsert"
+		case *pgproto3.CommandComplete:
+			commandComplete = true
+		}
+	}
+	assert.True(t, autoLinearizeNotice, "replicated upsert should be auto-linearized after a scatter query in the same transaction")
+	assert.True(t, commandComplete)
+
+	run(&pgproto3.Query{String: "ROLLBACK"})
 }
