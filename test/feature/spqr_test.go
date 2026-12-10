@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 
 	"github.com/cucumber/godog"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -907,28 +909,39 @@ func (tctx *testContext) stepWaitPostgresqlToRespond(host string) error {
 }
 
 func (tctx *testContext) stepIReloadConfigurationOnHost(ctx context.Context, host string) error {
-	db, err := tctx.getPostgresqlConnection(shardUser, host+"-admin")
+	service := host + "-admin"
+	reload := "ALTER SYSTEM RELOAD"
+	lastReload := "SHOW instance (reload_time)"
+	if strings.HasPrefix(host, spqrShardName) {
+		service = host
+		reload = "SELECT pg_reload_conf()"
+		lastReload = "SELECT pg_conf_load_time()::text"
+	}
+
+	db, err := tctx.getPostgresqlConnection(shardUser, service)
 	if err != nil {
-		return fmt.Errorf("connect to router console on host %q: %w", host, err)
+		return fmt.Errorf("connect to %q: %w", service, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, postgresqlQueryTimeout)
 	defer cancel()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("get connection to %q: %w", service, err)
+	}
+	defer func() { _ = conn.Close() }()
+
 	readReloadTime := func(ctx context.Context) (string, error) {
 		var reloadTime string
-		err := db.QueryRowContext(ctx, "SHOW instance (reload_time)").Scan(&reloadTime)
+		err := conn.QueryRowContext(ctx, lastReload).Scan(&reloadTime)
 		return reloadTime, err
 	}
 	previous, err := readReloadTime(ctx)
 	if err != nil {
-		return fmt.Errorf("read reload_time on host %q before SIGHUP: %w", host, err)
+		return fmt.Errorf("read reload time on host %q before SIGHUP: %w", host, err)
 	}
 
-	code, _, err := tctx.composer.RunCommandJSON(host, []string{"pkill", "-HUP", "-x", "spqr-router"}, commandExecutionTimeout)
-	if err != nil {
-		return fmt.Errorf("send SIGHUP to spqr-router on host %q: %w", host, err)
-	}
-	if code != 0 {
-		return fmt.Errorf("sending SIGHUP to spqr-router on host %q exited with code %d", host, code)
+	if _, err := conn.ExecContext(ctx, reload); err != nil {
+		return fmt.Errorf("reload configuration on host %q: %w", host, err)
 	}
 
 	err = retry.Do(ctx, retry.NewConstant(100*time.Millisecond), func(ctx context.Context) error {
@@ -1035,6 +1048,46 @@ func (tctx *testContext) stepIRunSQLOnHostAsUser(host string, user string, body 
 	return err
 }
 
+func (tctx *testContext) stepRunSQLInNewSession(ctx context.Context, host, user string, body *godog.DocString) error {
+	addr, err := tctx.composer.GetAddr(host, spqrPort)
+	if err != nil {
+		return err
+	}
+	dsn := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=disable", user, shardPassword, addr, dbName)
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return err
+	}
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	var notices strings.Builder
+	cfg.OnNotice = func(_ *pgconn.PgConn, notice *pgconn.Notice) {
+		notices.WriteString(notice.Message)
+		notices.WriteByte('\n')
+	}
+
+	tctx.sqlQueryResult = nil
+	tctx.sqlUserQueryError.Delete(host)
+	tctx.commandRetcode = 0
+	ctx, cancel := context.WithTimeout(ctx, postgresqlQueryTimeout)
+	defer cancel()
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err == nil {
+		defer func() { _ = conn.Close(ctx) }()
+		var rows pgx.Rows
+		rows, err = conn.Query(ctx, strings.TrimSpace(body.Content))
+		if err == nil {
+			tctx.sqlQueryResult, err = pgx.CollectRows(rows, pgx.RowToMap)
+		}
+	}
+	tctx.commandOutput = notices.String()
+	if err != nil {
+		tctx.commandRetcode = 1
+		tctx.commandOutput = err.Error()
+		tctx.sqlUserQueryError.Store(host, err.Error())
+	}
+	return nil
+}
+
 func (tctx *testContext) stepIPrepareSQLOnHost(host string, body *godog.DocString) error {
 	query := strings.TrimSpace(body.Content)
 	err := tctx.prepareQueryPostgresql(host, shardUser, query)
@@ -1083,6 +1136,39 @@ func (tctx *testContext) stepIExecuteSQL(host string, body *godog.DocString) err
 	return err
 }
 
+func (tctx *testContext) stepWriteFileOnHost(path, host string, body *godog.DocString) error {
+	return tctx.composer.WriteFile(host, path, []byte(body.Content+"\n"))
+}
+
+func (tctx *testContext) stepIReplaceInRouterConfig(pattern, host string, body *godog.DocString) error {
+	expression, err := regexp.Compile(pattern)
+	if err != nil {
+		return err
+	}
+	code, output, err := tctx.composer.RunCommandJSON(host, []string{"printenv", "ROUTER_CONFIG"}, commandExecutionTimeout)
+	if err != nil {
+		return fmt.Errorf("read ROUTER_CONFIG on host %q: %w", host, err)
+	}
+	path := strings.TrimSpace(output)
+	if code != 0 || path == "" {
+		return fmt.Errorf("ROUTER_CONFIG is unset on host %q", host)
+	}
+
+	file, err := tctx.composer.GetFile(host, path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	contents, err := io.ReadAll(file)
+	if err != nil {
+		return err
+	}
+	if len(expression.FindAllIndex(contents, 2)) != 1 {
+		return fmt.Errorf("expected one match for %q in %s on host %q", pattern, path, host)
+	}
+	return tctx.composer.WriteFile(host, path, expression.ReplaceAll(contents, []byte(body.Content)))
+}
+
 func (tctx *testContext) stepFileOnHostShouldMatch(path string, node string, matcher string, body *godog.DocString) (err error) {
 	remoteFile, err := tctx.composer.GetFile(node, path)
 	if err != nil {
@@ -1113,6 +1199,14 @@ func (tctx *testContext) stepFileOnHostShouldMatch(path string, node string, mat
 		return err
 	}
 	return m(actualContent, expectedContent)
+}
+
+func (tctx *testContext) stepFileOnHostShouldEventuallyMatch(ctx context.Context, path, host, matcher string, body *godog.DocString) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return retry.Do(ctx, retry.NewConstant(100*time.Millisecond), func(context.Context) error {
+		return retry.RetryableError(tctx.stepFileOnHostShouldMatch(path, host, matcher, body))
+	})
 }
 
 func (tctx *testContext) stepSaveResponseBodyAtPathAsJSON(rowIndex string, column string) error {
@@ -1711,6 +1805,9 @@ func InitializeScenario(s *godog.ScenarioContext, t *testing.T, debug bool) {
 	s.Step(`^I run SQL on host "([^"]*)"$`, tctx.stepIRunSQLOnHost)
 	s.Step(`^I run SQL on host "([^"]*)" with timeout "(\d+)" seconds$`, tctx.stepIRunSQLOnHostWithTimeout)
 	s.Step(`^I run SQL on host "([^"]*)" as user "([^"]*)"$`, tctx.stepIRunSQLOnHostAsUser)
+	s.Step(`^I run SQL in a new session on host "([^"]*)" as user "([^"]*)"$`, tctx.stepRunSQLInNewSession)
+	s.Step(`^SQL notices should match (\w+)$`, tctx.stepCommandOutputShouldMatch)
+	s.Step(`^SQL notices should not match (\w+)$`, tctx.stepCommandOutputShouldNotMatch)
 	s.Step(`^I execute SQL on host "([^"]*)"$`, tctx.stepIExecuteSQL)
 	s.Step(`^I prepare SQL on host "([^"]*)"$`, tctx.stepIPrepareSQLOnHost)
 	s.Step(`^I run prepared SQL on host "([^"]*)"$`, tctx.stepIRunPreparedSQLOnHost)
@@ -1735,7 +1832,10 @@ func InitializeScenario(s *godog.ScenarioContext, t *testing.T, debug bool) {
 	s.Step(`^qdb should not contain key range moves$`, tctx.stepQDBShouldNotContainKRMoves)
 	s.Step(`^key range moves in qdb should match (\w+)$`, tctx.stepKeyRangeMovesShouldMatch)
 	s.Step(`^SQL error on host "([^"]*)" should match (\w+)$`, tctx.stepErrorShouldMatch)
+	s.Step(`^I write file "([^"]*)" on host "([^"]*)"$`, tctx.stepWriteFileOnHost)
+	s.Step(`^I replace "([^"]*)" in router configuration on host "([^"]*)"$`, tctx.stepIReplaceInRouterConfig)
 	s.Step(`^file "([^"]*)" on host "([^"]*)" should match (\w+)$`, tctx.stepFileOnHostShouldMatch)
+	s.Step(`^file "([^"]*)" on host "([^"]*)" should eventually match (\w+)$`, tctx.stepFileOnHostShouldEventuallyMatch)
 	s.Step(`^I wait for host "([^"]*)" to respond$`, tctx.stepWaitPostgresqlToRespond)
 	s.Step(`^I wait for coordinator "([^"]*)" to take control$`, tctx.stepCoordinatorShouldTakeControl)
 	s.Step(`^I wait for coordinator address on router "([^"]*)" to become "([^"]*)"$`, tctx.stepWaitForCoordinatorAddressToBe)
