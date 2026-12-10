@@ -58,6 +58,7 @@ type ShardHostCtl interface {
 	DB() string
 	Sync() int64
 	DataPending() bool
+	SourcePort() uint32
 
 	TxServed() int64
 	TxStatus() txstatus.TXStatus

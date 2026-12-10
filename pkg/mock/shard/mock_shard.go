@@ -213,6 +213,20 @@ func (mr *MockShardHostCtlMockRecorder) ShardKeyName() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ShardKeyName", reflect.TypeOf((*MockShardHostCtl)(nil).ShardKeyName))
 }
 
+// SourcePort mocks base method.
+func (m *MockShardHostCtl) SourcePort() uint32 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SourcePort")
+	ret0, _ := ret[0].(uint32)
+	return ret0
+}
+
+// SourcePort indicates an expected call of SourcePort.
+func (mr *MockShardHostCtlMockRecorder) SourcePort() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SourcePort", reflect.TypeOf((*MockShardHostCtl)(nil).SourcePort))
+}
+
 // Sync mocks base method.
 func (m *MockShardHostCtl) Sync() int64 {
 	m.ctrl.T.Helper()
@@ -471,6 +485,20 @@ func (m *MockCoordShardinfo) ShardKeyName() string {
 func (mr *MockCoordShardinfoMockRecorder) ShardKeyName() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ShardKeyName", reflect.TypeOf((*MockCoordShardinfo)(nil).ShardKeyName))
+}
+
+// SourcePort mocks base method.
+func (m *MockCoordShardinfo) SourcePort() uint32 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SourcePort")
+	ret0, _ := ret[0].(uint32)
+	return ret0
+}
+
+// SourcePort indicates an expected call of SourcePort.
+func (mr *MockCoordShardinfoMockRecorder) SourcePort() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SourcePort", reflect.TypeOf((*MockCoordShardinfo)(nil).SourcePort))
 }
 
 // Sync mocks base method.
@@ -885,6 +913,20 @@ func (m *MockShardHostInstance) ShardKeyName() string {
 func (mr *MockShardHostInstanceMockRecorder) ShardKeyName() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ShardKeyName", reflect.TypeOf((*MockShardHostInstance)(nil).ShardKeyName))
+}
+
+// SourcePort mocks base method.
+func (m *MockShardHostInstance) SourcePort() uint32 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SourcePort")
+	ret0, _ := ret[0].(uint32)
+	return ret0
+}
+
+// SourcePort indicates an expected call of SourcePort.
+func (mr *MockShardHostInstanceMockRecorder) SourcePort() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SourcePort", reflect.TypeOf((*MockShardHostInstance)(nil).SourcePort))
 }
 
 // StorePrepareStatement mocks base method.
