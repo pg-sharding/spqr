@@ -1550,9 +1550,7 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		return err
 	}
 
-	tranMngr := meta.NewTranEntityManager(lc)
-
-	if err := meta.ValidateKeyRangeForCreate(ctx, tranMngr, krTemp); err != nil {
+	if err := meta.ValidateKeyRangeForCreate(ctx, lc, krTemp); err != nil {
 		return err
 	}
 
@@ -1560,21 +1558,21 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		krTemp.ID = req.SourceID
 		krOld.ID = req.KeyRangeID
 		krOld.IsLocked = false
-		err = tranMngr.CreateKeyRange(ctx, krOld)
+		createOps, err := lc.qdb.CreateKeyRange(ctx, krOld.ToDB())
 		if err != nil {
-			return fmt.Errorf("could not update source key range in left key range split: %s", err)
+			return err
 		}
-		err = tranMngr.UpdateKeyRange(ctx, krTemp, ds.ColTypes)
+		updateOps, err := lc.qdb.UpdateKeyRange(ctx, krTemp.ToDB())
 		if err != nil {
-			return fmt.Errorf("could not create new key range in left key range split: %s", err)
+			return err
 		}
 
-		if err = tranMngr.ExecNoTran(ctx); err != nil {
-			return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to commit a new key range: %s", err)
+		if err := lc.qdb.ExecNoTransaction(ctx, append(createOps, updateOps...)); err != nil {
+			return err
 		}
 	} else {
 		krTemp.ID = req.KeyRangeID
-		err = tranMngr.CreateKeyRange(ctx, krTemp)
+		err = lc.CreateKeyRange(ctx, krTemp)
 		if err != nil {
 			return fmt.Errorf("could not create new key range in right key range split: %s", err)
 		}
