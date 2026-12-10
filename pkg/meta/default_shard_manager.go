@@ -82,7 +82,7 @@ func (manager *DefaultShardManager) CreateDefaultShardNoCheck(ctx context.Contex
 			manager.distribution.Id)
 		return err
 	}
-	if err := CreateKeyRangeStrict(ctx, manager.mngr, keyRange, manager.distribution.ColTypes); err != nil {
+	if err := manager.mngr.CreateKeyRange(ctx, keyRange); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("error (2) when adding default key range for: " +
 			manager.distribution.Id)
 		return err
