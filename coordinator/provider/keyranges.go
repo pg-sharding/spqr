@@ -32,12 +32,23 @@ func (c *CoordinatorService) DropAllKeyRanges(ctx context.Context, _ *emptypb.Em
 
 // DEPRECATED
 func (c *CoordinatorService) DropKeyRange(_ context.Context, _ *protos.DropKeyRangeRequest) (*protos.ModifyReply, error) {
-	return nil, fmt.Errorf("DEPRECATED (CreateKeyRange in CoordinatorService). Use ExecuteNoTran or CommitTran")
+	return nil, fmt.Errorf("DEPRECATED (DropKeyRange in CoordinatorService). Use ExecuteNoTran or CommitTran")
 }
 
-// DEPRECATED
-func (c *CoordinatorService) CreateKeyRange(_ context.Context, _ *protos.CreateKeyRangeRequest) (*protos.ModifyReply, error) {
-	return nil, fmt.Errorf("DEPRECATED (CreateKeyRange in CoordinatorService). Use ExecuteNoTran or CommitTran")
+func (c *CoordinatorService) CreateKeyRange(ctx context.Context, req *protos.CreateKeyRangeRequest) (*protos.ModifyReply, error) {
+	ds, err := c.impl.GetDistribution(ctx, req.KeyRangeInfo.DistributionId)
+	if err != nil {
+		return nil, err
+	}
+
+	kr, err := kr.KeyRangeFromProto(req.KeyRangeInfo, ds.ColTypes)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.impl.CreateKeyRange(ctx, kr); err != nil {
+		return nil, err
+	}
+	return &protos.ModifyReply{}, nil
 }
 
 // TODO : unit tests

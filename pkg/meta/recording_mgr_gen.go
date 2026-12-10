@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
+	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/rrelation"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
@@ -98,6 +99,13 @@ func (rec *RecordingEntityMgr) DropUniqueIndex(ctx context.Context, idxID string
 		return err
 	}
 	return rec.appendXRecord("DropUniqueIndex", idxID)
+}
+
+func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
+	if err := rec.EntityMgr.CreateKeyRange(ctx, kr); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateKeyRange", kr)
 }
 
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {

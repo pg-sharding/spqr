@@ -29,6 +29,12 @@ BEGIN;
  Begin
 (1 row)
 
+CREATE KEY RANGE kr3 FROM -100 ROUTE TO sh1 FOR DISTRIBUTION ds1;
+ add key range 
+---------------
+ bound -> -100
+(1 row)
+
 CREATE RELATION test (id) IN ds1;
       attach table       
 -------------------------
@@ -114,7 +120,8 @@ SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) OR
 --------------+----------+-----------------+-------------+--------
  kr1_new      | sh1      | ds1             | 100         | false
  kr2          | sh1      | ds1             | 0           | false
-(2 rows)
+ kr3          | sh1      | ds1             | -100        | false
+(3 rows)
 
 SHOW unique_indexes;
  id | relation_name | columns | column_types 
@@ -187,7 +194,8 @@ SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) OR
 --------------+----------+-----------------+-------------+--------
  kr1_new      | sh1      | ds1             | 100         | false
  kr2          | sh1      | ds1             | 0           | false
-(2 rows)
+ kr3          | sh1      | ds1             | -100        | false
+(3 rows)
 
 SHOW unique_indexes;
  id | relation_name | columns | column_types 
