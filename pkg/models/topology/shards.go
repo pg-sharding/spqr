@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,7 +35,11 @@ type TopologyMgrImpl struct {
 }
 
 func (t *TopologyMgrImpl) Snapshot() TopologyMgr {
-	return TopMgrFromMap(t.Snap())
+	shards := t.Snap()
+	for id, sh := range shards {
+		shards[id] = NewDataShard(sh.ID, sh.Type, slices.Clone(sh.Options()))
+	}
+	return TopMgrFromMap(shards)
 }
 
 func (t *TopologyMgrImpl) Snap() map[string]*DataShard {
