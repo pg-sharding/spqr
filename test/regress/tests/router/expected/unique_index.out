@@ -229,6 +229,19 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  shard sh4    | 4
 (2 rows)
 
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO false;
+SELECT * FROM r WHERE i = 1;
+NOTICE: send query to shard(s) : sh2
+ i | j | k 
+---+---+---
+ 1 | 2 | 3
+(1 row)
+
+INSERT INTO r (i, j, k) VALUES (13, 14, 15) ON CONFLICT DO NOTHING;
+ERROR:  INSERT into a distributed relation with SPQR unique indexes requires __spqr__engine_v2
+QUERY:  INSERT INTO r (i, j, k) VALUES (13, 14, 15) ON CONFLICT DO NOTHING;
+ROLLBACK;
 -- test multiple index
 SELECT __spqr__ctid('r2');
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4

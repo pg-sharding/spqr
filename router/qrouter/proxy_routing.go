@@ -523,6 +523,12 @@ func (qr *ProxyQrouter) planQueryV1(
 		if err != nil {
 			return nil, err
 		}
+		if len(iisMP) > 0 && !rm.SPH.EnhancedMultiShardProcessing() {
+			return nil, spqrerror.New(
+				spqrerror.SPQR_NOT_IMPLEMENTED,
+				"INSERT into a distributed relation with SPQR unique indexes requires __spqr__engine_v2",
+			).Query(rm.Query)
+		}
 
 		if len(iisMP) == 0 {
 			/* simple case */

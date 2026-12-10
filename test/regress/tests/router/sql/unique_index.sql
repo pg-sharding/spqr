@@ -85,6 +85,12 @@ ROLLBACK;
 SELECT __spqr__ctid('r');
 SELECT __spqr__ctid('ui');
 
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO false;
+SELECT * FROM r WHERE i = 1;
+INSERT INTO r (i, j, k) VALUES (13, 14, 15) ON CONFLICT DO NOTHING;
+ROLLBACK;
+
 
 -- test multiple index
 
