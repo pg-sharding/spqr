@@ -2,6 +2,8 @@ package datashard
 
 import (
 	"fmt"
+	"net"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -312,7 +314,15 @@ func (sh *Conn) Pid() uint32 {
 }
 
 func (sh *Conn) SourcePort() uint32 {
-	return 0
+	_, port, err := net.SplitHostPort(sh.dedicated.Conn().LocalAddr().String())
+	if err != nil {
+		return 0
+	}
+	portNum, err := strconv.ParseUint(port, 10, 32)
+	if err != nil {
+		return 0
+	}
+	return uint32(portNum)
 }
 
 // ShardKeyName returns the name of the shard key.
