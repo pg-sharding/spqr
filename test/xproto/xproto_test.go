@@ -6117,6 +6117,137 @@ func TestRewriteInsertXproto(t *testing.T) {
 	protoTestRunner(t, frontend, tt)
 }
 
+func TestExtendedDistributedInsertSelectUpsert(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
+	frontend, conn, err := bootstrapConnection(t)
+	assert.NoError(t, err, "startup failed")
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	tt := []MessageGroup{
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "BEGIN",
+				},
+				&pgproto3.Query{
+					String: "SET __spqr__.engine_v2 TO true",
+				},
+				&pgproto3.Query{
+					String: "INSERT INTO t2 (id, val) " +
+						"VALUES (1, 0), (12, 0), (1000, 0), (2000, 0)",
+				},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+			},
+			SkipCheckCommandTag: true,
+		},
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Parse{
+					Query: "INSERT INTO t2 (id, val) SELECT id, 1 FROM t2 WHERE id IN ($1, $2, $3, $4) " +
+						"ON CONFLICT (id) DO UPDATE SET val = t2.val + 1",
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{
+						[]byte("1"),
+						[]byte("12"),
+						[]byte("1000"),
+						[]byte("2000"),
+					},
+					ParameterFormatCodes: []int16{
+						xproto.FormatCodeText,
+						xproto.FormatCodeText,
+						xproto.FormatCodeText,
+						xproto.FormatCodeText,
+					},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+			},
+			SkipCheckCommandTag: true,
+		},
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "SELECT id, val FROM t2 " +
+						"WHERE id IN (1, 12, 1000, 2000) ORDER BY id",
+				},
+				&pgproto3.Query{
+					String: "ROLLBACK",
+				},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:                 []byte("id"),
+							TableAttributeNumber: 1,
+							DataTypeOID:          catalog.INT4OID,
+							DataTypeSize:         4,
+							TypeModifier:         -1,
+						},
+						{
+							Name:                 []byte("val"),
+							TableAttributeNumber: 2,
+							DataTypeOID:          catalog.INT4OID,
+							DataTypeSize:         4,
+							TypeModifier:         -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("1"), []byte("1")},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("12"), []byte("1")},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("1000"), []byte("1")},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("2000"), []byte("1")},
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SELECT 4"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("ROLLBACK"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+	}
+	protoTestRunner(t, frontend, tt)
+}
+
 func TestSplitUpdateXproto(t *testing.T) {
 	thisIsSPQRSpecificTest(t)
 
