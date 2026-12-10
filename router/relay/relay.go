@@ -1037,7 +1037,7 @@ func (rst *RelayStateImpl) BindPrepared(
 
 			switch q := p.(type) {
 			case *plan.ScatterPlan:
-				forceSimple = len(q.OverwriteQuery) != 0 && len(bnd.Parameters) == 0
+				forceSimple = (len(q.OverwriteQuery) > 0 || q.OverwriteQueryIsCommon) && len(bnd.Parameters) == 0
 			default:
 			}
 			switch p.(type) {

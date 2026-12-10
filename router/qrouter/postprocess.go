@@ -62,11 +62,7 @@ func (qr *ProxyQrouter) addLimitToPlan(
 
 		retSlice.SubPlan = scatterSlice
 
-		scatterSlice.OverwriteQuery = map[string]string{}
-
-		for _, sh := range scatterSlice.ExecTargets {
-			scatterSlice.OverwriteQuery[sh.Name] = rm.Query
-		}
+		scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 		scatterSlice.RunF = func(serv server.Server) error {
 			spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
@@ -221,11 +217,7 @@ func (qr *ProxyQrouter) addSortToPlan(
 
 				retSlice.SubPlan = scatterSlice
 
-				scatterSlice.OverwriteQuery = map[string]string{}
-
-				for _, sh := range scatterSlice.ExecTargets {
-					scatterSlice.OverwriteQuery[sh.Name] = rm.Query
-				}
+				scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 				scatterSlice.RunF = func(serv server.Server) error {
 					spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
@@ -417,11 +409,7 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 
 		retSlice.SubPlan = scatterSlice
 
-		scatterSlice.OverwriteQuery = map[string]string{}
-
-		for _, sh := range scatterSlice.ExecTargets {
-			scatterSlice.OverwriteQuery[sh.Name] = rm.Query
-		}
+		scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 		scatterSlice.RunF = func(serv server.Server) error {
 			spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
