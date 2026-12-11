@@ -16,13 +16,8 @@ BEGIN;
 INSERT INTO ref_pinned(missing) VALUES(1);
 NOTICE: auto-linearize query dispatch because of hazard upsert
 NOTICE: dispatch prefetching results from shard sh1
-NOTICE: dispatch prefetching results from shard sh2
-NOTICE: dispatch prefetching results from shard sh3
-NOTICE: dispatch prefetching results from shard sh4
-NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 ERROR:  42703
 COMMIT;
-WARNING:  25P01
 SELECT 42 /* __spqr__execute_on: sh1 */;
 NOTICE: send query to shard(s) : sh1
  ?column? 
