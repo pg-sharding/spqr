@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"buf.build/go/protovalidate"
+	protovalidate_middleware "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/protovalidate"
 	reuse "github.com/libp2p/go-reuseport"
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/grpccreds"
@@ -22,16 +24,11 @@ import (
 )
 
 type App struct {
-	spqr              *instance.InstanceImpl
-	grpcServerOptions []grpc.ServerOption
+	spqr *instance.InstanceImpl
 }
 
 func NewApp(sg *instance.InstanceImpl) (*App, error) {
-	serverOptions, err := grpccreds.ServerOptions(config.CoordinatorConfig().ServerTLS)
-	if err != nil {
-		return nil, fmt.Errorf("init router gRPC server TLS: %w", err)
-	}
-	return &App{spqr: sg, grpcServerOptions: serverOptions}, nil
+	return &App{spqr: sg}, nil
 }
 
 func (app *App) ServeRouter(ctx context.Context) error {
@@ -110,7 +107,12 @@ func (app *App) ServeGrpcAPI(ctx context.Context) error {
 		return err
 	}
 
-	server := grpc.NewServer(app.grpcServerOptions...)
+	options, err := app.grpcOptions()
+	if err != nil {
+		_ = listener.Close()
+		return err
+	}
+	server := grpc.NewServer(options...)
 	rgrpc.Register(server, app.spqr.Qrouter, app.spqr.Mgr, app.spqr.RuleRouter)
 	spqrlog.Zero.Info().
 		Str("address", address).
@@ -180,4 +182,22 @@ func (app *App) ServeWD(ctx context.Context) error {
 			time.Sleep(config.ValueOrDefaultDuration(config.RouterConfig().WatchdogSleepInterval, time.Second))
 		}
 	}
+}
+
+func (app *App) grpcOptions() ([]grpc.ServerOption, error) {
+	serverOptions, err := grpccreds.ServerOptions(config.CoordinatorConfig().ServerTLS)
+	if err != nil {
+		return nil, fmt.Errorf("init router gRPC server TLS: %w", err)
+	}
+
+	validator, err := protovalidate.New()
+	if err != nil {
+		return nil, err
+	}
+
+	serverOptions = append(serverOptions, grpc.ChainUnaryInterceptor(
+		protovalidate_middleware.UnaryServerInterceptor(validator),
+	))
+
+	return serverOptions, nil
 }
