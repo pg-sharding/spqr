@@ -1127,6 +1127,93 @@ func TestPrepStmtMultishardXproto(t *testing.T) {
 	protoTestRunner(t, frontend, tt)
 }
 
+func TestPrepStmtGuardedCreateTable(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
+	table := "xproto_guarded_create_table"
+	frontend, conn, err := bootstrapConnection(t)
+	require.NoError(t, err, "startup failed")
+
+	defer func() { _ = conn.Close() }()
+
+	tt := []MessageGroup{{
+		Request: []pgproto3.FrontendMessage{
+			&pgproto3.Parse{
+				Name:  "xproto_guarded_create_table",
+				Query: "CREATE TABLE " + table + " (id int) /* __spqr__auto_distribution: ds1, __spqr__distribution_key: id */;",
+			},
+			&pgproto3.Bind{
+				PreparedStatement: "xproto_guarded_create_table",
+			},
+			&pgproto3.Execute{},
+			&pgproto3.Sync{},
+			&pgproto3.Parse{
+				Name:  "xproto_guarded_drop_table",
+				Query: "DROP TABLE " + table + ";",
+			},
+			&pgproto3.Bind{
+				PreparedStatement: "xproto_guarded_drop_table",
+			},
+			&pgproto3.Execute{},
+			&pgproto3.Sync{},
+			&pgproto3.Close{
+				Name:       "xproto_guarded_create_table",
+				ObjectType: 'S',
+			},
+			&pgproto3.Close{
+				Name:       "xproto_guarded_drop_table",
+				ObjectType: 'S',
+			},
+			&pgproto3.Sync{},
+		},
+		Response: []pgproto3.BackendMessage{
+			&pgproto3.ParseComplete{},
+			&pgproto3.BindComplete{},
+			&pgproto3.CommandComplete{
+				CommandTag: []byte("CREATE TABLE"),
+			},
+			&pgproto3.ReadyForQuery{
+				TxStatus: byte(txstatus.TXIDLE),
+			},
+			&pgproto3.ParseComplete{},
+			&pgproto3.BindComplete{},
+			&pgproto3.CommandComplete{
+				CommandTag: []byte("DROP TABLE"),
+			},
+			&pgproto3.ReadyForQuery{
+				TxStatus: byte(txstatus.TXIDLE),
+			},
+			&pgproto3.CloseComplete{},
+			&pgproto3.CloseComplete{},
+			&pgproto3.ReadyForQuery{
+				TxStatus: byte(txstatus.TXIDLE),
+			},
+		},
+	}, {
+		Request: []pgproto3.FrontendMessage{
+			&pgproto3.Query{
+				String: "SELECT __spqr__console_execute('ALTER DISTRIBUTION ds1 DETACH RELATION " + table + "')",
+			},
+		},
+		Response: []pgproto3.BackendMessage{
+			&pgproto3.RowDescription{
+				Fields: []pgproto3.FieldDescription{{
+					Name:         []byte("detach relation"),
+					DataTypeOID:  25,
+					DataTypeSize: -1,
+					TypeModifier: -1,
+				}},
+			},
+			&pgproto3.DataRow{Values: [][]byte{[]byte("relation name   -> " + table)}},
+			&pgproto3.DataRow{Values: [][]byte{[]byte("distribution id -> ds1")}},
+			&pgproto3.CommandComplete{CommandTag: []byte("SELECT 2")},
+			&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+		},
+	}}
+
+	protoTestRunner(t, frontend, tt)
+}
+
 func TestPrepStmtDescribeAndBind(t *testing.T) {
 
 	frontend, conn, err := bootstrapConnection(t)
