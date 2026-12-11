@@ -385,7 +385,7 @@ func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *r
 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
-	if err := SetupFDW(ctx, to, fromId, toId, schemas); err != nil {
+	if _, err := SetupFDW(ctx, to, fromId, toId, schemas); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err
 	}
@@ -536,12 +536,12 @@ func SetupFDW(
 	ctx context.Context,
 	to *pgx.Conn,
 	fromShardId, toShardId string,
-	schemas map[string]struct{}) error {
+	schemas map[string]struct{}) (string, error) {
 	if shards == nil {
 		err := LoadConfig(config.CoordinatorConfig().ShardDataCfg)
 		if err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("error loading config")
-			return err
+			return "", err
 		}
 	}
 
@@ -550,11 +550,11 @@ func SetupFDW(
 	dbName := fromShard.DB
 	fromHost, err := GetMasterHost(ctx, fromShard)
 	if err != nil {
-		return err
+		return "", err
 	}
 	serverName, err := getForeignServerName(fromShardId, toShardId, dbName, fromHost, toShard)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := func() error {
 		tx, err := to.Begin(ctx)
@@ -589,7 +589,7 @@ $$ LANGUAGE plpgsql;`); err != nil {
 		}
 		return tx.Commit(ctx)
 	}(); err != nil {
-		return err
+		return "", err
 	}
 
 	// create foreign tables corresponding to such on sending shard
@@ -625,10 +625,10 @@ $$ LANGUAGE plpgsql;`); err != nil {
 			}
 			return tx.Commit(ctx)
 		}(); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return err
+	return serverName, nil
 }
 
 func getForeignServerName(fromShardId, toShardId, dbName, fromHost string, toShard *config.ShardConnect) (string, error) {
@@ -743,20 +743,10 @@ func copyData(ctx context.Context, from, to *pgx.Conn, fromShardId, toShardId st
 	for _, rel := range ds.ListRelations() {
 		schemas[rel.Relation.GetSchema()] = struct{}{}
 	}
-	if err := SetupFDW(ctx, to, fromShardId, toShardId, schemas); err != nil {
+	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas)
+	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to setup move data FDW: %v", err)
-	}
-	fromShard := shards.ShardsData[fromShardId]
-	toShard := shards.ShardsData[toShardId]
-	dbName := fromShard.DB
-	fromHost, err := GetMasterHost(ctx, fromShard)
-	if err != nil {
-		return err
-	}
-	serverName, err := getForeignServerName(fromShardId, toShardId, dbName, fromHost, toShard)
-	if err != nil {
-		return err
 	}
 
 	fromTx, err := from.Begin(ctx)
@@ -891,19 +881,9 @@ func copyReferenceRelationData(ctx context.Context, from, to *pgx.Conn, fromId, 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
 
-	if err := SetupFDW(ctx, to, fromId, toId, schemas); err != nil {
+	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas)
+	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
-		return err
-	}
-	fromShard := shards.ShardsData[fromId]
-	toShard := shards.ShardsData[toId]
-	dbName := fromShard.DB
-	fromHost, err := GetMasterHost(ctx, fromShard)
-	if err != nil {
-		return err
-	}
-	serverName, err := getForeignServerName(fromId, toId, dbName, fromHost, toShard)
-	if err != nil {
 		return err
 	}
 
