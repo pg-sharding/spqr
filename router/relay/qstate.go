@@ -24,6 +24,7 @@ import (
 	"github.com/pg-sharding/spqr/router/statistics"
 	"github.com/pg-sharding/spqr/router/twopc"
 	"github.com/pg-sharding/spqr/router/xproto"
+	spqrparser "github.com/pg-sharding/spqr/yacc/console"
 )
 
 func AdvancedPoolModeNeeded(rst RelayStateMgr) bool {
@@ -300,6 +301,18 @@ func (rst *RelayStateImpl) ProcQueryAdvanced(query string, stmt lyx.Node, hints 
 		q, ok := stmt.(*lyx.VariableShowStmt)
 		if !ok {
 			return nil, rerrors.NewComplexQueryError()
+		}
+
+		// SHOW relations and SHOW reference_relations are admin
+		// console commands, not PostgreSQL parameters: answer with
+		// a hint instead of forwarding them to a shard. Only these
+		// two are intercepted; other console SHOW targets such as
+		// transaction_read_only are also real PostgreSQL parameters.
+		switch strings.ToLower(q.Name) {
+		case spqrparser.RelationsStr, spqrparser.ReferenceRelationsStr:
+			return nil, spqrerror.Newf(spqrerror.PG_SYNTAX_ERROR,
+				"SHOW %s is an SPQR admin console command", strings.ToLower(q.Name)).
+				Hint("You are connected to an application database. In psql, run \\connect spqr-console and retry.")
 		}
 
 		param := virtualParamTransformName(q.Name)
