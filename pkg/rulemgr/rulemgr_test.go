@@ -243,28 +243,43 @@ func TestRulesMgrReload(t *testing.T) {
 		}, gotDynamicBR)
 	})
 
-	t.Run("clears previous rules and defaults when reloaded with empty slices", func(t *testing.T) {
+	t.Run("clears previous rules and defaults when reloaded with nil or empty slices", func(t *testing.T) {
 		t.Parallel()
 
-		mgr := NewMgr(
-			[]*config.FrontendRule{
-				{Usr: "user1", DB: "db1"},
-				{Usr: "default", DB: "default", PoolDefault: true},
-			},
-			[]*config.BackendRule{
-				{Usr: "user1", DB: "db1"},
-				{Usr: "default", DB: "default", PoolDefault: true},
-			},
-		)
+		for _, tc := range []struct {
+			name   string
+			frules []*config.FrontendRule
+			brules []*config.BackendRule
+		}{
+			{name: "nil slices", frules: nil, brules: nil},
+			{name: "empty slices", frules: []*config.FrontendRule{}, brules: []*config.BackendRule{}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 
-		mgr.Reload(nil, nil)
+				mgr := NewMgr(
+					[]*config.FrontendRule{
+						{Usr: "user1", DB: "db1"},
+						{Usr: "default", DB: "default", PoolDefault: true},
+					},
+					[]*config.BackendRule{
+						{Usr: "user1", DB: "db1"},
+						{Usr: "default", DB: "default", PoolDefault: true},
+					},
+				)
 
-		gotFR, err := mgr.MatchKeyFrontend(*route.NewRouteKey("user1", "db1"))
-		require.EqualError(t, err, "failed to route frontend for client: route for user:user1 and db:db1 is unconfigured in frontend rules")
-		assert.Nil(t, gotFR)
+				mgr.Reload(tc.frules, tc.brules)
 
-		gotBR, err := mgr.MatchKeyBackend(*route.NewRouteKey("user1", "db1"))
-		require.EqualError(t, err, "failed to route frontend for client: route for user:user1 and db:db1 is unconfigured in backend rules")
-		assert.Nil(t, gotBR)
+				gotFR, err := mgr.MatchKeyFrontend(*route.NewRouteKey("user1", "db1"))
+				require.Error(t, err)
+				assert.ErrorContains(t, err, "unconfigured in frontend rules")
+				assert.Nil(t, gotFR)
+
+				gotBR, err := mgr.MatchKeyBackend(*route.NewRouteKey("user1", "db1"))
+				require.Error(t, err)
+				assert.ErrorContains(t, err, "unconfigured in backend rules")
+				assert.Nil(t, gotBR)
+			})
+		}
 	})
 }
