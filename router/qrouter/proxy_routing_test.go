@@ -704,6 +704,31 @@ func TestRoutingByExpression(t *testing.T) {
 			assert.Equal(tt.exp, tmp, tt.query)
 		}
 	}
+
+	query := `INSERT INTO distrr_mm_test (id1, id2) VALUES (100, 'jidw'), (5, 'jidw') ON CONFLICT DO NOTHING;`
+	parserRes, _, err := lyx.Parse(query)
+	if !assert.NoError(err, query) {
+		return
+	}
+	dh := session.NewSimpleHandler(config.TargetSessionAttrsRW, false, "")
+	dh.SetDistribution(session.VirtualParamLevelTxBlock, distribution)
+	dh.SetEnhancedMultiShardProcessing(session.VirtualParamLevelTxBlock, true)
+	rm, err := pr.AnalyzeQuery(context.Background(), dh, &config.FrontendRule{}, query, parserRes[0], &rmeta.MetadataCache{
+		Distributions: map[rfqn.RelationFQN]*distributions.Distribution{},
+	})
+	if !assert.NoError(err, query) {
+		return
+	}
+	assert.True(rm.HasHazardUpsert, query)
+	p, err := pr.PlanQuery(context.Background(), rm)
+	if !assert.NoError(err, query) || !assert.NotNil(p, query) {
+		return
+	}
+	scatter, ok := p.(*plan.ScatterPlan)
+	if assert.True(ok, query) {
+		assert.Len(scatter.ExecTargets, 2, query)
+		assert.True(scatter.Opts().AutoLinearize, query)
+	}
 }
 
 func TestReferenceRelationSequenceRouting(t *testing.T) {
