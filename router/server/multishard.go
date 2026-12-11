@@ -268,7 +268,7 @@ func (m *MultiShardServer) PrefetchResult(shkey kr.ShardKey, syncCnt uint) error
 			}
 			switch v := msg.(type) {
 			case *pgproto3.ReadyForQuery:
-				wasErr = txstatus.TXStatus(v.TxStatus) == txstatus.TXERR
+				wasErr = wasErr || txstatus.TXStatus(v.TxStatus) == txstatus.TXERR
 				syncCnt--
 			default:
 				// ok
