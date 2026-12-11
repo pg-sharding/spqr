@@ -448,11 +448,6 @@ var (
 		Use:   "check-ref --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database`... --file `result file` [--host localhost --port 6432 --user `username` --database `dbname` --password `password`]",
 		Short: "run check iteration on reference relations",
 		Run: func(_ *cobra.Command, _ []string) {
-			if f, err := os.Open(stateFilePath); err == nil {
-				_ = f.Close()
-				_, _ = fmt.Printf("2;corruption found, check \"%s\" file\n", stateFilePath)
-				return
-			}
 			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
 			if err != nil {
 				_, _ = fmt.Println("0;no shard data file found, skipping...")
@@ -483,8 +478,11 @@ var (
 				rels[i] = rrelation.RefRelationFromDB(relsDB[i])
 			}
 			baseShardId := slices.Sorted(maps.Keys(shardData.ShardsData))[0]
-			for id, shardConf := range shardData.ShardsData {
-				err := checkRefOnShard(context.Background(), id, shardConf, rels, baseShardId)
+			for id := range shardData.ShardsData {
+				if id == baseShardId {
+					continue
+				}
+				err := checkRefOnShard(context.Background(), id, shardData, rels, baseShardId)
 				if err != nil {
 					_, _ = fmt.Printf("2;error running check on shard \"%s\": %s\n", id, err)
 					return
@@ -690,7 +688,11 @@ func checkShard(ctx context.Context, shardId string, shardConn *config.ShardConn
 	return nil, "", nil
 }
 
-func checkRefOnShard(ctx context.Context, shardId string, shardConn *config.ShardConnect, rels []*rrelation.ReferenceRelation, baseShardId string) error {
+func checkRefOnShard(ctx context.Context, shardId string, shardData *config.DatatransferConnections, rels []*rrelation.ReferenceRelation, baseShardId string) error {
+	shardConn, ok := shardData.ShardsData[shardId]
+	if !ok {
+		return fmt.Errorf("shard \"%s\" not found in shard data", shardId)
+	}
 	var conn *pgx.Conn
 	var err error
 	if routerHost != "" {
@@ -706,8 +708,8 @@ func checkRefOnShard(ctx context.Context, shardId string, shardConn *config.Shar
 		return nil
 	}
 	schemaMap := make(map[string]struct{})
-	schemaMap[rels[0].QualifiedName().String()] = struct{}{}
-	serverName, err := datatransfers.SetupFDW(ctx, conn, baseShardId, shardId, schemaMap)
+	schemaMap[rels[0].RelationName.GetSchema()] = struct{}{}
+	serverName, err := datatransfers.SetupFDW(ctx, conn, baseShardId, shardId, schemaMap, shardData)
 	if err != nil {
 		return err
 	}
@@ -722,12 +724,16 @@ func checkRefOnShard(ctx context.Context, shardId string, shardConn *config.Shar
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	for _, rel := range rels {
+		if !slices.Contains(rel.ShardIDs, shardId) {
+			continue
+		}
 		if err := func() error {
 			cols, err := getRefTableCols(ctx, tx, rel.RelationName)
 			if err != nil {
 				return err
 			}
-			rows, err := tx.Query(ctx, "SELECT (%s) FROM %s EXCEPT (SELECT (%s) FROM \"%s\".\"%s\")", cols, rel.RelationName.QuotedString(), cols, serverName, rel.RelationName.RelationName)
+			foreignSchemaName := fmt.Sprintf("\"%s_%s\"", serverName, rel.RelationName.GetSchema())
+			rows, err := tx.Query(ctx, fmt.Sprintf("SELECT (%s) FROM %s EXCEPT (SELECT (%s) FROM %s.\"%s\")", strings.Join(cols, ","), rel.RelationName.QuotedString(), strings.Join(cols, ","), foreignSchemaName, rel.RelationName.RelationName))
 			if err != nil {
 				return err
 			}
@@ -735,7 +741,7 @@ func checkRefOnShard(ctx context.Context, shardId string, shardConn *config.Shar
 			printAny := false
 			for rows.Next() {
 				if !printAny {
-					fmt.Println("extra on", shardId)
+					fmt.Println("extra on", shardId, "compared with", baseShardId)
 					fmt.Println("table", rel.RelationName.String())
 					fmt.Println("columns", cols)
 					printAny = true
@@ -746,7 +752,7 @@ func checkRefOnShard(ctx context.Context, shardId string, shardConn *config.Shar
 				}
 				fmt.Printf("%v\n", vals)
 			}
-			rows, err = tx.Query(ctx, "SELECT (%s) FROM %s EXCEPT (SELECT (%s) FROM \"%s\".\"%s\")", cols, rel.RelationName.QuotedString(), cols, serverName, rel.RelationName.RelationName)
+			rows, err = tx.Query(ctx, fmt.Sprintf("SELECT (%s) FROM %s.\"%s\" EXCEPT (SELECT (%s) FROM %s)", strings.Join(cols, ","), foreignSchemaName, rel.RelationName.RelationName, strings.Join(cols, ","), rel.RelationName.QuotedString()))
 			if err != nil {
 				return err
 			}
@@ -757,7 +763,7 @@ func checkRefOnShard(ctx context.Context, shardId string, shardConn *config.Shar
 			printAny = false
 			for rows.Next() {
 				if !printAny {
-					fmt.Println("extra on", baseShardId)
+					fmt.Println("extra on", baseShardId, "compared with", shardId)
 					fmt.Println("table", rel.RelationName.String())
 					fmt.Println("columns", cols)
 					printAny = true
@@ -784,8 +790,7 @@ func getRefTableCols(ctx context.Context, db datatransfers.Queryable, relationFQ
 	// try to compare through primary key
 	indRows, err := db.Query(ctx, `
 	SELECT 
-		a.attname AS column_name,
-		format_type(a.atttypid, a.atttypmod) AS data_type
+		a.attname AS column_name
 	FROM pg_index i
 	JOIN pg_attribute a 
 		ON a.attrelid = i.indrelid 

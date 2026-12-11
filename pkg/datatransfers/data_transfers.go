@@ -385,7 +385,7 @@ func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *r
 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
-	if _, err := SetupFDW(ctx, to, fromId, toId, schemas); err != nil {
+	if _, err := SetupFDW(ctx, to, fromId, toId, schemas, nil); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err
 	}
@@ -536,22 +536,30 @@ func SetupFDW(
 	ctx context.Context,
 	to *pgx.Conn,
 	fromShardId, toShardId string,
-	schemas map[string]struct{}) (string, error) {
-	if shards == nil {
+	schemas map[string]struct{},
+	shardData *config.DatatransferConnections) (string, error) {
+	if shardData == nil && shards == nil {
 		err := LoadConfig(config.CoordinatorConfig().ShardDataCfg)
 		if err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("error loading config")
 			return "", err
 		}
+	} else if shardData == nil {
+		shardData = shards
 	}
 
-	fromShard := shards.ShardsData[fromShardId]
-	toShard := shards.ShardsData[toShardId]
+	fromShard := shardData.ShardsData[fromShardId]
+	toShard := shardData.ShardsData[toShardId]
 	dbName := fromShard.DB
-	fromHost, err := GetMasterHost(ctx, fromShard)
+	connConfig, err := pgx.ParseConfig(config.AddTSA(fromShard.GetCombinedConnString(), config.TargetSessionAttrsRW))
 	if err != nil {
 		return "", err
 	}
+	conn, err := pgx.ConnectConfig(ctx, connConfig)
+	if err != nil {
+		return "", err
+	}
+	fromHost := conn.Config().Host
 	serverName, err := getForeignServerName(fromShardId, toShardId, dbName, fromHost, toShard)
 	if err != nil {
 		return "", err
@@ -743,7 +751,7 @@ func copyData(ctx context.Context, from, to *pgx.Conn, fromShardId, toShardId st
 	for _, rel := range ds.ListRelations() {
 		schemas[rel.Relation.GetSchema()] = struct{}{}
 	}
-	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas)
+	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas, shards)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to setup move data FDW: %v", err)
@@ -881,7 +889,7 @@ func copyReferenceRelationData(ctx context.Context, from, to *pgx.Conn, fromId, 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
 
-	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas)
+	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas, shards)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err

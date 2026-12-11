@@ -67,6 +67,7 @@ func (c *Coordinator) ApplyDefaults() {
 	c.DataMoveOptimisticPIDAwait = true
 	c.DataMoveIdleInTxTimeout = "0"
 	c.WatchTaskGroups = true
+	c.DataMoveQueryLogLevel = "none"
 }
 
 func (c *Coordinator) PostProcess() error {
