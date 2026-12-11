@@ -12,11 +12,13 @@ import (
 	"github.com/pg-sharding/spqr/pkg/meta"
 	"github.com/pg-sharding/spqr/pkg/metrics"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/pkg/session"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/router/cache"
 	"github.com/pg-sharding/spqr/router/planner"
+	"github.com/pg-sharding/spqr/router/rfqn"
 	"github.com/pg-sharding/spqr/router/rmeta"
 	"github.com/pg-sharding/spqr/router/statistics"
 )
@@ -104,6 +106,26 @@ func (qr *ProxyQrouter) IdRange() planner.IdentityRouterCache {
 }
 
 var _ QueryRouter = &ProxyQrouter{}
+
+func (qr *ProxyQrouter) ValidatePlanReuse(ctx context.Context, rm *rmeta.RoutingMetadataContext) error {
+	if stmt, ok := rm.Stmt.(*lyx.Insert); ok {
+		if rf, ok := stmt.TableRef.(*lyx.RangeVar); ok {
+			iisMP, err := qr.mgr.ListRelationIndexes(ctx, rfqn.RelationFQNFromRangeRangeVar(rf))
+			if err != nil {
+				return err
+			}
+			// Reuse skips unique-index dispatch, which is only available with engine v2.
+			if len(iisMP) > 0 && !rm.SPH.EnhancedMultiShardProcessing() {
+				return spqrerror.New(
+					spqrerror.SPQR_NOT_IMPLEMENTED,
+					"INSERT into a distributed relation with SPQR unique indexes requires __spqr__engine_v2",
+				).Query(rm.Query)
+			}
+		}
+	}
+
+	return nil
+}
 
 func (qr *ProxyQrouter) Initialized() bool {
 	return qr.initialized.Load()

@@ -179,6 +179,20 @@ func (mr *MockQueryRouterMockRecorder) PlanQuery(ctx, rm any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PlanQuery", reflect.TypeOf((*MockQueryRouter)(nil).PlanQuery), ctx, rm)
 }
 
+// ValidatePlanReuse mocks base method.
+func (m *MockQueryRouter) ValidatePlanReuse(ctx context.Context, rm *rmeta.RoutingMetadataContext) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ValidatePlanReuse", ctx, rm)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ValidatePlanReuse indicates an expected call of ValidatePlanReuse.
+func (mr *MockQueryRouterMockRecorder) ValidatePlanReuse(ctx, rm any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ValidatePlanReuse", reflect.TypeOf((*MockQueryRouter)(nil).ValidatePlanReuse), ctx, rm)
+}
+
 // Ready mocks base method.
 func (m *MockQueryRouter) Ready() bool {
 	m.ctrl.T.Helper()

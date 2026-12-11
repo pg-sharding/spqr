@@ -27,6 +27,7 @@ type QueryRouter interface {
 		mCache *rmeta.MetadataCache) (*rmeta.RoutingMetadataContext, error)
 
 	PlanQuery(ctx context.Context, rm *rmeta.RoutingMetadataContext) (plan.Plan, error)
+	ValidatePlanReuse(ctx context.Context, rm *rmeta.RoutingMetadataContext) error
 
 	DataShardsRoutes() []kr.ShardKey
 
