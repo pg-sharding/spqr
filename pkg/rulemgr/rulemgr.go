@@ -25,7 +25,6 @@ type RulesMgrImpl struct {
 	be MatchMgr[config.BackendRule]
 }
 
-// TODO : unit tests
 func (F *RulesMgrImpl) Reload(frules []*config.FrontendRule, brules []*config.BackendRule) {
 	mapFR, mapBE, defaultFR, defaultBE := parseRules(frules, brules)
 	F.mu.Lock()
