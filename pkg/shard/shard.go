@@ -75,6 +75,14 @@ type CoordShardinfo interface {
 	Router() string
 }
 
+type ClientOwner interface {
+	OwnerClientID() uint64
+}
+
+type ClientOwnerSetter interface {
+	SetOwnerClientID(uint64)
+}
+
 type ShardHostInstance interface {
 	txstatus.TxStatusMgr
 	prepstatement.PreparedStatementHolder

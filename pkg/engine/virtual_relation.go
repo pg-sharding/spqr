@@ -446,6 +446,7 @@ var BackendConnectionsHeaders = []string{
 	"tx_status",
 	"is_stale",
 	"created_at",
+	"owner",
 }
 
 // BackendConnections writes backend connection information to the PSQL client.
@@ -475,6 +476,10 @@ func BackendConnectionsVirtualRelationScan(shs []shard.ShardHostCtl) (*tupleslot
 	var rows [][][]byte
 
 	for _, sh := range shs {
+		var owner []byte
+		if clientOwner, ok := sh.(shard.ClientOwner); ok && clientOwner.OwnerClientID() != 0 {
+			owner = fmt.Appendf(nil, "%d", clientOwner.OwnerClientID())
+		}
 
 		rows = append(rows, [][]byte{
 			fmt.Appendf(nil, "%d", sh.ID()),
@@ -490,6 +495,7 @@ func BackendConnectionsVirtualRelationScan(shs []shard.ShardHostCtl) (*tupleslot
 			[]byte(sh.TxStatus().String()),
 			[]byte(strconv.FormatBool(sh.IsStale())),
 			[]byte(sh.CreatedAt().UTC().Format(time.RFC3339)),
+			owner,
 		})
 	}
 
