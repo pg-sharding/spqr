@@ -8,9 +8,10 @@ import (
 
 func NewConsoleSession(mgr EntityMgr) *ConsoleSession {
 	return &ConsoleSession{
-		mgr:  mgr,
-		mu:   sync.Mutex{},
-		inTx: false,
+		baseMgr: mgr,
+		mgr:     mgr,
+		mu:      sync.Mutex{},
+		inTx:    false,
 	}
 }
 
@@ -18,8 +19,9 @@ type ConsoleSession struct {
 	mu   sync.Mutex
 	inTx bool
 
-	mgr   EntityMgr
-	txMgr EntityMgr
+	baseMgr EntityMgr
+	mgr     EntityMgr
+	txMgr   EntityMgr
 }
 
 func (s *ConsoleSession) IsInTx() bool {
@@ -48,7 +50,7 @@ func (s *ConsoleSession) Begin(ctx context.Context) error {
 		return fmt.Errorf("there is already a transaction in progress")
 	}
 
-	txMgr := NewRecordingEntityMgr(s.mgr.Snapshot())
+	txMgr := NewRecordingEntityMgr(s.baseMgr.Snapshot())
 	if err := txMgr.Begin(ctx); err != nil {
 		return err
 	}
@@ -80,7 +82,7 @@ func (s *ConsoleSession) Rollback(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.inTx {
-		return fmt.Errorf("there is no transaction in progress")
+		return nil
 	}
 
 	txMgr := s.txMgr
