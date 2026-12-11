@@ -1071,6 +1071,34 @@ func TestReferenceRelationRouting(t *testing.T) {
 			assert.Equal(!readOnly, p.Opts().AutoLinearize, "engine %q: %s", preferredEngine, query)
 		}
 	}
+
+	query := "SELECT pg_advisory_xact_lock(1) LIMIT 1"
+	stmts, _, err := lyx.Parse(query)
+	if !assert.NoError(err) {
+		return
+	}
+	dh := session.NewSimpleHandler(config.TargetSessionAttrsRW, false, "")
+	dh.SetEnhancedMultiShardProcessing(session.VirtualParamLevelTxBlock, true)
+	advisoryGuc, err := dh.FindStrGUC(session.SPQR_ADVISORY_LOCK_BEHAVIOUR)
+	if !assert.NoError(err) || !assert.NoError(advisoryGuc.Set(dh, session.VirtualParamLevelTxBlock, string(config.AdvisoryLockBehaviourScatter))) {
+		return
+	}
+	postprocessingGuc, err := dh.FindBoolGUC(session.SPQR_ALLOW_POSTPROCESSING)
+	if !assert.NoError(err) || !assert.NoError(postprocessingGuc.Set(dh, session.VirtualParamLevelTxBlock, true)) {
+		return
+	}
+	rm, err := pr.AnalyzeQuery(context.Background(), dh, &config.FrontendRule{}, query, stmts[0], &rmeta.MetadataCache{
+		Distributions: map[rfqn.RelationFQN]*distributions.Distribution{},
+	})
+	if !assert.NoError(err) {
+		return
+	}
+	p, err := pr.PlanQuery(context.Background(), rm)
+	if !assert.NoError(err) || !assert.NotNil(p) {
+		return
+	}
+	assert.IsType(&plan.VirtualPlan{}, p)
+	assert.True(p.Opts().AutoLinearize)
 }
 
 func TestComment(t *testing.T) {
