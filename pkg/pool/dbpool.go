@@ -488,7 +488,6 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 		hostToReason[shard.Instance().Hostname()] = tcr.CR.Reason
 		_ = s.Put(shard)
 		return false
-
 	})
 	if sh != nil {
 		return sh, nil

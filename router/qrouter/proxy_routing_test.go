@@ -257,17 +257,17 @@ func TestCreateTable(t *testing.T) {
 			query: "create table xx (i int);",
 			exp: &plan.ScatterPlan{
 				SubSlice: &plan.ScatterPlan{
-					IsDDL:                  true,
-					CommonOverwriteQuery:   "create table xx (i int);",
-					OverwriteQueryIsCommon: true,
+					IsDDL:                true,
+					CommonOverwriteQuery: "create table xx (i int);",
+					OvQueryIsCommon:      true,
 					ExecTargets: []kr.ShardKey{
 						{Name: "sh1"},
 						{Name: "sh2"},
 					},
 				},
-				IsDDL:                  true,
-				CommonOverwriteQuery:   "SELECT spqr_metadata.mark_distributed_relation('xx')",
-				OverwriteQueryIsCommon: true,
+				IsDDL:                true,
+				CommonOverwriteQuery: "SELECT spqr_metadata.mark_distributed_relation('xx')",
+				OvQueryIsCommon:      true,
 				OverwriteCC: &pgproto3.CommandComplete{
 					CommandTag: []byte("CREATE TABLE"),
 				},
@@ -279,17 +279,17 @@ func TestCreateTable(t *testing.T) {
 			query: "create table if not exists xx (i int);",
 			exp: &plan.ScatterPlan{
 				SubSlice: &plan.ScatterPlan{
-					IsDDL:                  true,
-					CommonOverwriteQuery:   "create table if not exists xx (i int);",
-					OverwriteQueryIsCommon: true,
+					IsDDL:                true,
+					CommonOverwriteQuery: "create table if not exists xx (i int);",
+					OvQueryIsCommon:      true,
 					ExecTargets: []kr.ShardKey{
 						{Name: "sh1"},
 						{Name: "sh2"},
 					},
 				},
-				IsDDL:                  true,
-				CommonOverwriteQuery:   "INSERT INTO spqr_metadata.spqr_distributed_relations (reloid) VALUES ('xx'::regclass::oid) ON CONFLICT DO NOTHING",
-				OverwriteQueryIsCommon: true,
+				IsDDL:                true,
+				CommonOverwriteQuery: "INSERT INTO spqr_metadata.spqr_distributed_relations (reloid) VALUES ('xx'::regclass::oid) ON CONFLICT DO NOTHING",
+				OvQueryIsCommon:      true,
 				OverwriteCC: &pgproto3.CommandComplete{
 					CommandTag: []byte("CREATE TABLE"),
 				},
@@ -769,8 +769,8 @@ func TestReferenceRelationSequenceRouting(t *testing.T) {
 						AutoLinearize:       true,
 					},
 				},
-				CommonOverwriteQuery:   `INSERT INTO test_ref_rel (id1, i) VALUES (11, 1), (12, 2);`,
-				OverwriteQueryIsCommon: true,
+				CommonOverwriteQuery: `INSERT INTO test_ref_rel (id1, i) VALUES (11, 1), (12, 2);`,
+				OvQueryIsCommon:      true,
 				ExecTargets: []kr.ShardKey{
 					{
 						Name: "sh1",
@@ -861,8 +861,8 @@ func TestReferenceRelationRouting(t *testing.T) {
 							AutoLinearize:       true,
 						},
 					},
-					CommonOverwriteQuery:   "INSERT INTO test_ref_rel VALUES(1) returning *;",
-					OverwriteQueryIsCommon: true,
+					CommonOverwriteQuery: "INSERT INTO test_ref_rel VALUES(1) returning *;",
+					OvQueryIsCommon:      true,
 					ExecTargets: []kr.ShardKey{
 						{
 							Name: "sh1",
@@ -886,8 +886,8 @@ func TestReferenceRelationRouting(t *testing.T) {
 						AutoLinearize:       true,
 					},
 				},
-				CommonOverwriteQuery:   "INSERT INTO test_ref_rel VALUES(1) ;",
-				OverwriteQueryIsCommon: true,
+				CommonOverwriteQuery: "INSERT INTO test_ref_rel VALUES(1) ;",
+				OvQueryIsCommon:      true,
 				ExecTargets: []kr.ShardKey{
 					{
 						Name: "sh1",

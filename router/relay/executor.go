@@ -1080,7 +1080,7 @@ func (s *QueryStateExecutorImpl) executeSlicePrepare(qd *QueryDesc, p plan.Plan,
 
 }
 
-func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Plan) error {
+func (s *QueryStateExecutorImpl) executeInnerSlice(qd *QueryDesc, serv server.Server, p plan.Plan) error {
 
 	/* The main difference between top-level and inner slices are that
 	* inner slice results are not transferred to client.
@@ -1090,7 +1090,7 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Pl
 		/* XXX: Do all required job in sub-plan */
 		spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Msg("executing sub plan")
 
-		if err := s.executeInnerSlice(serv, sp); err != nil {
+		if err := s.executeInnerSlice(qd, serv, sp); err != nil {
 			return err
 		}
 	}
@@ -1100,9 +1100,15 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Pl
 		return errUnAttached
 	}
 
-	/*  Inner slice should always contain per-shard overwrite message. */
-	qd := &QueryDesc{
-		simple: true,
+	/* Bind names the original SQL; rewritten inner SQL must use simple protocol. */
+	usePrepared := false
+	if sp, ok := p.(*plan.ScatterPlan); ok {
+		usePrepared = sp.OvQueryIsCommon && sp.CommonOverwriteQuery == qd.preparedQuery
+	}
+	if !usePrepared {
+		qd = &QueryDesc{
+			simple: true,
+		}
 	}
 
 	if err := p.PrepareRunSlice(serv); err != nil {
@@ -1114,9 +1120,9 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Pl
 		return err
 	}
 
-	spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Msgf("dispatching slice plan: %+v", p)
+	spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Bool("simple", qd.simple).Msg("dispatching inner slice plan")
 
-	/* Now dispatch this toplevel slice */
+	/* Now dispatch this inner slice */
 	if err := DispatchSlice(qd, p, s.Client(), true); err != nil {
 		return err
 	}
@@ -1125,6 +1131,7 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Pl
 }
 
 func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Plan, replyCl bool) error {
+	// The outermost slice always trusts qd.simple from its caller.
 	serv := s.Client().Server()
 
 	if serv != nil {
@@ -1150,7 +1157,7 @@ func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Pl
 		if sp := topPlan.Subplan(); sp != nil {
 			/* XXX: Do all required job in sub-plan */
 			spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Msg("executing sub plan")
-			if err := s.executeInnerSlice(serv, sp); err != nil {
+			if err := s.executeInnerSlice(qd, serv, sp); err != nil {
 				return err
 			}
 		}

@@ -909,6 +909,25 @@ func (rst *RelayStateImpl) DescribePrepared(objType byte, name string, dMsg *pgp
 	return nil
 }
 
+func (rst *RelayStateImpl) prepareDispatchStmt(p plan.Plan, preparedStatement string) error {
+	err := rst.PrepareTargetDispatchExecutionSlice(p)
+	if err != nil {
+		return err
+	}
+
+	def := rst.Client().PreparedStatementDefinitionByName(preparedStatement)
+	hash := rst.Client().PreparedStatementQueryHashByName(preparedStatement)
+	name := fmt.Sprintf("%d", hash)
+
+	_, _, err = rst.gangDeployPrepStmt(hash, &prepstatement.PreparedStatementDefinition{
+		Name:          name,
+		Query:         def.Query,
+		ParameterOIDs: def.ParameterOIDs,
+	})
+
+	return err
+}
+
 func (rst *RelayStateImpl) BindPrepared(
 	ctx context.Context,
 	preparedStatement string,
@@ -1034,36 +1053,39 @@ func (rst *RelayStateImpl) BindPrepared(
 				p = rst.bindQueryPlanMP[destinationPortal]
 			}
 			forceSimple := false
+			preparedQuery := rst.Client().PreparedStatementQueryByName(preparedStatement)
 
 			switch q := p.(type) {
 			case *plan.ScatterPlan:
-				forceSimple = (len(q.OverwriteQuery) > 0 || q.OverwriteQueryIsCommon) && len(bnd.Parameters) == 0
+				/* In case when SPQR rewrote per-shard SQL. */
+				forceSimple = len(bnd.Parameters) == 0 &&
+					(len(q.OverwriteQuery) > 0 ||
+						(q.OvQueryIsCommon && q.CommonOverwriteQuery != preparedQuery))
 			default:
 			}
-			switch p.(type) {
+
+			switch q := p.(type) {
 			case *plan.VirtualPlan:
-			default:
-				err := rst.PrepareTargetDispatchExecutionSlice(p)
-				if err != nil {
-					return err
+
+				switch s := q.SubPlan.(type) {
+				/* Ugly way to check if this is postprocess in shard processing + regular SQL */
+				/* XXX: can we have shard dispatch here? */
+				case *plan.ScatterPlan:
+
+					if s.OvQueryIsCommon && preparedQuery == s.CommonOverwriteQuery {
+						if err := rst.prepareDispatchStmt(q.SubPlan, preparedStatement); err != nil {
+							return err
+						}
+					}
 				}
 
-				def := rst.Client().PreparedStatementDefinitionByName(preparedStatement)
-				hash := rst.Client().PreparedStatementQueryHashByName(preparedStatement)
-				name := fmt.Sprintf("%d", hash)
-
-				_, _, err = rst.gangDeployPrepStmt(hash, &prepstatement.PreparedStatementDefinition{
-					Name:          name,
-					Query:         def.Query,
-					ParameterOIDs: def.ParameterOIDs,
-				})
-
-				if err != nil {
+			default:
+				if err := rst.prepareDispatchStmt(p, preparedStatement); err != nil {
 					return err
 				}
 			}
 
-			return BindAndReadSliceResult(rst, p, forceSimple, bnd, destinationPortal, maxrows)
+			return BindAndReadSliceResult(rst, p, forceSimple, bnd, preparedQuery, destinationPortal, maxrows)
 		}
 
 		/* only populate map for non-empty portal */
