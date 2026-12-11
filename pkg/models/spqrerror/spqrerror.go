@@ -3,6 +3,7 @@ package spqrerror
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgproto3"
@@ -200,6 +201,14 @@ func Newf(errorCode string, format string, a ...any) *SpqrError {
 
 func ShardNotFound(shardID string) *SpqrError {
 	return Newf(SPQR_NO_DATASHARD, "Shard %q not found.", shardID).Hint(shardNotFoundHintText)
+}
+
+func ShardNotFoundWithAvailable(shardID string, availableShards []string) *SpqrError {
+	err := ShardNotFound(shardID)
+	if len(availableShards) > 0 {
+		err = err.Detail(fmt.Sprintf("Available shards: %s", strings.Join(availableShards, ", ")))
+	}
+	return err.Hint(fmt.Sprintf("%s\n      Run 'ADD SHARD %s WITH HOSTS ...' to create it.", shardNotFoundHintText, shardID))
 }
 
 // Error returns the error message associated with the SpqrError.

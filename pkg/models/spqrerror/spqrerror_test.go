@@ -15,6 +15,15 @@ func TestShardNotFound(t *testing.T) {
 	assert.Equal(t, "Run 'SHOW shards' to see all configured shards.", err.ErrHint)
 }
 
+func TestShardNotFoundWithAvailable(t *testing.T) {
+	err := spqrerror.ShardNotFoundWithAvailable("shard2", []string{"shard1"})
+
+	assert.Equal(t, spqrerror.SPQR_NO_DATASHARD, err.ErrorCode)
+	assert.Equal(t, "Shard \"shard2\" not found.", err.Error())
+	assert.Equal(t, "Available shards: shard1", err.ErrDetail)
+	assert.Contains(t, err.ErrHint, "ADD SHARD shard2 WITH HOSTS")
+}
+
 func TestCleanGrpcErrorRestoresSpqrErrorMetadata(t *testing.T) {
 	original := spqrerror.ShardNotFound("shard2").
 		Detail("shard lookup failed").
