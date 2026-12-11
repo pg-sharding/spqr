@@ -100,6 +100,7 @@ NOTICE: dispatch prefetching results from shard sh1
 ERROR:  column "i" of relation "ref_err_rel" does not exist
 LINE 1: INSERT INTO ref_err_rel(i) VALUES(12);
                                 ^
+QUERY:  INSERT INTO ref_err_rel(i) VALUES(12);
 BEGIN;
 \set VERBOSITY SQLSTATE
 INSERT INTO ref_err_rel(i) VALUES(12);
