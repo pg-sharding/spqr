@@ -23,6 +23,7 @@ run_tests () {
     HOST=$2 # regress_router
     PORT=$3 # 6432 | 7432
     RUN_TESTS_SEQ=$((RUN_TESTS_SEQ + 1))
+    local status=0
 
     mkdir -p /regress/tests/$DIR
 
@@ -45,4 +46,6 @@ run_tests () {
         --output "$ISOLATION_REPORT_DIR/$(printf "%02d" "$RUN_TESTS_SEQ")-$DIR-$HOST-$PORT.xml"
 
     save_diffs /regress/tests/$DIR
+
+    return "$status"
 }
