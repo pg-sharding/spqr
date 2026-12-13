@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -43,6 +44,51 @@ func getMaxTxnBatchSize(configCoord *config.Coordinator) uint16 {
 	return maxTxnBatchSize
 }
 
+func loadCoordinatorConfig(cmd *cobra.Command) error {
+	cfgStr, err := config.LoadCoordinatorCfg(cfgPath)
+	if err != nil {
+		return err
+	}
+	log.Println("Running config:", cfgStr)
+
+	if logLevel != "" {
+		config.CoordinatorConfig().LogLevel = logLevel
+	}
+	if cmd.Flags().Changed("pretty-log") {
+		config.CoordinatorConfig().PrettyLogging = prettyLogging
+	}
+	return nil
+}
+
+func loadRolesConfig() error {
+	if !config.CoordinatorConfig().EnableRoleSystem {
+		return nil
+	}
+	if config.CoordinatorConfig().RolesFile == "" {
+		return fmt.Errorf("role system enabled but no roles file specified, see `enable_role_system` and `roles_file` in config")
+	}
+	rolesCfgStr, err := config.LoadRolesCfg(config.CoordinatorConfig().RolesFile)
+	if err != nil {
+		return err
+	}
+	log.Println("Running roles config:", rolesCfgStr)
+	return nil
+}
+
+func reloadLogger() {
+	cfg := config.CoordinatorConfig()
+	spqrlog.ReloadLogger(cfg.LogFileName, cfg.LogLevel, false, cfg.PrettyLogging, config.LoggerConfig().DiodeSize, config.LoggerConfig().PollInterval)
+}
+
+func reloadConfig(cmd *cobra.Command, coordinator *coord.ClusteredCoordinator) error {
+	if err := loadCoordinatorConfig(cmd); err != nil {
+		return err
+	}
+	reloadLogger()
+
+	return errors.Join(loadRolesConfig(), coordinator.Reload())
+}
+
 var rootCmd = &cobra.Command{
 	Use:   "spqr-coordinator --config `path-to-config`",
 	Short: "spqr-coordinator",
@@ -54,28 +100,11 @@ var rootCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		cfgStr, err := config.LoadCoordinatorCfg(cfgPath)
-		if err != nil {
+		if err := loadCoordinatorConfig(cmd); err != nil {
 			return err
 		}
-		log.Println("Running config:", cfgStr)
-
-		if config.CoordinatorConfig().EnableRoleSystem {
-			if config.CoordinatorConfig().RolesFile == "" {
-				return fmt.Errorf("role system enabled but no roles file specified, see `enable_role_system` and `roles_file` in config")
-			}
-			rolesCfgStr, err := config.LoadRolesCfg(config.CoordinatorConfig().RolesFile)
-			if err != nil {
-				return err
-			}
-			log.Println("Running roles config:", rolesCfgStr)
-		}
-
-		if logLevel != "" {
-			config.CoordinatorConfig().LogLevel = logLevel
-		}
-		if cmd.Flags().Changed("pretty-log") {
-			config.CoordinatorConfig().PrettyLogging = prettyLogging
+		if err := loadRolesConfig(); err != nil {
+			return err
 		}
 
 		lcfgStr, err := config.LoadLoggerCfg(lcfgPath)
@@ -84,7 +113,7 @@ var rootCmd = &cobra.Command{
 		}
 		log.Println("Running logger config:", lcfgStr)
 
-		spqrlog.ReloadLogger(config.CoordinatorConfig().LogFileName, config.CoordinatorConfig().LogLevel, false, config.CoordinatorConfig().PrettyLogging, config.LoggerConfig().DiodeSize, config.LoggerConfig().PollInterval)
+		reloadLogger()
 
 		if err := spqrparser.InitHelpRegistry(); err != nil {
 			spqrlog.Zero.Warn().Err(err).Msg("failed to initialize help registry")
@@ -113,7 +142,7 @@ var rootCmd = &cobra.Command{
 		}
 
 		sigs := make(chan os.Signal, 1)
-		signal.Notify(sigs, syscall.SIGUSR1)
+		signal.Notify(sigs, syscall.SIGHUP, syscall.SIGUSR1)
 		go func() {
 			for {
 				s := <-sigs
@@ -121,7 +150,11 @@ var rootCmd = &cobra.Command{
 
 				switch s {
 				case syscall.SIGUSR1:
-					spqrlog.ReloadLogger(config.CoordinatorConfig().LogFileName, config.CoordinatorConfig().LogLevel, false, config.CoordinatorConfig().PrettyLogging, config.LoggerConfig().DiodeSize, config.LoggerConfig().PollInterval)
+					reloadLogger()
+				case syscall.SIGHUP:
+					if err := reloadConfig(cmd, coordinator); err != nil {
+						spqrlog.Zero.Error().Err(err).Msg("failed to reload config")
+					}
 				default:
 					return
 				}

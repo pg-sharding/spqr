@@ -1,11 +1,42 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// Check that cli flags override config
+func TestLoadCoordinatorConfigKeepsFlagOverrides(t *testing.T) {
+	prevCfg := *config.CoordinatorConfig()
+	prevPath, prevLevel, prevPretty := cfgPath, logLevel, prettyLogging
+	t.Cleanup(func() {
+		*config.CoordinatorConfig() = prevCfg
+		cfgPath, logLevel, prettyLogging = prevPath, prevLevel, prevPretty
+	})
+
+	cfgPath = filepath.Join(t.TempDir(), "coordinator.yaml")
+	require.NoError(t, os.WriteFile(cfgPath, []byte("log_level: info\npretty_logging: false\n"), 0o600))
+
+	cmd := &cobra.Command{}
+	cmd.Flags().BoolVarP(&prettyLogging, "pretty-log", "P", false, "")
+
+	require.NoError(t, loadCoordinatorConfig(cmd))
+	assert.Equal(t, "info", config.CoordinatorConfig().LogLevel)
+	assert.False(t, config.CoordinatorConfig().PrettyLogging)
+
+	logLevel = "debug"
+	require.NoError(t, cmd.Flags().Set("pretty-log", "true"))
+
+	require.NoError(t, loadCoordinatorConfig(cmd))
+	assert.Equal(t, "debug", config.CoordinatorConfig().LogLevel)
+	assert.True(t, config.CoordinatorConfig().PrettyLogging)
+}
 
 func TestPrettyLoggingConfigAndFlagPriority(t *testing.T) {
 	tests := []struct {

@@ -2,12 +2,15 @@ package config
 
 import (
 	"fmt"
-	"sync"
+	"sync/atomic"
 	"time"
 )
 
-var cfgMu = sync.Mutex{}
-var cfgCoordinator Coordinator
+var cfgCoordinator atomic.Pointer[Coordinator]
+
+func init() {
+	cfgCoordinator.Store(&Coordinator{})
+}
 
 type Coordinator struct {
 	LogFileName   string `json:"log_filename" toml:"log_filename" yaml:"log_filename"`
@@ -99,9 +102,8 @@ func LoadCoordinatorCfg(cfgPath string) (string, error) {
 		return "", err
 	}
 
-	cfgMu.Lock()
-	defer cfgMu.Unlock()
-	cfgCoordinator = *c
+	loaded := *c
+	cfgCoordinator.Store(&loaded)
 	return configStr, nil
 }
 
@@ -110,5 +112,5 @@ func LoadCoordinatorCfg(cfgPath string) (string, error) {
 // Returns:
 //   - *Coordinator: a pointer to the Coordinator configuration.
 func CoordinatorConfig() *Coordinator {
-	return &cfgCoordinator
+	return cfgCoordinator.Load()
 }
