@@ -1,0 +1,14 @@
+NAME
+    ALTER SYSTEM RELOAD - Requests a configuration reload by sending SIGHUP to
+    the SPQR process
+
+SYNTAX
+    ALTER SYSTEM RELOAD
+
+DESCRIPTION
+    Requests a configuration reload by sending SIGHUP to the SPQR process
+    that executes the command.
+
+EXAMPLES
+    Request a configuration reload:
+        ALTER SYSTEM RELOAD;

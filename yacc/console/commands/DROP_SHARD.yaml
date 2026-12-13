@@ -1,0 +1,22 @@
+name: DROP SHARD
+snippet: router_commands
+order: 5
+description: |
+  Removes a shard from SPQR metadata. Use CASCADE to also remove key ranges
+  assigned to that shard. Data stays on PostgreSQL.
+syntax: |
+  DROP SHARD <shard_id> [CASCADE]
+
+parameters:
+  - name: shard_id
+    description: Identifier of the shard to remove
+
+examples:
+  - description: Remove a shard after moving its key ranges
+    code: |
+      DROP SHARD sh3;
+
+related_commands:
+  - CREATE SHARD
+  - ALTER SHARD
+  - SHOW SHARDS

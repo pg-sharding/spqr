@@ -1895,6 +1895,19 @@ help_word:
 	| STALE { $$ = "STALE" }
 	| BACKENDS { $$ = "BACKENDS" }
 	| SCHEMA { $$ = "SCHEMA" }
+	| START { $$ = "START" }
+	| STOP { $$ = "STOP" }
+	| TRACE { $$ = "TRACE" }
+	| MESSAGES { $$ = "MESSAGES" }
+	| RELOAD { $$ = "RELOAD" }
+	| RESTART { $$ = "RESTART" }
+	| REBOOTSTRAP { $$ = "REBOOTSTRAP" }
+	| LISTEN { $$ = "LISTEN" }
+	| SHUTDOWN { $$ = "SHUTDOWN" }
+	| RETRY { $$ = "RETRY" }
+	| CONTROL { $$ = "CONTROL" }
+	| POINT { $$ = "POINT" }
+	| GRANT { $$ = "GRANT" }
 
 lock_stmt:
 	LOCK key_range_select_stmt

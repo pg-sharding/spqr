@@ -1,0 +1,32 @@
+name: ALTER SHARD
+snippet: router_commands
+order: 4
+description: |
+  Changes connection options for a registered shard.
+
+  ADD appends an option value and is the default action.
+  SET updates an existing option. DROP removes an option.
+syntax: |
+  ALTER SHARD <shard_id> OPTIONS (<change>, ...)
+
+  where each change is one of:
+    [ADD | SET] <option> <value>
+    DROP <option> [<value>]
+
+parameters:
+  - name: shard_id
+    description: Identifier of the shard to alter
+  - name: option
+    description: Shard option such as HOST or SSLMODE
+  - name: value
+    description: Option value. Include the host address when dropping a HOST.
+
+examples:
+  - description: Update the shard TLS mode
+    code: |
+      ALTER SHARD sh3 OPTIONS (SET SSLMODE 'require');
+
+related_commands:
+  - CREATE SHARD
+  - DROP SHARD
+  - SHOW SHARDS

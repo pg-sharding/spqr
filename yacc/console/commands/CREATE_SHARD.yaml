@@ -1,0 +1,28 @@
+name: CREATE SHARD
+snippet: router_commands
+order: 3
+description: |
+  Registers a PostgreSQL shard with SPQR.
+
+  Repeat HOST for multiple endpoints. Omitting the shard ID generates one.
+  FORCE skips the shard migration check.
+syntax: |
+  CREATE SHARD [<shard_id>] OPTIONS (<option> <value>, ...) [FORCE]
+
+parameters:
+  - name: shard_id
+    description: Identifier for the new shard
+  - name: option
+    description: Shard option such as HOST, USER, DBNAME or SSLMODE
+  - name: value
+    description: Option value. Quote addresses and other string values.
+
+examples:
+  - description: Register a shard with one host
+    code: |
+      CREATE SHARD sh3 OPTIONS (HOST 'db3.example.com:5432');
+
+related_commands:
+  - ALTER SHARD
+  - DROP SHARD
+  - SHOW SHARDS

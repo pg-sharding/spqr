@@ -1,0 +1,19 @@
+NAME
+    DETACH CONTROL POINT - Disables a named control point and releases workers
+    waiting at it.
+
+SYNTAX
+    DETACH CONTROL POINT <name>
+
+DESCRIPTION
+    Disables a named control point and releases workers waiting at it.
+
+PARAMETERS
+    <name> - Name of the control point to disable
+
+EXAMPLES
+    Disable the copy-data control point:
+        DETACH CONTROL POINT copy_data_cp;
+
+RELATED COMMANDS
+    ATTACH CONTROL POINT

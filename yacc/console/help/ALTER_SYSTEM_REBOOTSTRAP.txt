@@ -1,0 +1,10 @@
+NAME
+    ALTER SYSTEM REBOOTSTRAP - Rebuilds a router's local metadata from the
+    coordinator's metadata.
+
+SYNTAX
+    ALTER SYSTEM REBOOTSTRAP
+
+DESCRIPTION
+    Rebuilds a router's local metadata from the coordinator's metadata.
+    The router must use MemQDB or MemPGQDB.

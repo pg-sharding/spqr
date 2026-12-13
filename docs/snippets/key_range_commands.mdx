@@ -231,3 +231,94 @@ After unlocking, queries routed to this key range will resume normal processing.
 UNLOCK KEY RANGE <keyRangeID>
 ```
 
+### DROP TASK GROUP
+
+Removes a move task group and its associated move task. If the group
+belongs to a redistribute task, CASCADE also removes that task.
+
+
+```sql
+DROP TASK GROUP <group_id> [CASCADE]
+```
+
+**Examples:**
+
+```sql
+-- Remove a task group
+DROP TASK GROUP group1;
+
+```
+
+### DROP REDISTRIBUTE TASK
+
+Removes a redistribute task. Use CASCADE to also remove its move task
+group. With ALL and without CASCADE, tasks with a group are skipped.
+
+
+```sql
+DROP REDISTRIBUTE TASK (<task_id> | ALL) [CASCADE]
+```
+
+**Examples:**
+
+```sql
+-- Remove a redistribute task and its group
+DROP REDISTRIBUTE TASK task1 CASCADE;
+
+```
+
+### DROP MOVE TASK
+
+Removes a move task. The coordinator rejects removal while its group is
+running. CASCADE also removes the associated key range move record.
+
+
+```sql
+DROP MOVE TASK <task_id> [CASCADE]
+```
+
+**Examples:**
+
+```sql
+-- Remove a move task
+DROP MOVE TASK task1;
+
+```
+
+### RETRY TASK GROUP
+
+Retries a move task group. Use ALL to target all move task groups.
+NOWAIT returns without waiting for the group to finish.
+
+
+```sql
+RETRY [MOVE] TASK GROUP (<group_id> | ALL) [NOWAIT]
+```
+
+**Examples:**
+
+```sql
+-- Retry a move task group in the background
+RETRY MOVE TASK GROUP group1 NOWAIT;
+
+```
+
+### STOP TASK GROUP
+
+Requests that a move task group stop. Use IMMEDIATE to cancel active
+work, or omit it to let the current work reach a stopping point.
+Use ALL to target all move task groups.
+
+
+```sql
+STOP [MOVE] TASK GROUP (<group_id> | ALL) [IMMEDIATE]
+```
+
+**Examples:**
+
+```sql
+-- Request a stop for a move task group
+STOP MOVE TASK GROUP group1;
+
+```
+

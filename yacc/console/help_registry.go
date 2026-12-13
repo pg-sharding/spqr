@@ -71,7 +71,15 @@ func GetHelp(commandName string) (*HelpEntry, error) {
 		return nil, fmt.Errorf("help registry not initialized")
 	}
 
-	help, exists := helpRegistry[commandName]
+	lookupName := commandName
+	switch commandName {
+	case "RETRY MOVE TASK GROUP":
+		lookupName = "RETRY TASK GROUP"
+	case "STOP MOVE TASK GROUP":
+		lookupName = "STOP TASK GROUP"
+	}
+
+	help, exists := helpRegistry[lookupName]
 	if !exists {
 		return nil, fmt.Errorf("no help available for command: %s", commandName)
 	}

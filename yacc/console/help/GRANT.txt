@@ -1,0 +1,18 @@
+NAME
+    GRANT - The console parser recognizes GRANT statements for tables,
+    relations,
+
+SYNTAX
+    GRANT (<privilege>, ... | ALL [PRIVILEGES])
+      ON (TABLE | RELATION | SEQUENCE | DISTRIBUTION)
+      <object_name>, ...
+      TO <grantee>, ...
+
+DESCRIPTION
+    The console parser recognizes GRANT statements for tables, relations,
+    sequences and distributions. Console execution is currently unsupported.
+
+PARAMETERS
+    <privilege> - Privilege name. The parser also accepts ALTER SYSTEM.
+    <object_name> - Object name, optionally schema-qualified
+    <grantee> - Name of a recipient

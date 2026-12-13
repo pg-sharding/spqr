@@ -1,0 +1,20 @@
+name: DROP UNIQUE INDEX
+snippet: distribution_commands
+order: 5
+description: |
+  Removes a unique index from SPQR metadata.
+syntax: |
+  DROP UNIQUE INDEX <index_id>
+
+parameters:
+  - name: index_id
+    description: Identifier of the SPQR index to remove
+
+examples:
+  - description: Remove an SPQR unique index
+    code: |
+      DROP UNIQUE INDEX user_email;
+
+related_commands:
+  - CREATE UNIQUE INDEX
+  - SHOW UNIQUE_INDEXES

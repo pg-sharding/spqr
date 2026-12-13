@@ -1,0 +1,19 @@
+name: GRANT
+snippet: admin_commands
+order: 16
+description: |
+  The console parser recognizes GRANT statements for tables, relations,
+  sequences and distributions. Console execution is currently unsupported.
+syntax: |
+  GRANT (<privilege>, ... | ALL [PRIVILEGES])
+    ON (TABLE | RELATION | SEQUENCE | DISTRIBUTION)
+    <object_name>, ...
+    TO <grantee>, ...
+
+parameters:
+  - name: privilege
+    description: Privilege name. The parser also accepts ALTER SYSTEM.
+  - name: object_name
+    description: Object name, optionally schema-qualified
+  - name: grantee
+    description: Name of a recipient

@@ -1,0 +1,17 @@
+name: START TRACE ALL MESSAGES
+snippet: admin_commands
+order: 6
+description: |
+  Starts workload logging for messages from all clients.
+  The instance must have a workload log writer.
+syntax: |
+  START TRACE ALL MESSAGES
+
+examples:
+  - description: Start tracing all clients
+    code: |
+      START TRACE ALL MESSAGES;
+
+related_commands:
+  - START TRACE CLIENT
+  - STOP TRACE MESSAGES

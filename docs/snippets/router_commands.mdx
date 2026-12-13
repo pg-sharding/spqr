@@ -65,3 +65,65 @@ UNREGISTER ROUTER r1;
 UNREGISTER ROUTER ALL;
 ```
 
+### CREATE SHARD
+
+Registers a PostgreSQL shard with SPQR.
+
+Repeat HOST for multiple endpoints. Omitting the shard ID generates one.
+FORCE skips the shard migration check.
+
+
+```sql
+CREATE SHARD [<shard_id>] OPTIONS (<option> <value>, ...) [FORCE]
+```
+
+**Examples:**
+
+```sql
+-- Register a shard with one host
+CREATE SHARD sh3 OPTIONS (HOST 'db3.example.com:5432');
+
+```
+
+### ALTER SHARD
+
+Changes connection options for a registered shard.
+
+ADD appends an option value and is the default action.
+SET updates an existing option. DROP removes an option.
+
+
+```sql
+ALTER SHARD <shard_id> OPTIONS (<change>, ...)
+
+where each change is one of:
+  [ADD | SET] <option> <value>
+  DROP <option> [<value>]
+```
+
+**Examples:**
+
+```sql
+-- Update the shard TLS mode
+ALTER SHARD sh3 OPTIONS (SET SSLMODE 'require');
+
+```
+
+### DROP SHARD
+
+Removes a shard from SPQR metadata. Use CASCADE to also remove key ranges
+assigned to that shard. Data stays on PostgreSQL.
+
+
+```sql
+DROP SHARD <shard_id> [CASCADE]
+```
+
+**Examples:**
+
+```sql
+-- Remove a shard after moving its key ranges
+DROP SHARD sh3;
+
+```
+

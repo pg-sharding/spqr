@@ -1,0 +1,30 @@
+name: CREATE UNIQUE INDEX
+snippet: distribution_commands
+order: 4
+description: |
+  Registers an SPQR unique index for a table attached to a distribution.
+
+  The table must use a supported single-column distribution, such as a
+  hashed distribution. SPQR uses the index metadata for query routing.
+syntax: |
+  CREATE UNIQUE INDEX <index_id> ON <table_name>
+    COLUMNS (<column_name> <column_type> [HASH], ...)
+
+parameters:
+  - name: index_id
+    description: Identifier for the new SPQR index
+  - name: table_name
+    description: Table name, optionally schema-qualified
+  - name: column_name
+    description: Name of an indexed column
+  - name: column_type
+    description: One of INTEGER, INT, VARCHAR or UUID
+
+examples:
+  - description: Register an index on a hashed email column
+    code: |
+      CREATE UNIQUE INDEX user_email ON users COLUMNS (email VARCHAR HASH);
+
+related_commands:
+  - DROP UNIQUE INDEX
+  - SHOW UNIQUE_INDEXES

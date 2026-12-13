@@ -1,0 +1,9 @@
+NAME
+    SHUTDOWN - The console parser recognizes SHUTDOWN. Console execution is
+
+SYNTAX
+    SHUTDOWN
+
+DESCRIPTION
+    The console parser recognizes SHUTDOWN. Console execution is
+    currently unsupported.

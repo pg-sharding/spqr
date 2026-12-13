@@ -1,0 +1,22 @@
+NAME
+    DROP TASK GROUP - Removes a move task group and its associated move task. If
+    the group
+
+SYNTAX
+    DROP TASK GROUP <group_id> [CASCADE]
+
+DESCRIPTION
+    Removes a move task group and its associated move task. If the group
+    belongs to a redistribute task, CASCADE also removes that task.
+
+PARAMETERS
+    <group_id> - Identifier of the move task group
+
+EXAMPLES
+    Remove a task group:
+        DROP TASK GROUP group1;
+
+RELATED COMMANDS
+    STOP TASK GROUP
+    DROP MOVE TASK
+    DROP REDISTRIBUTE TASK

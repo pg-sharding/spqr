@@ -1,0 +1,22 @@
+name: DROP REDISTRIBUTE TASK
+snippet: key_range_commands
+order: 11
+description: |
+  Removes a redistribute task. Use CASCADE to also remove its move task
+  group. With ALL and without CASCADE, tasks with a group are skipped.
+syntax: |
+  DROP REDISTRIBUTE TASK (<task_id> | ALL) [CASCADE]
+
+parameters:
+  - name: task_id
+    description: Identifier of the redistribute task
+
+examples:
+  - description: Remove a redistribute task and its group
+    code: |
+      DROP REDISTRIBUTE TASK task1 CASCADE;
+
+related_commands:
+  - DROP TASK GROUP
+  - REDISTRIBUTE KEY RANGE
+  - SHOW REDISTRIBUTE_TASKS

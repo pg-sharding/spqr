@@ -1,0 +1,24 @@
+name: ATTACH CONTROL POINT
+snippet: admin_commands
+order: 14
+description: |
+  Enables a named control point for testing. SLEEP pauses execution at
+  the point for 60 seconds by default. WAIT blocks until the point is
+  detached. PANIC terminates the process and is the default action.
+syntax: |
+  ATTACH CONTROL POINT <name>
+    [SLEEP [<seconds> SECONDS] | WAIT | PANIC]
+
+parameters:
+  - name: name
+    description: Name of a control point defined in SPQR
+  - name: seconds
+    description: Duration of the pause in seconds
+
+examples:
+  - description: Pause when the copy-data control point is reached
+    code: |
+      ATTACH CONTROL POINT copy_data_cp SLEEP 5 SECONDS;
+
+related_commands:
+  - DETACH CONTROL POINT

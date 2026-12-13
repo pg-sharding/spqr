@@ -1,0 +1,12 @@
+NAME
+    LISTEN - The console parser recognizes LISTEN with an address argument.
+
+SYNTAX
+    LISTEN <address>
+
+DESCRIPTION
+    The console parser recognizes LISTEN with an address argument.
+    Console execution is currently unsupported.
+
+PARAMETERS
+    <address> - Address argument, for example '127.0.0.1:7432'

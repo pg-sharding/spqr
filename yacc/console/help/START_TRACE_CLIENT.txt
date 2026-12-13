@@ -1,0 +1,22 @@
+NAME
+    START TRACE CLIENT - Starts workload logging for messages from a specific
+    client.
+
+SYNTAX
+    START TRACE CLIENT <client_id>
+
+DESCRIPTION
+    Starts workload logging for messages from a specific client.
+    The instance must have a workload log writer.
+
+PARAMETERS
+    <client_id> - Numeric client ID from SHOW CLIENTS
+
+EXAMPLES
+    Start tracing a single client:
+        START TRACE CLIENT 42;
+
+RELATED COMMANDS
+    START TRACE ALL MESSAGES
+    STOP TRACE MESSAGES
+    SHOW CLIENTS

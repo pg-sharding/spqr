@@ -123,9 +123,19 @@ Feature: Proxy console
         """
         CREATE DISTRIBUTION ds1 COLUMN TYPES integer;
         CREATE KEY RANGE krid1 FROM 0 ROUTE TO sh1 FOR DISTRIBUTION ds1;
-        SPLIT KEY RANGE new_krid FROM krid1 BY 5;
+        """
+        When I run SQL on host "router-admin"
+        """
+        SPLIT KEY RANGE new_krid FROM krid1 BY 1000;
         """
         Then command return code should be "0"
+        And SQL result should match json_exactly
+        """
+        [
+            {"split key range":"key range id -> new_krid"},
+            {"split key range":"bound        -> 1000"}
+        ]
+        """
 
         When I run SQL on host "router2-admin"
         """
@@ -143,7 +153,7 @@ Feature: Proxy console
         {
             "key_range_id":"new_krid",
             "distribution_id":"ds1",
-            "lower_bound":"5",
+            "lower_bound":"1000",
             "shard_id":"sh1",
             "locked":"false"
         }]

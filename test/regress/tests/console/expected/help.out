@@ -1115,3 +1115,524 @@ HELP INVALIDATE STALE CLIENTS;
      INVALIDATE BACKENDS
 (1 row)
 
+\pset format unaligned
+HELP CREATE SHARD;
+help
+NAME
+    CREATE SHARD - Registers a PostgreSQL shard with SPQR.
+
+SYNTAX
+    CREATE SHARD [<shard_id>] OPTIONS (<option> <value>, ...) [FORCE]
+
+DESCRIPTION
+    Registers a PostgreSQL shard with SPQR.
+
+    Repeat HOST for multiple endpoints. Omitting the shard ID generates one.
+    FORCE skips the shard migration check.
+
+PARAMETERS
+    <shard_id> - Identifier for the new shard
+    <option> - Shard option such as HOST, USER, DBNAME or SSLMODE
+    <value> - Option value. Quote addresses and other string values.
+
+EXAMPLES
+    Register a shard with one host:
+        CREATE SHARD sh3 OPTIONS (HOST 'db3.example.com:5432');
+
+RELATED COMMANDS
+    ALTER SHARD
+    DROP SHARD
+    SHOW SHARDS
+(1 row)
+HELP DROP SHARD;
+help
+NAME
+    DROP SHARD - Removes a shard from SPQR metadata. Use CASCADE to also remove
+    key ranges
+
+SYNTAX
+    DROP SHARD <shard_id> [CASCADE]
+
+DESCRIPTION
+    Removes a shard from SPQR metadata. Use CASCADE to also remove key ranges
+    assigned to that shard. Data stays on PostgreSQL.
+
+PARAMETERS
+    <shard_id> - Identifier of the shard to remove
+
+EXAMPLES
+    Remove a shard after moving its key ranges:
+        DROP SHARD sh3;
+
+RELATED COMMANDS
+    CREATE SHARD
+    ALTER SHARD
+    SHOW SHARDS
+(1 row)
+HELP ALTER SHARD;
+help
+NAME
+    ALTER SHARD - Changes connection options for a registered shard.
+
+SYNTAX
+    ALTER SHARD <shard_id> OPTIONS (<change>, ...)
+
+    where each change is one of:
+      [ADD | SET] <option> <value>
+      DROP <option> [<value>]
+
+DESCRIPTION
+    Changes connection options for a registered shard.
+
+    ADD appends an option value and is the default action.
+    SET updates an existing option. DROP removes an option.
+
+PARAMETERS
+    <shard_id> - Identifier of the shard to alter
+    <option> - Shard option such as HOST or SSLMODE
+    <value> - Option value. Include the host address when dropping a HOST.
+
+EXAMPLES
+    Update the shard TLS mode:
+        ALTER SHARD sh3 OPTIONS (SET SSLMODE 'require');
+
+RELATED COMMANDS
+    CREATE SHARD
+    DROP SHARD
+    SHOW SHARDS
+(1 row)
+HELP CREATE UNIQUE INDEX;
+help
+NAME
+    CREATE UNIQUE INDEX - Registers an SPQR unique index for a table attached to
+    a distribution.
+
+SYNTAX
+    CREATE UNIQUE INDEX <index_id> ON <table_name>
+      COLUMNS (<column_name> <column_type> [HASH], ...)
+
+DESCRIPTION
+    Registers an SPQR unique index for a table attached to a distribution.
+
+    The table must use a supported single-column distribution, such as a
+    hashed distribution. SPQR uses the index metadata for query routing.
+
+PARAMETERS
+    <index_id> - Identifier for the new SPQR index
+    <table_name> - Table name, optionally schema-qualified
+    <column_name> - Name of an indexed column
+    <column_type> - One of INTEGER, INT, VARCHAR or UUID
+
+EXAMPLES
+    Register an index on a hashed email column:
+        CREATE UNIQUE INDEX user_email ON users COLUMNS (email VARCHAR HASH);
+
+RELATED COMMANDS
+    DROP UNIQUE INDEX
+    SHOW UNIQUE_INDEXES
+(1 row)
+HELP DROP UNIQUE INDEX;
+help
+NAME
+    DROP UNIQUE INDEX - Removes a unique index from SPQR metadata.
+
+SYNTAX
+    DROP UNIQUE INDEX <index_id>
+
+DESCRIPTION
+    Removes a unique index from SPQR metadata.
+
+PARAMETERS
+    <index_id> - Identifier of the SPQR index to remove
+
+EXAMPLES
+    Remove an SPQR unique index:
+        DROP UNIQUE INDEX user_email;
+
+RELATED COMMANDS
+    CREATE UNIQUE INDEX
+    SHOW UNIQUE_INDEXES
+(1 row)
+HELP DROP TASK GROUP;
+help
+NAME
+    DROP TASK GROUP - Removes a move task group and its associated move task. If
+    the group
+
+SYNTAX
+    DROP TASK GROUP <group_id> [CASCADE]
+
+DESCRIPTION
+    Removes a move task group and its associated move task. If the group
+    belongs to a redistribute task, CASCADE also removes that task.
+
+PARAMETERS
+    <group_id> - Identifier of the move task group
+
+EXAMPLES
+    Remove a task group:
+        DROP TASK GROUP group1;
+
+RELATED COMMANDS
+    STOP TASK GROUP
+    DROP MOVE TASK
+    DROP REDISTRIBUTE TASK
+(1 row)
+HELP DROP REDISTRIBUTE TASK;
+help
+NAME
+    DROP REDISTRIBUTE TASK - Removes a redistribute task. Use CASCADE to also
+    remove its move task
+
+SYNTAX
+    DROP REDISTRIBUTE TASK (<task_id> | ALL) [CASCADE]
+
+DESCRIPTION
+    Removes a redistribute task. Use CASCADE to also remove its move task
+    group. With ALL and without CASCADE, tasks with a group are skipped.
+
+PARAMETERS
+    <task_id> - Identifier of the redistribute task
+
+EXAMPLES
+    Remove a redistribute task and its group:
+        DROP REDISTRIBUTE TASK task1 CASCADE;
+
+RELATED COMMANDS
+    DROP TASK GROUP
+    REDISTRIBUTE KEY RANGE
+    SHOW REDISTRIBUTE_TASKS
+(1 row)
+HELP DROP MOVE TASK;
+help
+NAME
+    DROP MOVE TASK - Removes a move task. The coordinator rejects removal while
+    its group is
+
+SYNTAX
+    DROP MOVE TASK <task_id> [CASCADE]
+
+DESCRIPTION
+    Removes a move task. The coordinator rejects removal while its group is
+    running. CASCADE also removes the associated key range move record.
+
+PARAMETERS
+    <task_id> - Identifier of the move task
+
+EXAMPLES
+    Remove a move task:
+        DROP MOVE TASK task1;
+
+RELATED COMMANDS
+    DROP TASK GROUP
+    STOP TASK GROUP
+    SHOW MOVE_TASKS
+(1 row)
+HELP START TRACE ALL MESSAGES;
+help
+NAME
+    START TRACE ALL MESSAGES - Starts workload logging for messages from all
+    clients.
+
+SYNTAX
+    START TRACE ALL MESSAGES
+
+DESCRIPTION
+    Starts workload logging for messages from all clients.
+    The instance must have a workload log writer.
+
+EXAMPLES
+    Start tracing all clients:
+        START TRACE ALL MESSAGES;
+
+RELATED COMMANDS
+    START TRACE CLIENT
+    STOP TRACE MESSAGES
+(1 row)
+HELP START TRACE CLIENT;
+help
+NAME
+    START TRACE CLIENT - Starts workload logging for messages from a specific
+    client.
+
+SYNTAX
+    START TRACE CLIENT <client_id>
+
+DESCRIPTION
+    Starts workload logging for messages from a specific client.
+    The instance must have a workload log writer.
+
+PARAMETERS
+    <client_id> - Numeric client ID from SHOW CLIENTS
+
+EXAMPLES
+    Start tracing a single client:
+        START TRACE CLIENT 42;
+
+RELATED COMMANDS
+    START TRACE ALL MESSAGES
+    STOP TRACE MESSAGES
+    SHOW CLIENTS
+(1 row)
+HELP STOP TRACE MESSAGES;
+help
+NAME
+    STOP TRACE MESSAGES - Stops the current workload trace.
+
+SYNTAX
+    STOP TRACE MESSAGES
+
+DESCRIPTION
+    Stops the current workload trace.
+
+EXAMPLES
+    Stop workload tracing:
+        STOP TRACE MESSAGES;
+
+RELATED COMMANDS
+    START TRACE ALL MESSAGES
+    START TRACE CLIENT
+(1 row)
+HELP ALTER SYSTEM RELOAD;
+help
+NAME
+    ALTER SYSTEM RELOAD - Requests a configuration reload by sending SIGHUP to
+    the SPQR process
+
+SYNTAX
+    ALTER SYSTEM RELOAD
+
+DESCRIPTION
+    Requests a configuration reload by sending SIGHUP to the SPQR process
+    that executes the command.
+
+EXAMPLES
+    Request a configuration reload:
+        ALTER SYSTEM RELOAD;
+(1 row)
+HELP ALTER SYSTEM RESTART;
+help
+NAME
+    ALTER SYSTEM RESTART - Sends SIGTERM to the SPQR process that executes the
+    command.
+
+SYNTAX
+    ALTER SYSTEM RESTART
+
+DESCRIPTION
+    Sends SIGTERM to the SPQR process that executes the command.
+    Starting the process again depends on the service supervisor.
+
+EXAMPLES
+    Request process termination for a supervised restart:
+        ALTER SYSTEM RESTART;
+(1 row)
+HELP ALTER SYSTEM REBOOTSTRAP;
+help
+NAME
+    ALTER SYSTEM REBOOTSTRAP - Rebuilds a router's local metadata from the
+    coordinator's metadata.
+
+SYNTAX
+    ALTER SYSTEM REBOOTSTRAP
+
+DESCRIPTION
+    Rebuilds a router's local metadata from the coordinator's metadata.
+    The router must use MemQDB or MemPGQDB.
+(1 row)
+HELP LISTEN;
+help
+NAME
+    LISTEN - The console parser recognizes LISTEN with an address argument.
+
+SYNTAX
+    LISTEN <address>
+
+DESCRIPTION
+    The console parser recognizes LISTEN with an address argument.
+    Console execution is currently unsupported.
+
+PARAMETERS
+    <address> - Address argument, for example '127.0.0.1:7432'
+(1 row)
+HELP SHUTDOWN;
+help
+NAME
+    SHUTDOWN - The console parser recognizes SHUTDOWN. Console execution is
+
+SYNTAX
+    SHUTDOWN
+
+DESCRIPTION
+    The console parser recognizes SHUTDOWN. Console execution is
+    currently unsupported.
+(1 row)
+HELP RETRY TASK GROUP;
+help
+NAME
+    RETRY TASK GROUP - Retries a move task group. Use ALL to target all move
+    task groups.
+
+SYNTAX
+    RETRY [MOVE] TASK GROUP (<group_id> | ALL) [NOWAIT]
+
+DESCRIPTION
+    Retries a move task group. Use ALL to target all move task groups.
+    NOWAIT returns without waiting for the group to finish.
+
+PARAMETERS
+    <group_id> - Identifier of the move task group
+
+EXAMPLES
+    Retry a move task group in the background:
+        RETRY MOVE TASK GROUP group1 NOWAIT;
+
+RELATED COMMANDS
+    STOP TASK GROUP
+    SHOW TASK_GROUPS
+(1 row)
+help retry move task group;
+help
+NAME
+    RETRY TASK GROUP - Retries a move task group. Use ALL to target all move
+    task groups.
+
+SYNTAX
+    RETRY [MOVE] TASK GROUP (<group_id> | ALL) [NOWAIT]
+
+DESCRIPTION
+    Retries a move task group. Use ALL to target all move task groups.
+    NOWAIT returns without waiting for the group to finish.
+
+PARAMETERS
+    <group_id> - Identifier of the move task group
+
+EXAMPLES
+    Retry a move task group in the background:
+        RETRY MOVE TASK GROUP group1 NOWAIT;
+
+RELATED COMMANDS
+    STOP TASK GROUP
+    SHOW TASK_GROUPS
+(1 row)
+HELP STOP TASK GROUP;
+help
+NAME
+    STOP TASK GROUP - Requests that a move task group stop. Use IMMEDIATE to
+    cancel active
+
+SYNTAX
+    STOP [MOVE] TASK GROUP (<group_id> | ALL) [IMMEDIATE]
+
+DESCRIPTION
+    Requests that a move task group stop. Use IMMEDIATE to cancel active
+    work, or omit it to let the current work reach a stopping point.
+    Use ALL to target all move task groups.
+
+PARAMETERS
+    <group_id> - Identifier of the move task group
+
+EXAMPLES
+    Request a stop for a move task group:
+        STOP MOVE TASK GROUP group1;
+
+RELATED COMMANDS
+    RETRY TASK GROUP
+    DROP TASK GROUP
+    SHOW TASK_GROUPS
+(1 row)
+help stop move task group;
+help
+NAME
+    STOP TASK GROUP - Requests that a move task group stop. Use IMMEDIATE to
+    cancel active
+
+SYNTAX
+    STOP [MOVE] TASK GROUP (<group_id> | ALL) [IMMEDIATE]
+
+DESCRIPTION
+    Requests that a move task group stop. Use IMMEDIATE to cancel active
+    work, or omit it to let the current work reach a stopping point.
+    Use ALL to target all move task groups.
+
+PARAMETERS
+    <group_id> - Identifier of the move task group
+
+EXAMPLES
+    Request a stop for a move task group:
+        STOP MOVE TASK GROUP group1;
+
+RELATED COMMANDS
+    RETRY TASK GROUP
+    DROP TASK GROUP
+    SHOW TASK_GROUPS
+(1 row)
+HELP ATTACH CONTROL POINT;
+help
+NAME
+    ATTACH CONTROL POINT - Enables a named control point for testing. SLEEP
+    pauses execution at
+
+SYNTAX
+    ATTACH CONTROL POINT <name>
+      [SLEEP [<seconds> SECONDS] | WAIT | PANIC]
+
+DESCRIPTION
+    Enables a named control point for testing. SLEEP pauses execution at
+    the point for 60 seconds by default. WAIT blocks until the point is
+    detached. PANIC terminates the process and is the default action.
+
+PARAMETERS
+    <name> - Name of a control point defined in SPQR
+    <seconds> - Duration of the pause in seconds
+
+EXAMPLES
+    Pause when the copy-data control point is reached:
+        ATTACH CONTROL POINT copy_data_cp SLEEP 5 SECONDS;
+
+RELATED COMMANDS
+    DETACH CONTROL POINT
+(1 row)
+HELP DETACH CONTROL POINT;
+help
+NAME
+    DETACH CONTROL POINT - Disables a named control point and releases workers
+    waiting at it.
+
+SYNTAX
+    DETACH CONTROL POINT <name>
+
+DESCRIPTION
+    Disables a named control point and releases workers waiting at it.
+
+PARAMETERS
+    <name> - Name of the control point to disable
+
+EXAMPLES
+    Disable the copy-data control point:
+        DETACH CONTROL POINT copy_data_cp;
+
+RELATED COMMANDS
+    ATTACH CONTROL POINT
+(1 row)
+HELP GRANT;
+help
+NAME
+    GRANT - The console parser recognizes GRANT statements for tables,
+    relations,
+
+SYNTAX
+    GRANT (<privilege>, ... | ALL [PRIVILEGES])
+      ON (TABLE | RELATION | SEQUENCE | DISTRIBUTION)
+      <object_name>, ...
+      TO <grantee>, ...
+
+DESCRIPTION
+    The console parser recognizes GRANT statements for tables, relations,
+    sequences and distributions. Console execution is currently unsupported.
+
+PARAMETERS
+    <privilege> - Privilege name. The parser also accepts ALTER SYSTEM.
+    <object_name> - Object name, optionally schema-qualified
+    <grantee> - Name of a recipient
+(1 row)

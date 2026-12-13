@@ -1,0 +1,19 @@
+name: DETACH CONTROL POINT
+snippet: admin_commands
+order: 15
+description: |
+  Disables a named control point and releases workers waiting at it.
+syntax: |
+  DETACH CONTROL POINT <name>
+
+parameters:
+  - name: name
+    description: Name of the control point to disable
+
+examples:
+  - description: Disable the copy-data control point
+    code: |
+      DETACH CONTROL POINT copy_data_cp;
+
+related_commands:
+  - ATTACH CONTROL POINT

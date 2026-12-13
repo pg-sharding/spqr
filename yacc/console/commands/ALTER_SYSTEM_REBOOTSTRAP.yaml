@@ -1,0 +1,8 @@
+name: ALTER SYSTEM REBOOTSTRAP
+snippet: admin_commands
+order: 11
+description: |
+  Rebuilds a router's local metadata from the coordinator's metadata.
+  The router must use MemQDB or MemPGQDB.
+syntax: |
+  ALTER SYSTEM REBOOTSTRAP

@@ -1,0 +1,18 @@
+NAME
+    START TRACE ALL MESSAGES - Starts workload logging for messages from all
+    clients.
+
+SYNTAX
+    START TRACE ALL MESSAGES
+
+DESCRIPTION
+    Starts workload logging for messages from all clients.
+    The instance must have a workload log writer.
+
+EXAMPLES
+    Start tracing all clients:
+        START TRACE ALL MESSAGES;
+
+RELATED COMMANDS
+    START TRACE CLIENT
+    STOP TRACE MESSAGES

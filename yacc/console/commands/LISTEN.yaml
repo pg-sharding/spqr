@@ -1,0 +1,12 @@
+name: LISTEN
+snippet: admin_commands
+order: 12
+description: |
+  The console parser recognizes LISTEN with an address argument.
+  Console execution is currently unsupported.
+syntax: |
+  LISTEN <address>
+
+parameters:
+  - name: address
+    description: Address argument, for example '127.0.0.1:7432'

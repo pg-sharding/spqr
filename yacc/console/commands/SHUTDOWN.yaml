@@ -1,0 +1,8 @@
+name: SHUTDOWN
+snippet: admin_commands
+order: 13
+description: |
+  The console parser recognizes SHUTDOWN. Console execution is
+  currently unsupported.
+syntax: |
+  SHUTDOWN

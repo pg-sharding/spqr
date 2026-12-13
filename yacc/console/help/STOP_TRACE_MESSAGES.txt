@@ -1,0 +1,16 @@
+NAME
+    STOP TRACE MESSAGES - Stops the current workload trace.
+
+SYNTAX
+    STOP TRACE MESSAGES
+
+DESCRIPTION
+    Stops the current workload trace.
+
+EXAMPLES
+    Stop workload tracing:
+        STOP TRACE MESSAGES;
+
+RELATED COMMANDS
+    START TRACE ALL MESSAGES
+    START TRACE CLIENT

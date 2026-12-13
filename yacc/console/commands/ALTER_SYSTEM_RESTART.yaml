@@ -1,0 +1,13 @@
+name: ALTER SYSTEM RESTART
+snippet: admin_commands
+order: 10
+description: |
+  Sends SIGTERM to the SPQR process that executes the command.
+  Starting the process again depends on the service supervisor.
+syntax: |
+  ALTER SYSTEM RESTART
+
+examples:
+  - description: Request process termination for a supervised restart
+    code: |
+      ALTER SYSTEM RESTART;

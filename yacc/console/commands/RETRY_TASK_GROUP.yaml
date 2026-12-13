@@ -1,0 +1,21 @@
+name: RETRY TASK GROUP
+snippet: key_range_commands
+order: 13
+description: |
+  Retries a move task group. Use ALL to target all move task groups.
+  NOWAIT returns without waiting for the group to finish.
+syntax: |
+  RETRY [MOVE] TASK GROUP (<group_id> | ALL) [NOWAIT]
+
+parameters:
+  - name: group_id
+    description: Identifier of the move task group
+
+examples:
+  - description: Retry a move task group in the background
+    code: |
+      RETRY MOVE TASK GROUP group1 NOWAIT;
+
+related_commands:
+  - STOP TASK GROUP
+  - SHOW TASK_GROUPS

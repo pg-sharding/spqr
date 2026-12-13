@@ -268,3 +268,41 @@ Removes the default shard from an existing distribution.
 ALTER DISTRIBUTION <distributionID> DROP DEFAULT SHARD
 ```
 
+### CREATE UNIQUE INDEX
+
+Registers an SPQR unique index for a table attached to a distribution.
+
+The table must use a supported single-column distribution, such as a
+hashed distribution. SPQR uses the index metadata for query routing.
+
+
+```sql
+CREATE UNIQUE INDEX <index_id> ON <table_name>
+  COLUMNS (<column_name> <column_type> [HASH], ...)
+```
+
+**Examples:**
+
+```sql
+-- Register an index on a hashed email column
+CREATE UNIQUE INDEX user_email ON users COLUMNS (email VARCHAR HASH);
+
+```
+
+### DROP UNIQUE INDEX
+
+Removes a unique index from SPQR metadata.
+
+
+```sql
+DROP UNIQUE INDEX <index_id>
+```
+
+**Examples:**
+
+```sql
+-- Remove an SPQR unique index
+DROP UNIQUE INDEX user_email;
+
+```
+

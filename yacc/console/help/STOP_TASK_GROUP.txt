@@ -1,0 +1,23 @@
+NAME
+    STOP TASK GROUP - Requests that a move task group stop. Use IMMEDIATE to
+    cancel active
+
+SYNTAX
+    STOP [MOVE] TASK GROUP (<group_id> | ALL) [IMMEDIATE]
+
+DESCRIPTION
+    Requests that a move task group stop. Use IMMEDIATE to cancel active
+    work, or omit it to let the current work reach a stopping point.
+    Use ALL to target all move task groups.
+
+PARAMETERS
+    <group_id> - Identifier of the move task group
+
+EXAMPLES
+    Request a stop for a move task group:
+        STOP MOVE TASK GROUP group1;
+
+RELATED COMMANDS
+    RETRY TASK GROUP
+    DROP TASK GROUP
+    SHOW TASK_GROUPS

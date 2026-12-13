@@ -1,0 +1,22 @@
+name: DROP MOVE TASK
+snippet: key_range_commands
+order: 12
+description: |
+  Removes a move task. The coordinator rejects removal while its group is
+  running. CASCADE also removes the associated key range move record.
+syntax: |
+  DROP MOVE TASK <task_id> [CASCADE]
+
+parameters:
+  - name: task_id
+    description: Identifier of the move task
+
+examples:
+  - description: Remove a move task
+    code: |
+      DROP MOVE TASK task1;
+
+related_commands:
+  - DROP TASK GROUP
+  - STOP TASK GROUP
+  - SHOW MOVE_TASKS

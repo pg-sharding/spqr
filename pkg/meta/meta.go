@@ -1428,7 +1428,7 @@ func ProcMetadataCommand(ctx context.Context,
 			Desc: engine.GetVPHeader("split key range"),
 		}
 		tts.WriteDataRow(fmt.Sprintf("key range id -> %v", splitKeyRange.KeyRangeID))
-		tts.WriteDataRow(fmt.Sprintf("bound        -> %s", strings.ToLower(string(splitKeyRange.Bound[0]))))
+		tts.WriteDataRow(fmt.Sprintf("bound        -> %s", strings.Join(krTemp.SendRaw(), ",")))
 		return tts, nil
 
 	case *spqrparser.UniteKeyRange:

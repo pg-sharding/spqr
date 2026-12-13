@@ -1,0 +1,16 @@
+name: STOP TRACE MESSAGES
+snippet: admin_commands
+order: 8
+description: |
+  Stops the current workload trace.
+syntax: |
+  STOP TRACE MESSAGES
+
+examples:
+  - description: Stop workload tracing
+    code: |
+      STOP TRACE MESSAGES;
+
+related_commands:
+  - START TRACE ALL MESSAGES
+  - START TRACE CLIENT

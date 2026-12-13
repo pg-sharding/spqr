@@ -1,0 +1,13 @@
+name: ALTER SYSTEM RELOAD
+snippet: admin_commands
+order: 9
+description: |
+  Requests a configuration reload by sending SIGHUP to the SPQR process
+  that executes the command.
+syntax: |
+  ALTER SYSTEM RELOAD
+
+examples:
+  - description: Request a configuration reload
+    code: |
+      ALTER SYSTEM RELOAD;

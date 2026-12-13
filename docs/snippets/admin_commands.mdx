@@ -86,3 +86,172 @@ INVALIDATE STALE CLIENTS
 INVALIDATE STALE CLIENTS;
 ```
 
+### START TRACE ALL MESSAGES
+
+Starts workload logging for messages from all clients.
+The instance must have a workload log writer.
+
+
+```sql
+START TRACE ALL MESSAGES
+```
+
+**Examples:**
+
+```sql
+-- Start tracing all clients
+START TRACE ALL MESSAGES;
+
+```
+
+### START TRACE CLIENT
+
+Starts workload logging for messages from a specific client.
+The instance must have a workload log writer.
+
+
+```sql
+START TRACE CLIENT <client_id>
+```
+
+**Examples:**
+
+```sql
+-- Start tracing a single client
+START TRACE CLIENT 42;
+
+```
+
+### STOP TRACE MESSAGES
+
+Stops the current workload trace.
+
+
+```sql
+STOP TRACE MESSAGES
+```
+
+**Examples:**
+
+```sql
+-- Stop workload tracing
+STOP TRACE MESSAGES;
+
+```
+
+### ALTER SYSTEM RELOAD
+
+Requests a configuration reload by sending SIGHUP to the SPQR process
+that executes the command.
+
+
+```sql
+ALTER SYSTEM RELOAD
+```
+
+**Examples:**
+
+```sql
+-- Request a configuration reload
+ALTER SYSTEM RELOAD;
+
+```
+
+### ALTER SYSTEM RESTART
+
+Sends SIGTERM to the SPQR process that executes the command.
+Starting the process again depends on the service supervisor.
+
+
+```sql
+ALTER SYSTEM RESTART
+```
+
+**Examples:**
+
+```sql
+-- Request process termination for a supervised restart
+ALTER SYSTEM RESTART;
+
+```
+
+### ALTER SYSTEM REBOOTSTRAP
+
+Rebuilds a router's local metadata from the coordinator's metadata.
+The router must use MemQDB or MemPGQDB.
+
+
+```sql
+ALTER SYSTEM REBOOTSTRAP
+```
+
+### LISTEN
+
+The console parser recognizes LISTEN with an address argument.
+Console execution is currently unsupported.
+
+
+```sql
+LISTEN <address>
+```
+
+### SHUTDOWN
+
+The console parser recognizes SHUTDOWN. Console execution is
+currently unsupported.
+
+
+```sql
+SHUTDOWN
+```
+
+### ATTACH CONTROL POINT
+
+Enables a named control point for testing. SLEEP pauses execution at
+the point for 60 seconds by default. WAIT blocks until the point is
+detached. PANIC terminates the process and is the default action.
+
+
+```sql
+ATTACH CONTROL POINT <name>
+  [SLEEP [<seconds> SECONDS] | WAIT | PANIC]
+```
+
+**Examples:**
+
+```sql
+-- Pause when the copy-data control point is reached
+ATTACH CONTROL POINT copy_data_cp SLEEP 5 SECONDS;
+
+```
+
+### DETACH CONTROL POINT
+
+Disables a named control point and releases workers waiting at it.
+
+
+```sql
+DETACH CONTROL POINT <name>
+```
+
+**Examples:**
+
+```sql
+-- Disable the copy-data control point
+DETACH CONTROL POINT copy_data_cp;
+
+```
+
+### GRANT
+
+The console parser recognizes GRANT statements for tables, relations,
+sequences and distributions. Console execution is currently unsupported.
+
+
+```sql
+GRANT (<privilege>, ... | ALL [PRIVILEGES])
+  ON (TABLE | RELATION | SEQUENCE | DISTRIBUTION)
+  <object_name>, ...
+  TO <grantee>, ...
+```
+
