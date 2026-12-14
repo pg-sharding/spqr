@@ -58,9 +58,13 @@ type RebalanceDistribution struct {
 }
 
 type KeyRangeMgr interface {
+	//meta:read
 	GetKeyRange(ctx context.Context, krid string) (*KeyRange, error)
+	//meta:read
 	ListKeyRanges(ctx context.Context, distribution string) ([]*KeyRange, error)
+	//meta:read
 	ListAllKeyRanges(ctx context.Context) ([]*KeyRange, error)
+	//meta:read
 	ListKeyRangeLocks(ctx context.Context) ([]string, error)
 	CreateKeyRange(ctx context.Context, kr *KeyRange) ([]qdb.QdbStatement, error)
 	UpdateKeyRange(ctx context.Context, kr *KeyRange) ([]qdb.QdbStatement, error)

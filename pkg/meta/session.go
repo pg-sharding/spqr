@@ -19,7 +19,7 @@ type ConsoleSession struct {
 	inTx bool
 
 	mgr   EntityMgr
-	txMgr EntityMgr
+	txMgr *RecordingEntityMgr
 }
 
 func (s *ConsoleSession) IsInTx() bool {
@@ -48,11 +48,11 @@ func (s *ConsoleSession) Begin(ctx context.Context) error {
 		return fmt.Errorf("there is already a transaction in progress")
 	}
 
-	txMgr := NewRecordingEntityMgr(s.mgr.Snapshot())
-	if err := txMgr.Begin(ctx); err != nil {
+	snapshot := s.mgr.Snapshot()
+	if err := snapshot.Begin(ctx); err != nil {
 		return err
 	}
-	s.txMgr = txMgr
+	s.txMgr = NewRecordingEntityMgr(snapshot)
 	s.inTx = true
 	return nil
 }
@@ -69,7 +69,7 @@ func (s *ConsoleSession) Commit(ctx context.Context) error {
 	s.inTx = false
 
 	xrecords := txMgr.XRecords()
-	if err := txMgr.Commit(ctx); err != nil {
+	if err := txMgr.recordingSnapshot.Commit(ctx); err != nil {
 		return err
 	}
 
@@ -85,7 +85,7 @@ func (s *ConsoleSession) Rollback(ctx context.Context) error {
 
 	txMgr := s.txMgr
 
-	if err := txMgr.Rollback(ctx); err != nil {
+	if err := txMgr.recordingSnapshot.Rollback(ctx); err != nil {
 		return err
 	}
 	s.txMgr = nil

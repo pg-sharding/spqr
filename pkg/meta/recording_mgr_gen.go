@@ -17,15 +17,14 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/transaction"
 	"github.com/pg-sharding/spqr/pkg/transferworker"
 	"github.com/pg-sharding/spqr/qdb"
-	"github.com/pg-sharding/spqr/router/cache"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
 
 // gowrap template for RecordingEntityMgr method wrappers.
 //
+// //meta:read methods do not get generated wrappers.
 // //meta:write methods record successful operations for replay on commit.
-// Other methods are rejected by default. Reads, accessors and transaction
-// lifecycle methods in the allowlist delegate to the snapshot.
+// Unmarked methods are rejected without calling the snapshot.
 //
 // Regenerate with: make recordingmgrgen
 
@@ -40,42 +39,42 @@ func (rec *RecordingEntityMgr) AddWorldShard(ctx context.Context, shard *topolog
 }
 
 func (rec *RecordingEntityMgr) AlterDistributedRelation(ctx context.Context, id string, rel *distributions.DistributedRelation) (err error) {
-	if err := rec.mgr.AlterDistributedRelation(ctx, id, rel); err != nil {
+	if err := rec.recordingSnapshot.AlterDistributedRelation(ctx, id, rel); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributedRelation", id, rel)
 }
 
 func (rec *RecordingEntityMgr) AlterDistributedRelationDistributionKey(ctx context.Context, id string, relationFQN *rfqn.RelationFQN, distributionKey []distributions.DistributionKeyEntry) (err error) {
-	if err := rec.mgr.AlterDistributedRelationDistributionKey(ctx, id, relationFQN, distributionKey); err != nil {
+	if err := rec.recordingSnapshot.AlterDistributedRelationDistributionKey(ctx, id, relationFQN, distributionKey); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributedRelationDistributionKey", id, relationFQN, distributionKey)
 }
 
 func (rec *RecordingEntityMgr) AlterDistributedRelationSchema(ctx context.Context, id string, relationFQN *rfqn.RelationFQN, schemaName string) (err error) {
-	if err := rec.mgr.AlterDistributedRelationSchema(ctx, id, relationFQN, schemaName); err != nil {
+	if err := rec.recordingSnapshot.AlterDistributedRelationSchema(ctx, id, relationFQN, schemaName); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributedRelationSchema", id, relationFQN, schemaName)
 }
 
 func (rec *RecordingEntityMgr) AlterDistributionAttach(ctx context.Context, id string, rels []*distributions.DistributedRelation) (err error) {
-	if err := rec.mgr.AlterDistributionAttach(ctx, id, rels); err != nil {
+	if err := rec.recordingSnapshot.AlterDistributionAttach(ctx, id, rels); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributionAttach", id, rels)
 }
 
 func (rec *RecordingEntityMgr) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) (err error) {
-	if err := rec.mgr.AlterDistributionDetach(ctx, id, relationFQN); err != nil {
+	if err := rec.recordingSnapshot.AlterDistributionDetach(ctx, id, relationFQN); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributionDetach", id, relationFQN)
 }
 
 func (rec *RecordingEntityMgr) AlterReferenceRelationStorage(ctx context.Context, relationFQN *rfqn.RelationFQN, shs []string) (err error) {
-	if err := rec.mgr.AlterReferenceRelationStorage(ctx, relationFQN, shs); err != nil {
+	if err := rec.recordingSnapshot.AlterReferenceRelationStorage(ctx, relationFQN, shs); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterReferenceRelationStorage", relationFQN, shs)
@@ -107,7 +106,8 @@ func (rec *RecordingEntityMgr) BatchMoveKeyRange(ctx context.Context, req *kr.Ba
 }
 
 func (rec *RecordingEntityMgr) Begin(ctx context.Context) (err error) {
-	return rec.mgr.Begin(ctx)
+	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "Begin is not supported in a transaction")
+	return
 }
 
 func (rec *RecordingEntityMgr) BeginTran(ctx context.Context) (mp1 *transaction.MetaTransaction, err error) {
@@ -115,12 +115,9 @@ func (rec *RecordingEntityMgr) BeginTran(ctx context.Context) (mp1 *transaction.
 	return
 }
 
-func (rec *RecordingEntityMgr) Cache() (sp1 *cache.SchemaCache) {
-	return rec.mgr.Cache()
-}
-
 func (rec *RecordingEntityMgr) Commit(ctx context.Context) (err error) {
-	return rec.mgr.Commit(ctx)
+	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "Commit is not supported in a transaction")
+	return
 }
 
 func (rec *RecordingEntityMgr) CommitTran(ctx context.Context, transaction *transaction.MetaTransaction) (err error) {
@@ -139,25 +136,17 @@ func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRan
 }
 
 func (rec *RecordingEntityMgr) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, e []*rrelation.AutoIncrementEntry) (err error) {
-	if err := rec.mgr.CreateReferenceRelation(ctx, r, e); err != nil {
+	if err := rec.recordingSnapshot.CreateReferenceRelation(ctx, r, e); err != nil {
 		return err
 	}
 	return rec.appendXRecord("CreateReferenceRelation", r, e)
 }
 
 func (rec *RecordingEntityMgr) CreateUniqueIndex(ctx context.Context, dsID string, idx *distributions.UniqueIndex) (err error) {
-	if err := rec.mgr.CreateUniqueIndex(ctx, dsID, idx); err != nil {
+	if err := rec.recordingSnapshot.CreateUniqueIndex(ctx, dsID, idx); err != nil {
 		return err
 	}
 	return rec.appendXRecord("CreateUniqueIndex", dsID, idx)
-}
-
-func (rec *RecordingEntityMgr) CurrVal(ctx context.Context, seqName string) (i1 int64, err error) {
-	return rec.mgr.CurrVal(ctx, seqName)
-}
-
-func (rec *RecordingEntityMgr) DCStateKeeper() (d1 qdb.DCStateKeeper) {
-	return rec.mgr.DCStateKeeper()
 }
 
 func (rec *RecordingEntityMgr) DropBalancerTask(ctx context.Context) (err error) {
@@ -166,7 +155,7 @@ func (rec *RecordingEntityMgr) DropBalancerTask(ctx context.Context) (err error)
 }
 
 func (rec *RecordingEntityMgr) DropDistribution(ctx context.Context, id string) (err error) {
-	if err := rec.mgr.DropDistribution(ctx, id); err != nil {
+	if err := rec.recordingSnapshot.DropDistribution(ctx, id); err != nil {
 		return err
 	}
 	return rec.appendXRecord("DropDistribution", id)
@@ -198,7 +187,7 @@ func (rec *RecordingEntityMgr) DropRedistributeTask(ctx context.Context, id stri
 }
 
 func (rec *RecordingEntityMgr) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (err error) {
-	if err := rec.mgr.DropReferenceRelation(ctx, relationFQN); err != nil {
+	if err := rec.recordingSnapshot.DropReferenceRelation(ctx, relationFQN); err != nil {
 		return err
 	}
 	return rec.appendXRecord("DropReferenceRelation", relationFQN)
@@ -215,7 +204,7 @@ func (rec *RecordingEntityMgr) DropShard(ctx context.Context, id string) (err er
 }
 
 func (rec *RecordingEntityMgr) DropUniqueIndex(ctx context.Context, idxID string) (err error) {
-	if err := rec.mgr.DropUniqueIndex(ctx, idxID); err != nil {
+	if err := rec.recordingSnapshot.DropUniqueIndex(ctx, idxID); err != nil {
 		return err
 	}
 	return rec.appendXRecord("DropUniqueIndex", idxID)
@@ -224,134 +213,6 @@ func (rec *RecordingEntityMgr) DropUniqueIndex(ctx context.Context, idxID string
 func (rec *RecordingEntityMgr) ExecNoTran(ctx context.Context, chunk *transaction.MetaTransactionChunk) (err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "ExecNoTran is not supported in a transaction")
 	return
-}
-
-func (rec *RecordingEntityMgr) GetAllTaskGroupStatuses(ctx context.Context) (m1 map[string]*tasks.MoveTaskGroupStatus, err error) {
-	return rec.mgr.GetAllTaskGroupStatuses(ctx)
-}
-
-func (rec *RecordingEntityMgr) GetBalancerTask(ctx context.Context) (bp1 *tasks.BalancerTask, err error) {
-	return rec.mgr.GetBalancerTask(ctx)
-}
-
-func (rec *RecordingEntityMgr) GetCoordinator(ctx context.Context) (s1 string, err error) {
-	return rec.mgr.GetCoordinator(ctx)
-}
-
-func (rec *RecordingEntityMgr) GetDistribution(ctx context.Context, id string) (dp1 *distributions.Distribution, err error) {
-	return rec.mgr.GetDistribution(ctx, id)
-}
-
-func (rec *RecordingEntityMgr) GetKeyRange(ctx context.Context, krid string) (kp1 *kr.KeyRange, err error) {
-	return rec.mgr.GetKeyRange(ctx, krid)
-}
-
-func (rec *RecordingEntityMgr) GetMoveTask(ctx context.Context, id string) (mp1 *tasks.MoveTask, err error) {
-	return rec.mgr.GetMoveTask(ctx, id)
-}
-
-func (rec *RecordingEntityMgr) GetMoveTaskGroup(ctx context.Context, id string) (mp1 *tasks.MoveTaskGroup, err error) {
-	return rec.mgr.GetMoveTaskGroup(ctx, id)
-}
-
-func (rec *RecordingEntityMgr) GetMoveTaskGroupBoundsCache(ctx context.Context, id string) (baaa1 [][][]byte, i1 int, err error) {
-	return rec.mgr.GetMoveTaskGroupBoundsCache(ctx, id)
-}
-
-func (rec *RecordingEntityMgr) GetReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (rp1 *rrelation.ReferenceRelation, err error) {
-	return rec.mgr.GetReferenceRelation(ctx, relationFQN)
-}
-
-func (rec *RecordingEntityMgr) GetRelationDistribution(ctx context.Context, relationFQN *rfqn.RelationFQN) (dp1 *distributions.Distribution, err error) {
-	return rec.mgr.GetRelationDistribution(ctx, relationFQN)
-}
-
-func (rec *RecordingEntityMgr) GetRouterMetadataHash(ctx context.Context, r *topology.Router) (u1 uint64, err error) {
-	return rec.mgr.GetRouterMetadataHash(ctx, r)
-}
-
-func (rec *RecordingEntityMgr) GetSequenceRelations(ctx context.Context, seqName string) (rpa1 []*rfqn.RelationFQN, err error) {
-	return rec.mgr.GetSequenceRelations(ctx, seqName)
-}
-
-func (rec *RecordingEntityMgr) GetShard(ctx context.Context, shardID string) (dp1 *topology.DataShard, err error) {
-	return rec.mgr.GetShard(ctx, shardID)
-}
-
-func (rec *RecordingEntityMgr) GetTaskGroupStatus(ctx context.Context, id string) (mp1 *tasks.MoveTaskGroupStatus, err error) {
-	return rec.mgr.GetTaskGroupStatus(ctx, id)
-}
-
-func (rec *RecordingEntityMgr) GetTwoPhaseTxMetaStorage(ctx context.Context) (sa1 []string, err error) {
-	return rec.mgr.GetTwoPhaseTxMetaStorage(ctx)
-}
-
-func (rec *RecordingEntityMgr) GetTxnBatchSize() (u1 uint16) {
-	return rec.mgr.GetTxnBatchSize()
-}
-
-func (rec *RecordingEntityMgr) ListAllKeyRanges(ctx context.Context) (kpa1 []*kr.KeyRange, err error) {
-	return rec.mgr.ListAllKeyRanges(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListDistributionIndexes(ctx context.Context, dsID string) (m1 map[string]*distributions.UniqueIndex, err error) {
-	return rec.mgr.ListDistributionIndexes(ctx, dsID)
-}
-
-func (rec *RecordingEntityMgr) ListDistributions(ctx context.Context) (dpa1 []*distributions.Distribution, err error) {
-	return rec.mgr.ListDistributions(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListKeyRangeLocks(ctx context.Context) (sa1 []string, err error) {
-	return rec.mgr.ListKeyRangeLocks(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListKeyRanges(ctx context.Context, distribution string) (kpa1 []*kr.KeyRange, err error) {
-	return rec.mgr.ListKeyRanges(ctx, distribution)
-}
-
-func (rec *RecordingEntityMgr) ListMigrations(ctx context.Context) (m1 map[string]string, err error) {
-	return rec.mgr.ListMigrations(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListMoveTaskGroups(ctx context.Context) (m1 map[string]*tasks.MoveTaskGroup, err error) {
-	return rec.mgr.ListMoveTaskGroups(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListMoveTasks(ctx context.Context) (m1 map[string]*tasks.MoveTask, err error) {
-	return rec.mgr.ListMoveTasks(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListRedistributeTasks(ctx context.Context) (rpa1 []*tasks.RedistributeTask, err error) {
-	return rec.mgr.ListRedistributeTasks(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListReferenceRelations(ctx context.Context) (rpa1 []*rrelation.ReferenceRelation, err error) {
-	return rec.mgr.ListReferenceRelations(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListRelationIndexes(ctx context.Context, relationFQN *rfqn.RelationFQN) (m1 map[string]*distributions.UniqueIndex, err error) {
-	return rec.mgr.ListRelationIndexes(ctx, relationFQN)
-}
-
-func (rec *RecordingEntityMgr) ListRelationSequences(ctx context.Context, rel *rfqn.RelationFQN) (m1 map[string]string, err error) {
-	return rec.mgr.ListRelationSequences(ctx, rel)
-}
-
-func (rec *RecordingEntityMgr) ListRouters(ctx context.Context) (rpa1 []*topology.Router, err error) {
-	return rec.mgr.ListRouters(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListSequences(ctx context.Context) (sa1 []string, err error) {
-	return rec.mgr.ListSequences(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListShards(ctx context.Context) (dpa1 []*topology.DataShard, err error) {
-	return rec.mgr.ListShards(ctx)
-}
-
-func (rec *RecordingEntityMgr) ListUniqueIndexes(ctx context.Context) (m1 map[string]*distributions.UniqueIndex, err error) {
-	return rec.mgr.ListUniqueIndexes(ctx)
 }
 
 func (rec *RecordingEntityMgr) LockKeyRange(ctx context.Context, krid string) (kp1 *kr.KeyRange, err error) {
@@ -367,10 +228,6 @@ func (rec *RecordingEntityMgr) Move(ctx context.Context, move *kr.MoveKeyRange, 
 func (rec *RecordingEntityMgr) NextRange(ctx context.Context, seqName string, rangeSize uint64) (sp1 *qdb.SequenceIdRange, err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "NextRange is not supported in a transaction")
 	return
-}
-
-func (rec *RecordingEntityMgr) QDB() (q1 qdb.QDB) {
-	return rec.mgr.QDB()
 }
 
 func (rec *RecordingEntityMgr) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (err error) {
@@ -389,7 +246,7 @@ func (rec *RecordingEntityMgr) RegisterRouter(ctx context.Context, r *topology.R
 }
 
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {
-	if err := rec.mgr.RenameKeyRange(ctx, krid, kridNew); err != nil {
+	if err := rec.recordingSnapshot.RenameKeyRange(ctx, krid, kridNew); err != nil {
 		return err
 	}
 	return rec.appendXRecord("RenameKeyRange", krid, kridNew)
@@ -406,7 +263,8 @@ func (rec *RecordingEntityMgr) RetryMoveTaskGroup(ctx context.Context, id string
 }
 
 func (rec *RecordingEntityMgr) Rollback(ctx context.Context) (err error) {
-	return rec.mgr.Rollback(ctx)
+	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "Rollback is not supported in a transaction")
+	return
 }
 
 func (rec *RecordingEntityMgr) SetMigration(ctx context.Context, name string, value string) (err error) {
@@ -429,17 +287,9 @@ func (rec *RecordingEntityMgr) ShareKeyRange(id string) (err error) {
 	return
 }
 
-func (rec *RecordingEntityMgr) Snapshot() (e1 EntityMgr) {
-	return rec.mgr.Snapshot()
-}
-
 func (rec *RecordingEntityMgr) Split(ctx context.Context, split *kr.SplitKeyRange) (err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "Split is not supported in a transaction")
 	return
-}
-
-func (rec *RecordingEntityMgr) StartupFinished() (b1 bool) {
-	return rec.mgr.StartupFinished()
 }
 
 func (rec *RecordingEntityMgr) StopMoveTaskGroup(ctx context.Context, id string, immediate bool) (err error) {
@@ -465,10 +315,6 @@ func (rec *RecordingEntityMgr) SyncRouterMetadata(ctx context.Context, router *t
 func (rec *RecordingEntityMgr) TaskState(id string) (tp1 *transferworker.TaskGroupWorkerState, err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "TaskState is not supported in a transaction")
 	return
-}
-
-func (rec *RecordingEntityMgr) TaskWorkersID() (sa1 []string) {
-	return rec.mgr.TaskWorkersID()
 }
 
 func (rec *RecordingEntityMgr) Unite(ctx context.Context, unite *kr.UniteKeyRange) (err error) {
