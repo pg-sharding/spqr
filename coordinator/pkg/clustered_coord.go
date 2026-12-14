@@ -345,7 +345,7 @@ const defaultLockCoordinatorTimeout = time.Second
  */
 type ClusteredCoordinator struct {
 	coord.Coordinator
-	rmgr         rulemgr.RulesMgr
+	rmgr         atomic.Pointer[rulemgr.RulesMgr]
 	tlsconfig    atomic.Pointer[tls.Config]
 	lastReload   atomic.Pointer[time.Time]
 	db           qdb.XQDB
@@ -582,7 +582,6 @@ func NewClusteredCoordinator(tlsconfig *tls.Config, db qdb.XQDB, maxTxnBatch uin
 	qc := &ClusteredCoordinator{
 		Coordinator:         coord.NewCoordinator(db, nil, maxTxnBatch),
 		db:                  db,
-		rmgr:                rulemgr.NewMgr(config.CoordinatorConfig().FrontendRules, []*config.BackendRule{}),
 		acquiredLock:        false,
 		bounds:              sync.Map{},
 		index:               sync.Map{},
@@ -590,6 +589,8 @@ func NewClusteredCoordinator(tlsconfig *tls.Config, db qdb.XQDB, maxTxnBatch uin
 		dataTransferWorkers: sync.Map{},
 		maxTxnBatch:         maxTxnBatch,
 	}
+	rmgr := rulemgr.NewMgr(config.CoordinatorConfig().FrontendRules, []*config.BackendRule{})
+	qc.rmgr.Store(&rmgr)
 	qc.tlsconfig.Store(tlsconfig)
 	now := time.Now()
 	qc.lastReload.Store(&now)
@@ -600,7 +601,8 @@ func NewClusteredCoordinator(tlsconfig *tls.Config, db qdb.XQDB, maxTxnBatch uin
 func (qc *ClusteredCoordinator) Reload() error {
 	cfg := config.CoordinatorConfig()
 
-	qc.rmgr.Reload(cfg.FrontendRules, []*config.BackendRule{})
+	rmgr := rulemgr.NewMgr(cfg.FrontendRules, []*config.BackendRule{})
+	qc.rmgr.Store(&rmgr)
 
 	tlsconfig, err := cfg.FrontendTLS.Init(cfg.Host)
 	if err != nil {
@@ -1741,7 +1743,7 @@ func (*ClusteredCoordinator) getKeyStats(
 			return 0, nil, err
 		}
 		query := fmt.Sprintf(`
-				SELECT count(*)
+				SELECT count(*) 
 				FROM %s as t
 				WHERE %s;
 `, rel.QualifiedName(), cond)
@@ -2849,7 +2851,7 @@ func (qc *ClusteredCoordinator) PrepareClient(nconn net.Conn, pt port.RouterPort
 
 	// match client to frontend rule
 	key := *route.NewRouteKey(cl.Usr(), cl.DB())
-	frRule, err := qc.rmgr.MatchKeyFrontend(key)
+	frRule, err := (*qc.rmgr.Load()).MatchKeyFrontend(key)
 	if err != nil {
 		for _, msg := range []pgproto3.BackendMessage{
 			&pgproto3.ErrorResponse{

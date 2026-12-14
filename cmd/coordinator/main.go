@@ -44,8 +44,8 @@ func getMaxTxnBatchSize(configCoord *config.Coordinator) uint16 {
 	return maxTxnBatchSize
 }
 
-func loadCoordinatorConfig(cmd *cobra.Command) error {
-	cfgStr, err := config.LoadCoordinatorCfg(cfgPath)
+func loadCoordinatorConfig(cmd *cobra.Command, load func(cfgPath string) (string, error)) error {
+	cfgStr, err := load(cfgPath)
 	if err != nil {
 		return err
 	}
@@ -75,18 +75,17 @@ func loadRolesConfig() error {
 	return nil
 }
 
-func reloadLogger() {
+func reloadLogger() error {
 	cfg := config.CoordinatorConfig()
-	spqrlog.ReloadLogger(cfg.LogFileName, cfg.LogLevel, false, cfg.PrettyLogging, config.LoggerConfig().DiodeSize, config.LoggerConfig().PollInterval)
+	return spqrlog.TryReloadLogger(cfg.LogFileName, cfg.LogLevel, false, cfg.PrettyLogging, config.LoggerConfig().DiodeSize, config.LoggerConfig().PollInterval)
 }
 
 func reloadConfig(cmd *cobra.Command, coordinator *coord.ClusteredCoordinator) error {
-	if err := loadCoordinatorConfig(cmd); err != nil {
+	if err := loadCoordinatorConfig(cmd, config.ReloadCoordinatorCfg); err != nil {
 		return err
 	}
-	reloadLogger()
 
-	return errors.Join(loadRolesConfig(), coordinator.Reload())
+	return errors.Join(reloadLogger(), loadRolesConfig(), coordinator.Reload())
 }
 
 var rootCmd = &cobra.Command{
@@ -100,7 +99,7 @@ var rootCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		if err := loadCoordinatorConfig(cmd); err != nil {
+		if err := loadCoordinatorConfig(cmd, config.LoadCoordinatorCfg); err != nil {
 			return err
 		}
 		if err := loadRolesConfig(); err != nil {
@@ -113,7 +112,9 @@ var rootCmd = &cobra.Command{
 		}
 		log.Println("Running logger config:", lcfgStr)
 
-		reloadLogger()
+		if err := reloadLogger(); err != nil {
+			log.Fatal(err)
+		}
 
 		if err := spqrparser.InitHelpRegistry(); err != nil {
 			spqrlog.Zero.Warn().Err(err).Msg("failed to initialize help registry")
@@ -150,7 +151,9 @@ var rootCmd = &cobra.Command{
 
 				switch s {
 				case syscall.SIGUSR1:
-					reloadLogger()
+					if err := reloadLogger(); err != nil {
+						spqrlog.Zero.Error().Err(err).Msg("failed to reload logger")
+					}
 				case syscall.SIGHUP:
 					if err := reloadConfig(cmd, coordinator); err != nil {
 						spqrlog.Zero.Error().Err(err).Msg("failed to reload config")

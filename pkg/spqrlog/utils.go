@@ -29,12 +29,20 @@ func GetPointer(value any) uint {
 //   - io.Writer: The writer that writes the data to the file.
 //   - error: An error if any error occurs during the file operations.
 func newWriter(filepath string) (*os.File, io.Writer, error) {
+	f, writer, err := openWriter(filepath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return f, writer, nil
+}
+
+func openWriter(filepath string) (*os.File, io.Writer, error) {
 	if filepath == "" {
 		return nil, os.Stdout, nil
 	}
 	f, err := os.OpenFile(filepath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
-		log.Fatal(err)
+		return nil, nil, err
 	}
 	return f, f, nil
 }

@@ -103,7 +103,7 @@ Feature: Coordinator test
   Scenario: Coordinator reloads config and keeps control
     When I run SQL in a new session on host "coordinator" as user "regress2"
     """
-    SHOW routers
+    SHOW is_read_only
     """
     Then command return code should be "1"
     And SQL error on host "coordinator" should match regexp
@@ -122,26 +122,18 @@ Feature: Coordinator test
     And I reload configuration on host "coordinator"
     When I run SQL in a new session on host "coordinator" as user "regress2"
     """
-    SHOW routers
+    SHOW is_read_only
     """
     Then command return code should be "0"
-    And SQL result should match regexp
+    And SQL result should match json_exactly
     """
-    router
-    """
-    When I run SQL on host "coordinator"
-    """
-    SHOW is_read_only;
-    """
-    Then SQL result should match regexp
-    """
-    false
+    [{"is_read_only": "false"}]
     """
     When I run SQL on host "coordinator2"
     """
     SHOW is_read_only;
     """
-    Then SQL result should match regexp
+    Then SQL result should match json_exactly
     """
-    true
+    [{"is_read_only": "true"}]
     """

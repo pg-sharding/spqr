@@ -72,11 +72,24 @@ func newZeroLoggerInternal(writer io.Writer, logLevel string, async bool, pretty
 //   - logLevel: the log level
 //   - prettyLogging: Enable pretty logging.
 func ReloadLogger(logFileName string, logLevel string, asyncLog bool, prettyLogging bool, diodeSize int, pollInterval time.Duration) {
+	if err := TryReloadLogger(logFileName, logLevel, asyncLog, prettyLogging, diodeSize, pollInterval); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// TryReloadLogger is ReloadLogger that keeps the current logger and returns an error
+// when the log file cannot be opened, instead of terminating the process.
+func TryReloadLogger(logFileName string, logLevel string, asyncLog bool, prettyLogging bool, diodeSize int, pollInterval time.Duration) error {
+	_, writer, err := openWriter(logFileName)
+	if err != nil {
+		return err
+	}
 	sv := lastDiode
-	Zero = NewZeroLogger(logFileName, logLevel, asyncLog, prettyLogging, diodeSize, pollInterval)
+	Zero = newZeroLoggerInternal(writer, logLevel, asyncLog, prettyLogging, diodeSize, pollInterval)
 	if sv != nil {
 		_ = sv.Close()
 	}
+	return nil
 }
 
 // ReloadLogger reloads the logger with a new log file or stdout if filepath is empty.

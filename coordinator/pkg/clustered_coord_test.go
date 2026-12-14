@@ -78,7 +78,7 @@ frontend_tls:
 	}
 	password := func(qc *ClusteredCoordinator) string {
 		t.Helper()
-		rule, err := qc.rmgr.MatchKeyFrontend(*route.NewRouteKey("user1", "spqr-console"))
+		rule, err := (*qc.rmgr.Load()).MatchKeyFrontend(*route.NewRouteKey("user1", "spqr-console"))
 		require.NoError(t, err)
 		return rule.AuthRule.Password
 	}

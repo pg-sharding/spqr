@@ -107,6 +107,30 @@ func LoadCoordinatorCfg(cfgPath string) (string, error) {
 	return configStr, nil
 }
 
+// ReloadCoordinatorCfg re-reads the configuration of a running coordinator.
+// Settings applied only at startup keep their values: the QDB lock is held under the startup address.
+func ReloadCoordinatorCfg(cfgPath string) (string, error) {
+	c := &Coordinator{}
+	configStr, err := LoadConfig(cfgPath, c)
+	if err != nil {
+		return "", err
+	}
+
+	loaded := *c
+	prev := cfgCoordinator.Load()
+	loaded.Host = prev.Host
+	loaded.CoordinatorPort = prev.CoordinatorPort
+	loaded.GrpcAPIPort = prev.GrpcAPIPort
+	loaded.QdbAddr = prev.QdbAddr
+	loaded.QdbAddrs = prev.QdbAddrs
+	loaded.ServerTLS = prev.ServerTLS
+	loaded.EtcdMaxSendBytes = prev.EtcdMaxSendBytes
+	loaded.EtcdMaxTxnOps = prev.EtcdMaxTxnOps
+	loaded.UseSystemdNotifier = prev.UseSystemdNotifier
+	cfgCoordinator.Store(&loaded)
+	return configStr, nil
+}
+
 // CoordinatorConfig returns a pointer to the Coordinator configuration.
 //
 // Returns:
