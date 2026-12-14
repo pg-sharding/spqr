@@ -578,6 +578,16 @@ var (
 	}
 )
 
+func (rst *RelayStateImpl) checkAbortedTx(stmt lyx.Node) error {
+	if rst.QueryExecutor().TxStatus() != txstatus.TXERR {
+		return nil
+	}
+	if _, ok := stmt.(*lyx.TransactionStmt); ok {
+		return nil
+	}
+	return newAbortedTxError()
+}
+
 func (rst *RelayStateImpl) relayParsePrepared(
 	ctx context.Context,
 	name, query string, parameterOIDs []uint32) (pgproto3.BackendMessage, error) {
@@ -587,8 +597,16 @@ func (rst *RelayStateImpl) relayParsePrepared(
 	// analyze statement and maybe rewrite query
 	stmts, comments, err := rst.Parse(query, true)
 	if err != nil {
+		if rst.QueryExecutor().TxStatus() == txstatus.TXERR {
+			return nil, newAbortedTxError()
+		}
 		return nil, err
 	}
+	stmt := stmts[0]
+	if err := rst.checkAbortedTx(stmt); err != nil {
+		return nil, err
+	}
+
 	hints := parseQueryHints(comments)
 	var shardingKey string
 	for _, hint := range hints {
@@ -602,7 +620,6 @@ func (rst *RelayStateImpl) relayParsePrepared(
 	}
 
 	/* XXX: check that we have reference relation insert here */
-	stmt := stmts[0]
 
 	rm, err := rst.Qr.AnalyzeQuery(ctx, rst.Client(), rst.Client().Rule(), query, stmt, rst.Cache())
 	if err != nil {
@@ -943,6 +960,13 @@ func (rst *RelayStateImpl) BindPrepared(
 		Str("portal", destinationPortal).
 		Uint("client", rst.Client().ID()).
 		Msg("Binding prepared statement")
+	var stmt lyx.Node
+	if rm := rst.savedRM[preparedStatement]; rm != nil {
+		stmt = rm.Stmt
+	}
+	if err := rst.checkAbortedTx(stmt); err != nil {
+		return err
+	}
 
 	// Here we are going to actually redirect the query to the execution shard.
 	// However, to execute commit, rollbacks, etc., we need to wait for the next query
@@ -1115,6 +1139,17 @@ func (rst *RelayStateImpl) BindPrepared(
 func (rst *RelayStateImpl) ExecutePortal(portal string, maxrows uint32) error {
 	startTime := time.Now()
 	q := rst.plainQ
+	preparedStatement := rst.lastBindName
+	if portal != "" {
+		preparedStatement = rst.lastBindNameMP[portal]
+	}
+	var stmt lyx.Node
+	if rm := rst.savedRM[preparedStatement]; rm != nil {
+		stmt = rm.Stmt
+	}
+	if err := rst.checkAbortedTx(stmt); err != nil {
+		return err
+	}
 	spqrlog.Zero.Debug().
 		Uint("client", rst.Client().ID()).
 		Str("portal", portal).
@@ -1184,10 +1219,6 @@ func (rst *RelayStateImpl) PipelineCleanup() {
 }
 
 func (rst *RelayStateImpl) ProcessOneMsg(ctx context.Context, msg pgproto3.FrontendMessage) error {
-	if rst.QueryExecutor().TxStatus() == txstatus.TXERR {
-		return newAbortedTxError()
-	}
-
 	switch currentMsg := msg.(type) {
 	case *pgproto3.Parse:
 
