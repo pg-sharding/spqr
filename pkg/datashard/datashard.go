@@ -34,7 +34,8 @@ type Conn struct {
 	syncIn  int64
 	syncOut int64
 
-	stale atomic.Bool
+	stale         atomic.Bool
+	ownerClientID atomic.Uint64
 
 	allocTime time.Time
 	lifetime  time.Duration
@@ -366,6 +367,14 @@ func (sh *Conn) SHKey() kr.ShardKey {
 // - uint: The unique identifier of the Conn struct.
 func (sh *Conn) ID() uint {
 	return spqrlog.GetPointer(sh)
+}
+
+func (sh *Conn) OwnerClientID() uint64 {
+	return sh.ownerClientID.Load()
+}
+
+func (sh *Conn) SetOwnerClientID(id uint64) {
+	sh.ownerClientID.Store(id)
 }
 
 // Usr returns the username associated with the Conn struct.
