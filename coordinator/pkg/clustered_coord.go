@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,7 +71,7 @@ type grpcConnMgr struct {
 
 // LastReloadTime implements [connmgr.ConnectionMgr].
 func (ci grpcConnMgr) LastReloadTime() time.Time {
-	return time.Now()
+	return *ci.lastReload.Load()
 }
 
 // StartTime implements [connmgr.ConnectionMgr].
@@ -344,8 +345,9 @@ const defaultLockCoordinatorTimeout = time.Second
  */
 type ClusteredCoordinator struct {
 	coord.Coordinator
-	rmgr         rulemgr.RulesMgr
-	tlsconfig    *tls.Config
+	rmgr         atomic.Pointer[rulemgr.RulesMgr]
+	tlsconfig    atomic.Pointer[tls.Config]
+	lastReload   atomic.Pointer[time.Time]
 	db           qdb.XQDB
 	cache        *cache.SchemaCache
 	acquiredLock bool
@@ -568,7 +570,7 @@ func (qc *ClusteredCoordinator) watchRouters(ctx context.Context) {
 }
 
 func (qc *ClusteredCoordinator) Snapshot() meta.EntityMgr {
-	coord, _ := NewClusteredCoordinator(qc.tlsconfig, qc.db, qc.maxTxnBatch)
+	coord, _ := NewClusteredCoordinator(qc.tlsconfig.Load(), qc.db, qc.maxTxnBatch)
 	return coord
 }
 
@@ -577,18 +579,41 @@ func NewClusteredCoordinator(tlsconfig *tls.Config, db qdb.XQDB, maxTxnBatch uin
 		return nil, fmt.Errorf("init router gRPC client TLS: %w", err)
 	}
 
-	return &ClusteredCoordinator{
+	qc := &ClusteredCoordinator{
 		Coordinator:         coord.NewCoordinator(db, nil, maxTxnBatch),
 		db:                  db,
-		tlsconfig:           tlsconfig,
-		rmgr:                rulemgr.NewMgr(config.CoordinatorConfig().FrontendRules, []*config.BackendRule{}),
 		acquiredLock:        false,
 		bounds:              sync.Map{},
 		index:               sync.Map{},
 		routerConnCache:     sync.Map{},
 		dataTransferWorkers: sync.Map{},
 		maxTxnBatch:         maxTxnBatch,
-	}, nil
+	}
+	rmgr := rulemgr.NewMgr(config.CoordinatorConfig().FrontendRules, []*config.BackendRule{})
+	qc.rmgr.Store(&rmgr)
+	qc.tlsconfig.Store(tlsconfig)
+	now := time.Now()
+	qc.lastReload.Store(&now)
+
+	return qc, nil
+}
+
+func (qc *ClusteredCoordinator) Reload() error {
+	cfg := config.CoordinatorConfig()
+
+	rmgr := rulemgr.NewMgr(cfg.FrontendRules, []*config.BackendRule{})
+	qc.rmgr.Store(&rmgr)
+
+	tlsconfig, err := cfg.FrontendTLS.Init(cfg.Host)
+	if err != nil {
+		return fmt.Errorf("init frontend TLS: %w", err)
+	}
+	qc.tlsconfig.Store(tlsconfig)
+
+	now := time.Now()
+	qc.lastReload.Store(&now)
+
+	return nil
 }
 
 // TODO : unit tests
@@ -2799,7 +2824,7 @@ func (qc *ClusteredCoordinator) RegisterRouter(ctx context.Context, r *topology.
 func (qc *ClusteredCoordinator) PrepareClient(nconn net.Conn, pt port.RouterPortType) (rclient.RouterClient, error) {
 	cl := rclient.NewPsqlClient(nconn, pt, false, "")
 
-	tlsconfig := qc.tlsconfig
+	tlsconfig := qc.tlsconfig.Load()
 	if pt == port.UnixSocketPortType {
 		tlsconfig = nil
 	}
@@ -2826,7 +2851,7 @@ func (qc *ClusteredCoordinator) PrepareClient(nconn net.Conn, pt port.RouterPort
 
 	// match client to frontend rule
 	key := *route.NewRouteKey(cl.Usr(), cl.DB())
-	frRule, err := qc.rmgr.MatchKeyFrontend(key)
+	frRule, err := (*qc.rmgr.Load()).MatchKeyFrontend(key)
 	if err != nil {
 		for _, msg := range []pgproto3.BackendMessage{
 			&pgproto3.ErrorResponse{
