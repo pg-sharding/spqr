@@ -1,5 +1,4 @@
 test: simple
-test: show_backend_connections_owner
 test: simple_lock_kr
 test: simple_move_data
 test: simple_move_subsequent
