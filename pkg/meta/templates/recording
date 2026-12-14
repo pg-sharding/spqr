@@ -8,21 +8,23 @@
 
 import "github.com/pg-sharding/spqr/pkg/models/spqrerror"
 
-{{ range $method := .Interface.Methods }}{{ if has "//meta:read" $method.Doc -}}
+{{ range $method := .Interface.Methods -}}
+{{ if eq $method.Name "Begin" "Rollback" "Commit" }}{{ continue }}{{ end -}}
+{{ if has "//meta:read" $method.Doc -}}
 	{{ if has "//meta:write" $method.Doc }}{{ fail (printf "method %s cannot be marked both //meta:read and //meta:write" $method.Name) }}{{ end -}}
 {{ else }}
 func (rec *RecordingEntityMgr) {{ $method.Declaration }} {
 {{- if has "//meta:write" $method.Doc }}
 {{- if $method.ReturnsError }}
 	{{- if gt (len $method.Results) 1 }}
-	res, err := rec.recordingSnapshot.{{ $method.Call }}
+	res, err := rec.EntityMgr.{{ $method.Call }}
 	if err != nil {
 		var zero {{ (index $method.Results 0).Type }}
 		return zero, err
 	}
 	return res, rec.appendXRecord("{{ $method.Name }}"{{ range $i, $p := $method.Params }}{{ if gt $i 0 }}, {{ $p.Name }}{{ end }}{{ end }})
 	{{- else }}
-	if err := rec.recordingSnapshot.{{ $method.Call }}; err != nil {
+	if err := rec.EntityMgr.{{ $method.Call }}; err != nil {
 		return err
 	}
 	return rec.appendXRecord("{{ $method.Name }}"{{ range $i, $p := $method.Params }}{{ if gt $i 0 }}, {{ $p.Name }}{{ end }}{{ end }})

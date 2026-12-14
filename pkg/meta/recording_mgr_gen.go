@@ -39,42 +39,42 @@ func (rec *RecordingEntityMgr) AddWorldShard(ctx context.Context, shard *topolog
 }
 
 func (rec *RecordingEntityMgr) AlterDistributedRelation(ctx context.Context, id string, rel *distributions.DistributedRelation) (err error) {
-	if err := rec.recordingSnapshot.AlterDistributedRelation(ctx, id, rel); err != nil {
+	if err := rec.EntityMgr.AlterDistributedRelation(ctx, id, rel); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributedRelation", id, rel)
 }
 
 func (rec *RecordingEntityMgr) AlterDistributedRelationDistributionKey(ctx context.Context, id string, relationFQN *rfqn.RelationFQN, distributionKey []distributions.DistributionKeyEntry) (err error) {
-	if err := rec.recordingSnapshot.AlterDistributedRelationDistributionKey(ctx, id, relationFQN, distributionKey); err != nil {
+	if err := rec.EntityMgr.AlterDistributedRelationDistributionKey(ctx, id, relationFQN, distributionKey); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributedRelationDistributionKey", id, relationFQN, distributionKey)
 }
 
 func (rec *RecordingEntityMgr) AlterDistributedRelationSchema(ctx context.Context, id string, relationFQN *rfqn.RelationFQN, schemaName string) (err error) {
-	if err := rec.recordingSnapshot.AlterDistributedRelationSchema(ctx, id, relationFQN, schemaName); err != nil {
+	if err := rec.EntityMgr.AlterDistributedRelationSchema(ctx, id, relationFQN, schemaName); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributedRelationSchema", id, relationFQN, schemaName)
 }
 
 func (rec *RecordingEntityMgr) AlterDistributionAttach(ctx context.Context, id string, rels []*distributions.DistributedRelation) (err error) {
-	if err := rec.recordingSnapshot.AlterDistributionAttach(ctx, id, rels); err != nil {
+	if err := rec.EntityMgr.AlterDistributionAttach(ctx, id, rels); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributionAttach", id, rels)
 }
 
 func (rec *RecordingEntityMgr) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) (err error) {
-	if err := rec.recordingSnapshot.AlterDistributionDetach(ctx, id, relationFQN); err != nil {
+	if err := rec.EntityMgr.AlterDistributionDetach(ctx, id, relationFQN); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterDistributionDetach", id, relationFQN)
 }
 
 func (rec *RecordingEntityMgr) AlterReferenceRelationStorage(ctx context.Context, relationFQN *rfqn.RelationFQN, shs []string) (err error) {
-	if err := rec.recordingSnapshot.AlterReferenceRelationStorage(ctx, relationFQN, shs); err != nil {
+	if err := rec.EntityMgr.AlterReferenceRelationStorage(ctx, relationFQN, shs); err != nil {
 		return err
 	}
 	return rec.appendXRecord("AlterReferenceRelationStorage", relationFQN, shs)
@@ -105,18 +105,8 @@ func (rec *RecordingEntityMgr) BatchMoveKeyRange(ctx context.Context, req *kr.Ba
 	return
 }
 
-func (rec *RecordingEntityMgr) Begin(ctx context.Context) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "Begin is not supported in a transaction")
-	return
-}
-
 func (rec *RecordingEntityMgr) BeginTran(ctx context.Context) (mp1 *transaction.MetaTransaction, err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "BeginTran is not supported in a transaction")
-	return
-}
-
-func (rec *RecordingEntityMgr) Commit(ctx context.Context) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "Commit is not supported in a transaction")
 	return
 }
 
@@ -136,14 +126,14 @@ func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRan
 }
 
 func (rec *RecordingEntityMgr) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, e []*rrelation.AutoIncrementEntry) (err error) {
-	if err := rec.recordingSnapshot.CreateReferenceRelation(ctx, r, e); err != nil {
+	if err := rec.EntityMgr.CreateReferenceRelation(ctx, r, e); err != nil {
 		return err
 	}
 	return rec.appendXRecord("CreateReferenceRelation", r, e)
 }
 
 func (rec *RecordingEntityMgr) CreateUniqueIndex(ctx context.Context, dsID string, idx *distributions.UniqueIndex) (err error) {
-	if err := rec.recordingSnapshot.CreateUniqueIndex(ctx, dsID, idx); err != nil {
+	if err := rec.EntityMgr.CreateUniqueIndex(ctx, dsID, idx); err != nil {
 		return err
 	}
 	return rec.appendXRecord("CreateUniqueIndex", dsID, idx)
@@ -155,7 +145,7 @@ func (rec *RecordingEntityMgr) DropBalancerTask(ctx context.Context) (err error)
 }
 
 func (rec *RecordingEntityMgr) DropDistribution(ctx context.Context, id string) (err error) {
-	if err := rec.recordingSnapshot.DropDistribution(ctx, id); err != nil {
+	if err := rec.EntityMgr.DropDistribution(ctx, id); err != nil {
 		return err
 	}
 	return rec.appendXRecord("DropDistribution", id)
@@ -187,7 +177,7 @@ func (rec *RecordingEntityMgr) DropRedistributeTask(ctx context.Context, id stri
 }
 
 func (rec *RecordingEntityMgr) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (err error) {
-	if err := rec.recordingSnapshot.DropReferenceRelation(ctx, relationFQN); err != nil {
+	if err := rec.EntityMgr.DropReferenceRelation(ctx, relationFQN); err != nil {
 		return err
 	}
 	return rec.appendXRecord("DropReferenceRelation", relationFQN)
@@ -204,7 +194,7 @@ func (rec *RecordingEntityMgr) DropShard(ctx context.Context, id string) (err er
 }
 
 func (rec *RecordingEntityMgr) DropUniqueIndex(ctx context.Context, idxID string) (err error) {
-	if err := rec.recordingSnapshot.DropUniqueIndex(ctx, idxID); err != nil {
+	if err := rec.EntityMgr.DropUniqueIndex(ctx, idxID); err != nil {
 		return err
 	}
 	return rec.appendXRecord("DropUniqueIndex", idxID)
@@ -246,7 +236,7 @@ func (rec *RecordingEntityMgr) RegisterRouter(ctx context.Context, r *topology.R
 }
 
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {
-	if err := rec.recordingSnapshot.RenameKeyRange(ctx, krid, kridNew); err != nil {
+	if err := rec.EntityMgr.RenameKeyRange(ctx, krid, kridNew); err != nil {
 		return err
 	}
 	return rec.appendXRecord("RenameKeyRange", krid, kridNew)
@@ -259,11 +249,6 @@ func (rec *RecordingEntityMgr) ResetMigration(ctx context.Context, name string) 
 
 func (rec *RecordingEntityMgr) RetryMoveTaskGroup(ctx context.Context, id string, nowait bool, icpCH icp.ICPContextHolder) (err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RetryMoveTaskGroup is not supported in a transaction")
-	return
-}
-
-func (rec *RecordingEntityMgr) Rollback(ctx context.Context) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "Rollback is not supported in a transaction")
 	return
 }
 
