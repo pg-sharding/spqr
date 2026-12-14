@@ -6,10 +6,8 @@ import (
 	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
 )
 
-type recordingSnapshot = EntityMgr
-
 type RecordingEntityMgr struct {
-	recordingSnapshot
+	EntityMgr
 
 	mu       sync.Mutex
 	xrecords []*mtran.XRecord
@@ -19,8 +17,8 @@ var _ EntityMgr = &RecordingEntityMgr{}
 
 func NewRecordingEntityMgr(mgr EntityMgr) *RecordingEntityMgr {
 	return &RecordingEntityMgr{
-		recordingSnapshot: mgr,
-		xrecords:          make([]*mtran.XRecord, 0),
+		EntityMgr: mgr,
+		xrecords:  make([]*mtran.XRecord, 0),
 	}
 }
 

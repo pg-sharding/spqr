@@ -69,7 +69,7 @@ func (s *ConsoleSession) Commit(ctx context.Context) error {
 	s.inTx = false
 
 	xrecords := txMgr.XRecords()
-	if err := txMgr.recordingSnapshot.Commit(ctx); err != nil {
+	if err := txMgr.EntityMgr.Commit(ctx); err != nil {
 		return err
 	}
 
@@ -85,7 +85,7 @@ func (s *ConsoleSession) Rollback(ctx context.Context) error {
 
 	txMgr := s.txMgr
 
-	if err := txMgr.recordingSnapshot.Rollback(ctx); err != nil {
+	if err := txMgr.EntityMgr.Rollback(ctx); err != nil {
 		return err
 	}
 	s.txMgr = nil
