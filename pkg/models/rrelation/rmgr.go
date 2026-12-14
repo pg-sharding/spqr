@@ -7,9 +7,11 @@ import (
 )
 
 type ReferenceRelationMgr interface {
+	//meta:passthrough
 	ListReferenceRelations(ctx context.Context) ([]*ReferenceRelation, error)
 	//meta:write
 	CreateReferenceRelation(ctx context.Context, r *ReferenceRelation, e []*AutoIncrementEntry) error
+	//meta:passthrough
 	GetReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (*ReferenceRelation, error)
 	//meta:write
 	DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error

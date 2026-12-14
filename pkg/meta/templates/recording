@@ -1,32 +1,40 @@
 // gowrap template for RecordingEntityMgr method wrappers.
 //
-// Generates a wrapper method for every EntityMgr method marked with the
-// //meta:write doc-comment. The wrapper calls the underlying manager and,
-// only if the call succeeded, records the operation as an XRecord so it can
-// be replayed on commit.
-//
-// The struct itself (RecordingEntityMgr) lives in recording_mgr.go.
+// //meta:write methods record successful operations for replay on commit.
+// //meta:passthrough methods delegate to the snapshot without recording.
+// Unmarked methods are rejected without calling the snapshot.
 //
 // Regenerate with: make recordingmgrgen
-{{ range $method := .Interface.Methods }}{{ if has "//meta:write" $method.Doc }}
+
+import "github.com/pg-sharding/spqr/pkg/models/spqrerror"
+
+{{ range $method := .Interface.Methods }}{{ if ne $method.Name "XRecords" }}
 func (rec *RecordingEntityMgr) {{ $method.Declaration }} {
+{{- if has "//meta:passthrough" $method.Doc }}
+	{{ if $method.Results }}return {{ end }}rec.mgr.{{ $method.Call }}
+{{- else if has "//meta:write" $method.Doc }}
 {{- if $method.ReturnsError }}
 	{{- if gt (len $method.Results) 1 }}
-	res, err := rec.EntityMgr.{{ $method.Call }}
+	res, err := rec.mgr.{{ $method.Call }}
 	if err != nil {
 		var zero {{ (index $method.Results 0).Type }}
 		return zero, err
 	}
 	return res, rec.appendXRecord("{{ $method.Name }}"{{ range $i, $p := $method.Params }}{{ if gt $i 0 }}, {{ $p.Name }}{{ end }}{{ end }})
 	{{- else }}
-	if err := rec.EntityMgr.{{ $method.Call }}; err != nil {
+	if err := rec.mgr.{{ $method.Call }}; err != nil {
 		return err
 	}
 	return rec.appendXRecord("{{ $method.Name }}"{{ range $i, $p := $method.Params }}{{ if gt $i 0 }}, {{ $p.Name }}{{ end }}{{ end }})
 	{{- end }}
 {{- else }}
-	{{- /* writes must return error; fail loudly at generation time */ -}}
 	{{- fail (printf "method %s is marked //meta:write but does not return error" $method.Name) }}
+{{- end }}
+{{- else if $method.ReturnsError }}
+	{{ (last $method.Results).Name }} = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "{{ $method.Name }} is not supported in a transaction")
+	return
+{{- else }}
+	{{- fail (printf "method %s must return error or be marked //meta:passthrough" $method.Name) }}
 {{- end }}
 }
 {{ end }}{{ end }}

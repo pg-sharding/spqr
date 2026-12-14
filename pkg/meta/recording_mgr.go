@@ -6,10 +6,8 @@ import (
 	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
 )
 
-// The per-method wrappers are generated into recording_mgr_gen.go from
-// the //meta:write markers; regenerate with `make recordingmgrgen`.
 type RecordingEntityMgr struct {
-	EntityMgr
+	mgr EntityMgr
 
 	mu       sync.Mutex
 	xrecords []*mtran.XRecord
@@ -19,8 +17,8 @@ var _ EntityMgr = &RecordingEntityMgr{}
 
 func NewRecordingEntityMgr(mgr EntityMgr) *RecordingEntityMgr {
 	return &RecordingEntityMgr{
-		EntityMgr: mgr,
-		xrecords:  make([]*mtran.XRecord, 0),
+		mgr:      mgr,
+		xrecords: make([]*mtran.XRecord, 0),
 	}
 }
 
