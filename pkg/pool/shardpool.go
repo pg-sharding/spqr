@@ -186,6 +186,9 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 			continue
 		}
 
+		if owner, ok := sh.(shard.ClientOwnerSetter); ok {
+			owner.SetOwnerClientID(uint64(clid))
+		}
 		h.active[sh.ID()] = sh
 		h.reuseCount++
 		h.acquireCount++
@@ -215,6 +218,9 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 		Str("key", shardKey.Name).
 		Str("host", h.host).Uint("id", sh.ID()).
 		Msg("allocated new connections")
+	if owner, ok := sh.(shard.ClientOwnerSetter); ok {
+		owner.SetOwnerClientID(uint64(clid))
+	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -260,6 +266,9 @@ func (h *shardHostPool) Discard(sh shard.ShardHostInstance) error {
 
 	/* acquired tok, release it */
 	h.queue <- struct{}{}
+	if owner, ok := sh.(shard.ClientOwnerSetter); ok {
+		owner.SetOwnerClientID(0)
+	}
 
 	delete(h.active, sh.ID())
 
@@ -299,6 +308,9 @@ func (h *shardHostPool) Put(sh shard.ShardHostInstance) error {
 
 	/* acquired tok, release it */
 	h.queue <- struct{}{}
+	if owner, ok := sh.(shard.ClientOwnerSetter); ok {
+		owner.SetOwnerClientID(0)
+	}
 
 	delete(h.active, sh.ID())
 
