@@ -1349,6 +1349,10 @@ func (rst *RelayStateImpl) PrepareExecutionSlice(ctx context.Context, rm *rmeta.
 				return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "queries with multiple statements cannot reuse an existing plan")
 			}
 
+			if err := rst.Qr.ValidatePlanReuse(ctx, rm); err != nil {
+				return nil, err
+			}
+
 			/* TODO: fix this */
 			prevPlan.SetStmt(rst.qp.Stmt())
 

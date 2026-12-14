@@ -101,6 +101,10 @@ func (qr *LocalQrouter) PlanQuery(_ context.Context, rm *rmeta.RoutingMetadataCo
 	}, nil
 }
 
+func (qr *LocalQrouter) ValidatePlanReuse(_ context.Context, _ *rmeta.RoutingMetadataContext) error {
+	return nil
+}
+
 func (qr *LocalQrouter) SchemaCache() *cache.SchemaCache {
 	return nil
 }
