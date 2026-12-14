@@ -3903,6 +3903,43 @@ func TestExtendedErrorIgnoresUntilSync(t *testing.T) {
 			},
 		},
 	}
+	if !isPurePGTesting() {
+		groups = append(groups, MessageGroup{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN"},
+				&pgproto3.Query{String: "SET LOCAL __spqr__.allow_postprocessing TO true"},
+				&pgproto3.Query{String: "SET LOCAL __spqr__.engine_v2 TO true"},
+				&pgproto3.Parse{Query: "SELECT count(id), id FROM t GROUP BY id"},
+				&pgproto3.Bind{},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Parse{Query: "ROLLBACK"},
+				&pgproto3.Bind{},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.ErrorResponse{
+					Severity:      "ERROR",
+					Code:          spqrerror.SPQR_NOT_IMPLEMENTED,
+					Hint:          "turn __spqr__allow_postprocessing to off to retrieve underlaying data rows",
+					InternalQuery: "SELECT count(id), id FROM t GROUP BY id",
+				},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
+				&pgproto3.ErrorResponse{Severity: "ERROR", Code: spqrerror.PG_ERRCODE_IN_FAILED_SQL_TRANSACTION},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
+			},
+		})
+	}
+
 	for gr, msgroup := range groups {
 		for _, msg := range msgroup.Request {
 			frontend.Send(msg)
@@ -3948,43 +3985,6 @@ func TestExtendedErrorIgnoresUntilSync(t *testing.T) {
 			}
 			assert.Equal(t, msg, retMsg, fmt.Sprintf("group %d iter %d", gr, ind))
 		}
-	}
-	if !isPurePGTesting() {
-		protoTestRunner(t, frontend, []MessageGroup{{
-			Request: []pgproto3.FrontendMessage{
-				&pgproto3.Query{String: "BEGIN"},
-				&pgproto3.Query{String: "SET LOCAL __spqr__.allow_postprocessing TO true"},
-				&pgproto3.Query{String: "SET LOCAL __spqr__.engine_v2 TO true"},
-				&pgproto3.Parse{
-					Query: "SELECT count(id), id FROM t GROUP BY id",
-				},
-					Query: "SELECT count(id), id FROM t GROUP BY id",
-				},
-				&pgproto3.Bind{},
-				&pgproto3.Execute{},
-				&pgproto3.Sync{},
-				&pgproto3.Parse{Query: "ROLLBACK"},
-				&pgproto3.Bind{},
-				&pgproto3.Execute{},
-				&pgproto3.Sync{},
-			},
-			Response: []pgproto3.BackendMessage{
-				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
-				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
-				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
-				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
-				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
-				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
-				&pgproto3.ParseComplete{},
-				&pgproto3.BindComplete{},
-				&pgproto3.ErrorResponse{Severity: "ERROR", Code: spqrerror.SPQR_NOT_IMPLEMENTED},
-				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
-				&pgproto3.ParseComplete{},
-				&pgproto3.BindComplete{},
-				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
-				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
-			},
-		}})
 	}
 }
 
