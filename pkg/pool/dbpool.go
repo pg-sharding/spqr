@@ -361,6 +361,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 		for retry := 0; retry < s.AcquireRetryCount; retry++ {
 			sh, err = s.pool.ConnectionHost(params.Clid, key, host)
 			if err != nil {
+				sh = nil
 				hostToReason[host.Address] = err.Error()
 
 				s.cache.MarkUnmatched(params.Tsa, host.Address, host.AZ, false, err.Error())
@@ -385,7 +386,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 				break
 			} else {
 				spqrlog.Zero.Error().
-					Err(err).
+					Str("reason", "tcp_not_established").
 					Str("host", host.Address).
 					Str("az", host.AZ).
 					Uint("client", params.Clid).
@@ -395,6 +396,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 					/* Uhh, this may be fatal.. */
 					return nil
 				}
+				sh = nil
 			}
 		}
 		/* sh == nil should be equivalent for err != nil check here
