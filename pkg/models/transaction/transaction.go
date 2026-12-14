@@ -20,7 +20,6 @@ type TransactionMgr interface {
 	// Begins transaction in qdb
 	BeginTran(ctx context.Context) (*MetaTransaction, error)
 	// Gets txn batch size
-	//meta:passthrough
 	GetTxnBatchSize() uint16
 
 	Transactional
@@ -29,11 +28,8 @@ type TransactionMgr interface {
 }
 
 type Transactional interface {
-	//meta:passthrough
 	Begin(ctx context.Context) error
-	//meta:passthrough
 	Rollback(ctx context.Context) error
-	//meta:passthrough
 	Commit(ctx context.Context) error
 }
 

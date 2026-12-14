@@ -15,15 +15,12 @@ type Router struct {
 
 type RouterMgr interface {
 	RegisterRouter(ctx context.Context, r *Router) error
-	//meta:passthrough
 	ListRouters(ctx context.Context) ([]*Router, error)
 	UnregisterRouter(ctx context.Context, id string) error
 	SyncRouterMetadata(ctx context.Context, router *Router) error
 	SyncRouterCoordinatorAddress(ctx context.Context, router *Router) error
 	UpdateCoordinator(ctx context.Context, address string) error
-	//meta:passthrough
 	GetCoordinator(ctx context.Context) (string, error)
-	//meta:passthrough
 	GetRouterMetadataHash(ctx context.Context, r *Router) (uint64, error)
 }
 

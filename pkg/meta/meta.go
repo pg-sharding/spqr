@@ -73,21 +73,15 @@ type EntityMgr interface {
 
 	ShareKeyRange(id string) error
 
-	//meta:passthrough
 	QDB() qdb.QDB
-	//meta:passthrough
 	DCStateKeeper() qdb.DCStateKeeper
-	//meta:passthrough
 	Cache() *cache.SchemaCache
 
-	//meta:passthrough
 	StartupFinished() bool
 
-	//meta:passthrough
 	TaskWorkersID() []string
 	TaskState(id string) (*transferworker.TaskGroupWorkerState, error)
 
-	//meta:passthrough
 	Snapshot() EntityMgr
 }
 

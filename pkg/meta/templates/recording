@@ -1,18 +1,30 @@
 // gowrap template for RecordingEntityMgr method wrappers.
 //
 // //meta:write methods record successful operations for replay on commit.
-// //meta:passthrough methods delegate to the snapshot without recording.
-// Unmarked methods are rejected without calling the snapshot.
+// Other methods are rejected by default. Reads, accessors and transaction
+// lifecycle methods in the allowlist delegate to the snapshot.
 //
 // Regenerate with: make recordingmgrgen
 
 import "github.com/pg-sharding/spqr/pkg/models/spqrerror"
 
+{{ $passthrough := list
+    "Begin" "Commit" "Rollback"
+    "Cache" "DCStateKeeper" "QDB" "Snapshot" "StartupFinished" "TaskWorkersID"
+    "CurrVal" "GetAllTaskGroupStatuses" "GetBalancerTask" "GetCoordinator"
+    "GetDistribution" "GetKeyRange" "GetMoveTask" "GetMoveTaskGroup"
+    "GetMoveTaskGroupBoundsCache" "GetReferenceRelation" "GetRelationDistribution"
+    "GetRouterMetadataHash" "GetSequenceRelations" "GetShard" "GetTaskGroupStatus"
+    "GetTwoPhaseTxMetaStorage" "GetTxnBatchSize"
+    "ListAllKeyRanges" "ListDistributionIndexes" "ListDistributions"
+    "ListKeyRangeLocks" "ListKeyRanges" "ListMigrations" "ListMoveTaskGroups"
+    "ListMoveTasks" "ListRedistributeTasks" "ListReferenceRelations"
+    "ListRelationIndexes" "ListRelationSequences" "ListRouters" "ListSequences"
+    "ListShards" "ListUniqueIndexes"
+-}}
 {{ range $method := .Interface.Methods }}{{ if ne $method.Name "XRecords" }}
 func (rec *RecordingEntityMgr) {{ $method.Declaration }} {
-{{- if has "//meta:passthrough" $method.Doc }}
-	{{ if $method.Results }}return {{ end }}rec.mgr.{{ $method.Call }}
-{{- else if has "//meta:write" $method.Doc }}
+{{- if has "//meta:write" $method.Doc }}
 {{- if $method.ReturnsError }}
 	{{- if gt (len $method.Results) 1 }}
 	res, err := rec.mgr.{{ $method.Call }}
@@ -30,11 +42,13 @@ func (rec *RecordingEntityMgr) {{ $method.Declaration }} {
 {{- else }}
 	{{- fail (printf "method %s is marked //meta:write but does not return error" $method.Name) }}
 {{- end }}
+{{- else if has $method.Name $passthrough }}
+	{{ if $method.Results }}return {{ end }}rec.mgr.{{ $method.Call }}
 {{- else if $method.ReturnsError }}
 	{{ (last $method.Results).Name }} = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "{{ $method.Name }} is not supported in a transaction")
 	return
 {{- else }}
-	{{- fail (printf "method %s must return error or be marked //meta:passthrough" $method.Name) }}
+	{{- fail (printf "method %s must return error or be explicitly allowed in the recording template" $method.Name) }}
 {{- end }}
 }
 {{ end }}{{ end }}

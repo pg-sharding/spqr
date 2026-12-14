@@ -24,8 +24,8 @@ import (
 // gowrap template for RecordingEntityMgr method wrappers.
 //
 // //meta:write methods record successful operations for replay on commit.
-// //meta:passthrough methods delegate to the snapshot without recording.
-// Unmarked methods are rejected without calling the snapshot.
+// Other methods are rejected by default. Reads, accessors and transaction
+// lifecycle methods in the allowlist delegate to the snapshot.
 //
 // Regenerate with: make recordingmgrgen
 

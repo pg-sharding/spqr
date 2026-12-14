@@ -72,7 +72,6 @@ const (
 type MigrationJournal interface {
 	SetMigration(ctx context.Context, name, value string) error
 	ResetMigration(ctx context.Context, name string) error
-	//meta:passthrough
 	ListMigrations(ctx context.Context) (map[string]string, error)
 }
 
