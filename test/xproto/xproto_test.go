@@ -7611,10 +7611,21 @@ func TestPostProcess(t *testing.T) {
 					String: "SET LOCAL __spqr__.engine_v2 TO true",
 				},
 				&pgproto3.Query{
-					String: "INSERT INTO t (id) VALUES (1), (11), (1000)",
+					String: "INSERT INTO t (id) VALUES (1), (2), (11), (12), (1000), (1001), (2000)",
 				},
 				&pgproto3.Parse{
 					Query: "SELECT SUM(id) FROM t WHERE $1",
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("true")},
+				},
+				&pgproto3.Describe{
+					ObjectType: 'P',
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Parse{
+					Query: "SELECT COUNT(1) FROM t WHERE $1",
 				},
 				&pgproto3.Bind{
 					Parameters: [][]byte{[]byte("true")},
@@ -7664,7 +7675,28 @@ func TestPostProcess(t *testing.T) {
 					},
 				},
 				&pgproto3.DataRow{
-					Values: [][]byte{[]byte("1012")},
+					Values: [][]byte{[]byte("4027")},
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SELECT 1"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("count"),
+							DataTypeOID:  catalog.INT8OID,
+							DataTypeSize: 8,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("7")},
 				},
 				&pgproto3.CommandComplete{
 					CommandTag: []byte("SELECT 1"),
