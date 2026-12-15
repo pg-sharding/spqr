@@ -187,11 +187,53 @@ QUERY:  SELECT SUM(DISTINCT length(i)) FROM r_pp;
 SELECT count(DISTINCT id) AS n FROM r_pp;
 ERROR:  in-router postprocessing for DISTINCT aggregate is not supported
 QUERY:  SELECT count(DISTINCT id) AS n FROM r_pp;
--- should be rejected in router
-SELECT count(id), i FROM r_pp GROUP BY i;
+INSERT INTO r_pp(i) VALUES('a'),('a');
+NOTICE: send query to shard(s) : sh1
+SELECT count(*), i FROM r_pp GROUP BY i;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ count | i 
+-------+---
+     1 | d
+     3 | a
+     1 | l
+     1 | f
+     1 | o
+     1 | m
+     1 | e
+     1 | b
+     1 | p
+     1 | g
+     1 | k
+     1 | c
+     1 | h
+(13 rows)
+
+INSERT INTO r_pp(i, id) VALUES('a', 1), ('a', 2), ('a', 2);
+NOTICE: send query to shard(s) : sh1
+SELECT count(*), i, id FROM r_pp WHERE id > 0 GROUP BY i, id;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ count | i | id 
+-------+---+----
+     1 | a |  1
+     2 | a |  2
+(2 rows)
+
+SELECT count(*), id, i FROM r_pp WHERE id > 0 GROUP BY id, i;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ count | id | i 
+-------+----+---
+     1 |  1 | a
+     2 |  2 | a
+(2 rows)
+
+SELECT DISTINCT count(*) FROM r_pp GROUP BY i;
 ERROR:  in-router postprocessing for GROUP BY aggregate is not yet supported
 HINT:  turn __spqr__allow_postprocessing to off to retrieve underlaying data rows
-QUERY:  SELECT count(id), i FROM r_pp GROUP BY i;
+QUERY:  SELECT DISTINCT count(*) FROM r_pp GROUP BY i;
+SELECT count(*), id FROM r_pp GROUP BY id;
+ERROR:  in-router postprocessing for GROUP BY aggregate is not yet supported
+HINT:  turn __spqr__allow_postprocessing to off to retrieve underlaying data rows
+QUERY:  SELECT count(*), id FROM r_pp GROUP BY id;
 CREATE TABLE r_p(i TEXT, id INT);
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
