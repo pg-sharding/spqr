@@ -73,14 +73,14 @@ type MemQDB struct {
 
 	backupPath        string
 	activeTransaction uuid.UUID
-	/* caches */
+	extensions        map[string]memqdbExtension
 }
 
 var _ XQDB = &MemQDB{}
 var _ DCStateKeeper = &MemQDB{}
 
 func NewMemQDB(backupPath string) (*MemQDB, error) {
-	return &MemQDB{
+	q := &MemQDB{
 		State: &MemQDBState{
 			Freq:                        map[string]bool{},
 			Krs:                         map[string]*internalKeyRange{},
@@ -110,7 +110,9 @@ func NewMemQDB(backupPath string) (*MemQDB, error) {
 		},
 
 		backupPath: backupPath,
-	}, nil
+	}
+	q.extensions = q.memqdbExtensions()
+	return q, nil
 }
 
 type memQDBStateTxDataOnly struct {
@@ -1839,21 +1841,21 @@ type memqdbExtension interface {
 }
 
 type memMap[T any] struct {
-	m      map[string]T
+	m      func() map[string]T
 	decode func(any) (T, error)
 }
 
-func typedMap[T any](m map[string]T, decode func(any) (T, error)) memqdbExtension {
+func typedMap[T any](m func() map[string]T, decode func(any) (T, error)) memqdbExtension {
 	return memMap[T]{m: m, decode: decode}
 }
 
 func (e memMap[T]) exists(key string) bool {
-	_, ok := e.m[key]
+	_, ok := e.m()[key]
 	return ok
 }
 
 func (e memMap[T]) delete(key string) Command {
-	return NewDeleteCommand(e.m, key)
+	return NewDeleteCommand(e.m(), key)
 }
 
 func (e memMap[T]) put(key string, value any) (Command, error) {
@@ -1861,7 +1863,7 @@ func (e memMap[T]) put(key string, value any) (Command, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NewUpdateCommand(e.m, key, v), nil
+	return NewUpdateCommand(e.m(), key, v), nil
 }
 
 func passValue[T any](value any) (T, error) {
@@ -1887,19 +1889,19 @@ func lockFromBool(value any) (*sync.RWMutex, error) {
 
 func (q *MemQDB) memqdbExtensions() map[string]memqdbExtension {
 	return map[string]memqdbExtension{
-		MapRelationDistribution: typedMap(q.State.RelationDistribution, passValue[string]),
-		MapDistributions:        typedMap(q.State.Distributions, passValue[*Distribution]),
-		MapKrs:                  typedMap(q.State.Krs, passValue[*internalKeyRange]),
-		MapFreq:                 typedMap(q.State.Freq, passValue[bool]),
-		MapLocks:                typedMap(q.State.Locks, lockFromBool),
-		MapKrVersions:           typedMap(q.State.KrVersions, passValue[int]),
-		MapSequences:            typedMap(q.State.Sequences, passValue[bool]),
-		MapSequenceToValues:     typedMap(q.State.SequenceToValues, passValue[int64]),
+		MapRelationDistribution: typedMap(func() map[string]string { return q.State.RelationDistribution }, passValue[string]),
+		MapDistributions:        typedMap(func() map[string]*Distribution { return q.State.Distributions }, passValue[*Distribution]),
+		MapKrs:                  typedMap(func() map[string]*internalKeyRange { return q.State.Krs }, passValue[*internalKeyRange]),
+		MapFreq:                 typedMap(func() map[string]bool { return q.State.Freq }, passValue[bool]),
+		MapLocks:                typedMap(func() map[string]*sync.RWMutex { return q.State.Locks }, lockFromBool),
+		MapKrVersions:           typedMap(func() map[string]int { return q.State.KrVersions }, passValue[int]),
+		MapSequences:            typedMap(func() map[string]bool { return q.State.Sequences }, passValue[bool]),
+		MapSequenceToValues:     typedMap(func() map[string]int64 { return q.State.SequenceToValues }, passValue[int64]),
 	}
 }
 
 func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, error) {
-	extensions := q.memqdbExtensions()
+	extensions := q.extensions
 	memOperations := make([]Command, 0, len(operations))
 	for _, stmt := range operations {
 		ext, ok := extensions[stmt.Extension]
