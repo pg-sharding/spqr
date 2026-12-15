@@ -796,7 +796,7 @@ func getRefTableCols(ctx context.Context, db datatransfers.Queryable, relationFQ
 		ON a.attrelid = i.indrelid 
 		AND a.attnum = ANY(i.indkey)
 	WHERE i.indrelid = $1::regclass
-  		AND i.indisprimary;
+  		AND i.indisprimary OR i.indisunique;
 `,
 		relationFQN.String())
 	if err != nil {
