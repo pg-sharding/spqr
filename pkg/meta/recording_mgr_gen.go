@@ -120,9 +120,11 @@ func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distr
 	return
 }
 
-func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (qa1 []qdb.QdbStatement, err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "CreateKeyRange is not supported in a transaction")
-	return
+func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
+	if err := rec.EntityMgr.CreateKeyRange(ctx, kr); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateKeyRange", kr)
 }
 
 func (rec *RecordingEntityMgr) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, e []*rrelation.AutoIncrementEntry) (err error) {
@@ -233,13 +235,6 @@ func (rec *RecordingEntityMgr) RedistributeKeyRange(ctx context.Context, req *kr
 func (rec *RecordingEntityMgr) RegisterRouter(ctx context.Context, r *topology.Router) (err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RegisterRouter is not supported in a transaction")
 	return
-}
-
-func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
-	if err := rec.EntityMgr.CreateKeyRange(ctx, kr); err != nil {
-		return err
-	}
-	return rec.appendXRecord("CreateKeyRange", kr)
 }
 
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {
