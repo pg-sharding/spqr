@@ -165,6 +165,9 @@ func (srv *ShardServer) PrefetchUntilCommandComplete(_ kr.ShardKey) error {
 		if err != nil {
 			return err
 		}
+		if resp, ok := msg.(*pgproto3.ErrorResponse); ok {
+			return shardError(resp)
+		}
 
 		cpQ, err := xproto.CopyBackendMsg(msg)
 		if err != nil {

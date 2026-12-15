@@ -832,6 +832,102 @@ func TestExecuteMaxRows(t *testing.T) {
 				},
 			},
 		},
+
+		/*single shard*/
+		{
+			CheckCodeOnly: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN"},
+				&pgproto3.Query{
+					String: "INSERT INTO test_3col_table (i, j) VALUES (12, 0)",
+				},
+
+				&pgproto3.Parse{
+					Query: "UPDATE test_3col_table SET j = $1 / j WHERE i = 12",
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("2")},
+				},
+				&pgproto3.Flush{},
+				&pgproto3.Execute{MaxRows: 1},
+
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("1")},
+				},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{String: "ROLLBACK"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.ErrorResponse{
+					Severity: "ERROR",
+					Code:     "22012",
+				},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
+
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+
+		/* multishard */
+		{
+			CheckCodeOnly: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN"},
+				&pgproto3.Query{String: "SET LOCAL __spqr__.engine_v2 TO true"},
+				&pgproto3.Query{
+					String: "INSERT INTO test_3col_table (i, j) VALUES (1, 1)",
+				},
+				&pgproto3.Query{
+					String: "INSERT INTO test_3col_table (i, j) VALUES (12, 0)",
+				},
+
+				&pgproto3.Parse{
+					Query: "UPDATE test_3col_table SET j = $1 / j",
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("2")},
+				},
+				&pgproto3.Flush{},
+				&pgproto3.Execute{MaxRows: 1},
+
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("1")},
+				},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{String: "ROLLBACK"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.ErrorResponse{
+					Severity: "ERROR",
+					Code:     "22012",
+				},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
+
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
 	}
 
 	assert.NoError(t, conn.SetDeadline(time.Now().Add(30*time.Second)))
