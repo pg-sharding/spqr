@@ -1835,7 +1835,6 @@ func (q *MemQDB) CurrVal(_ context.Context, seqName string) (int64, error) {
 }
 
 type memqdbExtension interface {
-	exists(key string) bool
 	delete(key string) Command
 	put(key string, value any) (Command, error)
 }
@@ -1847,11 +1846,6 @@ type memMap[T any] struct {
 
 func typedMap[T any](m func() map[string]T, decode func(any) (T, error)) memqdbExtension {
 	return memMap[T]{m: m, decode: decode}
-}
-
-func (e memMap[T]) exists(key string) bool {
-	_, ok := e.m()[key]
-	return ok
 }
 
 func (e memMap[T]) delete(key string) Command {
