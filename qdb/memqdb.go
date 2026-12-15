@@ -351,7 +351,12 @@ func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSta
 		}
 	}
 
-	return q.createKeyRangeQdbStatements(keyRange)
+	commands, err := q.createKeyRangeQdbStatements(keyRange)
+	if err != nil {
+		return nil, err
+	}
+	commands[0].onConflict = spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range %v already present in qdb", keyRange.KeyRangeID)
+	return commands, nil
 }
 
 func (q *MemQDB) GetKeyRange(_ context.Context, id string) (*KeyRange, error) {
@@ -730,6 +735,14 @@ func (q *MemQDB) AddRouter(_ context.Context, r *Router) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	if _, ok := q.State.Routers[r.ID]; ok {
+		return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router id %s already exists", r.ID)
+	}
+	for _, router := range q.State.Routers {
+		if router.Address == r.Address {
+			return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router with address %s already exists", r.Address)
+		}
+	}
 	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Routers, r.ID, r))
 }
 
@@ -876,6 +889,9 @@ func (q *MemQDB) DropShard(_ context.Context, id string) error {
 func (q *MemQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if _, ok := q.State.ReferenceRelations[r.TableName]; ok {
+		return fmt.Errorf("reference relation %s already exists", r.TableName)
+	}
 	q.State.ReferenceRelations[r.TableName] = r
 	return nil
 }
@@ -942,8 +958,6 @@ func (q *MemQDB) ListReferenceRelations(_ context.Context) ([]*ReferenceRelation
 // TODO : unit tests
 func (q *MemQDB) CreateDistribution(_ context.Context, distribution *Distribution) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Interface("distribution", distribution).Msg("memqdb: add distribution")
-	q.mu.Lock()
-	defer q.mu.Unlock()
 	commands := make([]QdbStatement, 0, len(distribution.Relations)+1)
 	commands = append(commands, NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions))
 	for _, r := range distribution.Relations {
@@ -1255,6 +1269,9 @@ func (q *MemQDB) CreateUniqueIndex(_ context.Context, idx *UniqueIndex) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	if _, ok := q.State.UniqueIndexes[idx.ID]; ok {
+		return fmt.Errorf("unique index with ID %q already exists", idx.ID)
+	}
 	ds, ok := q.State.Distributions[idx.DistributionId]
 	if !ok {
 		return fmt.Errorf("cannot create unique index: distribution \"%s\" not found", idx.DistributionId)
