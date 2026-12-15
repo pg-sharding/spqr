@@ -44,6 +44,8 @@ SELECT count(DISTINCT id) AS n FROM r_pp;
 
 INSERT INTO r_pp(i) VALUES('a'),('a');
 SELECT count(*), i FROM r_pp GROUP BY i;
+-- test group by with distribution column fast path
+SELECT i, COUNT(*) FROM r_pp GROUP BY i HAVING COUNT(*) > 1;
 INSERT INTO r_pp(i, id) VALUES('a', 1), ('a', 2), ('a', 2);
 SELECT count(*), i, id FROM r_pp WHERE id > 0 GROUP BY i, id;
 SELECT count(*), id, i FROM r_pp WHERE id > 0 GROUP BY id, i;
