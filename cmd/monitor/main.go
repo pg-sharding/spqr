@@ -696,9 +696,9 @@ func checkRefOnShard(ctx context.Context, shardId string, shardData *config.Data
 	var conn *pgx.Conn
 	var err error
 	if routerHost != "" {
-		conn, err = connectRouter(ctx, "prefer-standby", shardConn)
+		conn, err = connectRouter(ctx, config.TargetSessionAttrsRW, shardConn)
 	} else {
-		conn, err = connectWithTSA(ctx, shardConn, "prefer-standby")
+		conn, err = connectWithTSA(ctx, shardConn, config.TargetSessionAttrsRW)
 	}
 	if err != nil {
 		return err
@@ -796,7 +796,7 @@ func getRefTableCols(ctx context.Context, db datatransfers.Queryable, relationFQ
 		ON a.attrelid = i.indrelid 
 		AND a.attnum = ANY(i.indkey)
 	WHERE i.indrelid = $1::regclass
-  		AND i.indisprimary OR i.indisunique;
+  		AND (i.indisprimary OR i.indisunique);
 `,
 		relationFQN.String())
 	if err != nil {
