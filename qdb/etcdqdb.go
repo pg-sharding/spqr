@@ -252,6 +252,17 @@ func (q *EtcdQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSt
 	if err != nil {
 		return nil, err
 	}
+<<<<<<< HEAD
+=======
+	respKR := make([]QdbStatement, 2, 3)
+	resp, err := NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
+	if err != nil {
+		return nil, err
+	}
+	resp.onConflict = spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range %v already present in qdb", keyRange.KeyRangeID)
+	respKR[0] = *resp
+
+>>>>>>> a1916ac4d (move)
 	meta, err := json.Marshal(KeyRangeMeta{Version: 1, UpdatedAt: time.Now(), ModifiedBy: "etcdqdb_create"})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create key range: failed to marshal metadata: %s", err)
@@ -930,38 +941,37 @@ func (q *EtcdQDB) AddRouter(ctx context.Context, r *Router) error {
 		Str("state", string(r.State)).
 		Msg("etcdqdb: add router")
 
-	getResp, err := q.cli.Get(ctx, routerNodePath(r.ID))
-	if err != nil {
-		return err
-	}
-	if len(getResp.Kvs) != 0 {
-		return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router id %s already exists", r.ID)
-	}
-
-	routers, err := q.ListRouters(ctx)
-	if err != nil {
-		return err
-	}
-	for _, router := range routers {
-		if router.Address == r.Address {
-			return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router with address %s already exists", r.Address)
-		}
-	}
-
 	bts, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
-	resp, err := q.cli.Put(ctx, routerNodePath(r.ID), string(bts))
-	if err != nil {
-		return err
+	key := routerNodePath(r.ID)
+	for {
+		routers, err := q.cli.Get(ctx, routersNamespace, clientv3.WithPrefix())
+		if err != nil {
+			return err
+		}
+		for _, kv := range routers.Kvs {
+			var router Router
+			if err := json.Unmarshal(kv.Value, &router); err != nil {
+				return err
+			}
+			if string(kv.Key) == key {
+				return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router id %s already exists", r.ID)
+			}
+			if router.Address == r.Address {
+				return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router with address %s already exists", r.Address)
+			}
+		}
+		// A concurrent registration under another ID can claim the same address.
+		resp, err := q.cli.Txn(ctx).If(
+			clientv3util.KeyMissing(key),
+			clientv3.Compare(clientv3.ModRevision(routersNamespace), "<", routers.Header.Revision+1).WithPrefix(),
+		).Then(clientv3.OpPut(key, string(bts))).Commit()
+		if err != nil || resp.Succeeded {
+			return err
+		}
 	}
-
-	spqrlog.Zero.Debug().
-		Interface("response", resp).
-		Msg("etcdqdb: put router to qdb")
-
-	return nil
 }
 
 // TODO : unit tests
@@ -1290,12 +1300,16 @@ func (q *EtcdQDB) CreateReferenceRelation(ctx context.Context, r *ReferenceRelat
 	if err != nil {
 		return err
 	}
-	resp, err := q.cli.Put(ctx, referenceRelationNodePath(&rfqn.RelationFQN{
+	key := referenceRelationNodePath(&rfqn.RelationFQN{
 		RelationName: r.TableName,
 		SchemaName:   r.SchemaName,
-	}), string(rrJson))
+	})
+	resp, err := q.cli.Txn(ctx).If(clientv3util.KeyMissing(key)).Then(clientv3.OpPut(key, string(rrJson))).Commit()
 	if err != nil {
 		return err
+	}
+	if !resp.Succeeded {
+		return fmt.Errorf("reference relation %s already exists", r.TableName)
 	}
 
 	spqrlog.Zero.Trace().
@@ -1455,7 +1469,16 @@ func (q *EtcdQDB) ListReferenceRelations(ctx context.Context) ([]*ReferenceRelat
 // ==============================================================================
 
 // TODO : unit tests
-func (q *EtcdQDB) CreateDistribution(_ context.Context, distribution *Distribution) ([]QdbStatement, error) {
+func (q *EtcdQDB) CreateDistribution(ctx context.Context, distribution *Distribution) ([]QdbStatement, error) {
+	statements, err := q.putDistribution(ctx, distribution)
+	if err != nil {
+		return nil, err
+	}
+	statements[0].onConflict = ErrDistributionExists
+	return statements, nil
+}
+
+func (q *EtcdQDB) putDistribution(_ context.Context, distribution *Distribution) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", distribution.ID).
 		Msg("etcdqdb: add distribution")
@@ -1604,7 +1627,7 @@ func (q *EtcdQDB) AlterDistributionAttach(ctx context.Context, id string, rels [
 		}
 	}
 
-	if operations, err := q.CreateDistribution(ctx, distribution); err != nil {
+	if operations, err := q.putDistribution(ctx, distribution); err != nil {
 		return err
 	} else {
 		return q.ExecNoTransaction(ctx, operations)
@@ -1630,7 +1653,7 @@ func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relati
 
 	delete(distribution.Relations, relation.RelationName)
 	var operations []QdbStatement
-	if operations, err = q.CreateDistribution(ctx, distribution); err != nil {
+	if operations, err = q.putDistribution(ctx, distribution); err != nil {
 		return err
 	}
 	if err = q.ExecNoTransaction(ctx, operations); err != nil {
@@ -1665,7 +1688,7 @@ func (q *EtcdQDB) AlterDistributedRelation(ctx context.Context, id string, rel *
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", rel.Name, ds.ID, id)
 	}
 
-	if operations, err := q.CreateDistribution(ctx, distribution); err != nil {
+	if operations, err := q.putDistribution(ctx, distribution); err != nil {
 		return err
 	} else {
 		return q.ExecNoTransaction(ctx, operations)
@@ -1697,7 +1720,7 @@ func (q *EtcdQDB) AlterDistributedRelationSchema(ctx context.Context, id string,
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", relationFQN.String(), ds.ID, id)
 	}
 
-	if operations, err := q.CreateDistribution(ctx, distribution); err != nil {
+	if operations, err := q.putDistribution(ctx, distribution); err != nil {
 		return err
 	} else {
 		return q.ExecNoTransaction(ctx, operations)
@@ -1777,7 +1800,7 @@ func (q *EtcdQDB) AlterDistributedRelationDistributionKey(ctx context.Context, i
 			"relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", relationFQN, ds.ID, id)
 	}
 
-	if operations, err := q.CreateDistribution(ctx, distribution); err != nil {
+	if operations, err := q.putDistribution(ctx, distribution); err != nil {
 		return err
 	} else {
 		return q.ExecNoTransaction(ctx, operations)
@@ -1919,7 +1942,7 @@ func (q *EtcdQDB) CreateUniqueIndex(ctx context.Context, idx *UniqueIndex) error
 	if err != nil {
 		return err
 	}
-	dsCommand, err := q.CreateDistribution(ctx, ds)
+	dsCommand, err := q.putDistribution(ctx, ds)
 	if err != nil {
 		return err
 	}
@@ -1980,7 +2003,7 @@ func (q *EtcdQDB) DropUniqueIndex(ctx context.Context, id string) error {
 		return err
 	}
 
-	dsCommand, err := q.CreateDistribution(ctx, ds)
+	dsCommand, err := q.putDistribution(ctx, ds)
 	if err != nil {
 		return err
 	}

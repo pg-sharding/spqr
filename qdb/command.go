@@ -48,10 +48,15 @@ type UpdateCommand[T any] struct {
 	value     T
 	prevValue T
 	present   bool
+
+	onConflict error
 }
 
 func (c *UpdateCommand[T]) Do() error {
 	c.prevValue, c.present = c.m[c.key]
+	if c.present && c.onConflict != nil {
+		return c.onConflict
+	}
 	c.m[c.key] = c.value
 	return nil
 }
