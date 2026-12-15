@@ -15,6 +15,7 @@ Feature: spqr-monitor test
     CREATE KEY RANGE krid1 FROM 1 ROUTE TO sh1 FOR DISTRIBUTION ds1;
     ALTER DISTRIBUTION ds1 ATTACH RELATION xMove DISTRIBUTION KEY w_id;
     ALTER DISTRIBUTION ds1 ATTACH RELATION xMove2 DISTRIBUTION KEY w_id;
+    CREATE REFERENCE TABLE ref_t ON sh1, sh2;
     """
     Then command return code should be "0"
 
@@ -1329,4 +1330,34 @@ Feature: spqr-monitor test
     And command output should match regexp
     """
     0;OK
+    """
+
+  Scenario: spqr-monitor check-ref works on router with shard_data credentials with corruptions
+    When I run SQL on host "router"
+    """
+    CREATE TABLE ref_t(id BIGINT PRIMARY KEY, data text);
+    INSERT INTO ref_t(id, data) VALUES (1, 'common row');
+    """
+    Then command return code should be "0"
+    When I run SQL on host "shard1"
+    """
+    INSERT INTO ref_t(id, data) VALUES (2, 'shard1 exclusive row');
+    """
+    Then command return code should be "0"
+    When I run SQL on host "shard2"
+    """
+    INSERT INTO ref_t(id, data) VALUES (3, 'shard2 exclusive row');
+    """
+    Then command return code should be "0"
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-ref --etcd-addr regress_qdb_0_1:2379 -c /spqr/test/feature/conf/shard_data.yaml --host regress_router
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    extra on sh2 compared to sh1
+    shard2 exclusive row
+    extra on sh1 compared to sh2
+    shard1 exclusive row
     """
