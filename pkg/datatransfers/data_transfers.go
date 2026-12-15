@@ -609,8 +609,8 @@ $$ LANGUAGE plpgsql;`); err != nil {
 			/* on any error, rollback */
 			defer func() {
 				err := tx.Rollback(ctx)
-				if err != nil {
-					spqrlog.Zero.Error().Err(err).Msg("failed to rollback move data transaction")
+				if err != nil && err != pgx.ErrTxClosed {
+					spqrlog.Zero.Error().Err(err).Msg("failed to rollback transaction in SetupFDW")
 				}
 			}()
 
