@@ -6,8 +6,6 @@ import (
 	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
 )
 
-// The per-method wrappers are generated into recording_mgr_gen.go from
-// the //meta:write markers; regenerate with `make recordingmgrgen`.
 type RecordingEntityMgr struct {
 	EntityMgr
 

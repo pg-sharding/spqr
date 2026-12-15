@@ -1,15 +1,20 @@
 // gowrap template for RecordingEntityMgr method wrappers.
 //
-// Generates a wrapper method for every EntityMgr method marked with the
-// //meta:write doc-comment. The wrapper calls the underlying manager and,
-// only if the call succeeded, records the operation as an XRecord so it can
-// be replayed on commit.
-//
-// The struct itself (RecordingEntityMgr) lives in recording_mgr.go.
+// //meta:read methods do not get generated wrappers.
+// //meta:write methods record successful operations for replay on commit.
+// Unmarked methods are rejected without calling the snapshot.
 //
 // Regenerate with: make recordingmgrgen
-{{ range $method := .Interface.Methods }}{{ if has "//meta:write" $method.Doc }}
+
+import "github.com/pg-sharding/spqr/pkg/models/spqrerror"
+
+{{ range $method := .Interface.Methods -}}
+{{ if eq $method.Name "Begin" "Rollback" "Commit" }}{{ continue }}{{ end -}}
+{{ if has "//meta:read" $method.Doc -}}
+	{{ if has "//meta:write" $method.Doc }}{{ fail (printf "method %s cannot be marked both //meta:read and //meta:write" $method.Name) }}{{ end -}}
+{{ else }}
 func (rec *RecordingEntityMgr) {{ $method.Declaration }} {
+{{- if has "//meta:write" $method.Doc }}
 {{- if $method.ReturnsError }}
 	{{- if gt (len $method.Results) 1 }}
 	res, err := rec.EntityMgr.{{ $method.Call }}
@@ -25,8 +30,13 @@ func (rec *RecordingEntityMgr) {{ $method.Declaration }} {
 	return rec.appendXRecord("{{ $method.Name }}"{{ range $i, $p := $method.Params }}{{ if gt $i 0 }}, {{ $p.Name }}{{ end }}{{ end }})
 	{{- end }}
 {{- else }}
-	{{- /* writes must return error; fail loudly at generation time */ -}}
 	{{- fail (printf "method %s is marked //meta:write but does not return error" $method.Name) }}
+{{- end }}
+{{- else if $method.ReturnsError }}
+	{{ (last $method.Results).Name }} = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "{{ $method.Name }} is not supported in a transaction")
+	return
+{{- else }}
+	{{- fail (printf "method %s must return error or be marked //meta:read" $method.Name) }}
 {{- end }}
 }
 {{ end }}{{ end }}
