@@ -1332,7 +1332,7 @@ Feature: spqr-monitor test
     0;OK
     """
 
-  Scenario: spqr-monitor check-ref works on router with shard_data credentials with corruptions
+  Scenario: spqr-monitor check-ref works on router works with corruptions
     When I run SQL on host "router"
     """
     CREATE TABLE ref_t(id BIGINT PRIMARY KEY, data text);
@@ -1351,13 +1351,20 @@ Feature: spqr-monitor test
     Then command return code should be "0"
     When I run command on host "coordinator" with timeout "30" seconds
     """
-    /spqr/spqr-monitor check-ref --etcd-addr regress_qdb_0_1:2379 -c /spqr/test/feature/conf/shard_data.yaml --host regress_router
+    /spqr/spqr-monitor check-ref --etcd-addr regress_qdb_0_1:2379 -c /spqr/test/feature/conf/shard_data.yaml
     """
     Then command return code should be "0"
     And command output should match regexp
     """
-    extra on sh2 compared to sh1
-    shard2 exclusive row
-    extra on sh1 compared to sh2
-    shard1 exclusive row
+    extra on sh2 compared with sh1
+    table ref_t
+    columns .id.
+    .3.
+  
+    extra on sh1 compared with sh2
+    table ref_t
+    columns .id.
+    .2.
+
+    0;OK
     """
