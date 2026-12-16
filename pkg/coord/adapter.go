@@ -469,8 +469,8 @@ func (a *Adapter) RedistributeKeyRange(ctx context.Context, req *kr.Redistribute
 	return spqrerror.CleanGrpcError(err)
 }
 
-func (a *Adapter) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) error {
-	return spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution is not supported via adapter")
+func (a *Adapter) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) (*kr.RebalanceDistribuitonReply, error) {
+	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution is not supported via adapter")
 }
 
 // RenameKeyRange renames a key range.

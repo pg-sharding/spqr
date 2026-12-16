@@ -2518,8 +2518,12 @@ func (qc *ClusteredCoordinator) executeRedistributeTask(ctx context.Context, tas
 	}
 }
 
-func (qc *ClusteredCoordinator) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) error {
-	return spqrerror.NewByCode(spqrerror.SPQR_NOT_IMPLEMENTED)
+func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (*kr.RebalanceDistribuitonReply, error) {
+	if !req.DryRun {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance distribution is supported in CHECK mode only")
+	}
+	// TODO: implement 
+	return nil, nil
 }
 
 // TODO : unit tests
