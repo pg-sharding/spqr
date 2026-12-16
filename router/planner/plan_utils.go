@@ -421,7 +421,7 @@ func ProcessInsertFromSelectOffsets(
 	}
 }
 
-func SelectRandomDispatchPlan(routes []kr.ShardKey) (plan.Plan, error) {
+func SelectRandomDispatchPlan(routes []kr.ShardKey) (*plan.ShardDispatchPlan, error) {
 	if len(routes) == 0 {
 		return nil, fmt.Errorf("no routes configured")
 	}

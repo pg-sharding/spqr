@@ -1,0 +1,51 @@
+\c spqr-console
+CREATE REFERENCE TABLE ref_t1 ON SHARDS sh1;
+ create reference table 
+------------------------
+ table    -> ref_t1
+ shard id -> sh1
+(2 rows)
+
+CREATE REFERENCE TABLE ref_t2 ON SHARDS sh2;
+ create reference table 
+------------------------
+ table    -> ref_t2
+ shard id -> sh2
+(2 rows)
+
+\c regress
+CREATE TABLE ref_t1 (id INT) /* __spqr__execute_on: sh1 */;
+NOTICE: send query to shard(s) : sh1
+CREATE TABLE ref_t2 (id INT) /* __spqr__execute_on: sh2 */;
+NOTICE: send query to shard(s) : sh2
+SELECT pg_typeof(array_agg(r))::oid AS array_oid FROM ref_t1 r \gset
+NOTICE: send query to shard(s) : sh1
+SELECT e.typname, e.typdelim FROM pg_catalog.pg_type t, pg_catalog.pg_type e
+WHERE t.oid = :array_oid AND t.typelem = e.oid;
+NOTICE: send query to shard(s) : sh1
+ typname | typdelim 
+---------+----------
+ ref_t1  | ,
+(1 row)
+
+SELECT pg_typeof(array_agg(r))::oid AS array_oid FROM ref_t2 r \gset
+NOTICE: send query to shard(s) : sh2
+SELECT e.typname, e.typdelim FROM pg_catalog.pg_type t, pg_catalog.pg_type e
+WHERE t.oid = :array_oid AND t.typelem = e.oid;
+NOTICE: send query to shard(s) : sh2
+ typname | typdelim 
+---------+----------
+ ref_t2  | ,
+(1 row)
+
+DROP TABLE ref_t1 /* __spqr__execute_on: sh1 */;
+NOTICE: send query to shard(s) : sh1
+DROP TABLE ref_t2 /* __spqr__execute_on: sh2 */;
+NOTICE: send query to shard(s) : sh2
+\c spqr-console
+DROP DISTRIBUTION ALL CASCADE;
+ distribution_id 
+-----------------
+ REPLICATED
+(1 row)
+
