@@ -1476,13 +1476,23 @@ func ProcMetadataCommand(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
-		_, err = mgr.RebalanceDistribution(ctx, &kr.RebalanceDistribution{
+		res, err := mgr.RebalanceDistribution(ctx, &kr.RebalanceDistribution{
 			DistributionID: stmt.Distribution.ID,
 			DataRange:      dataTypeRange,
 			Shards:         stmt.Shards,
 			DryRun:         false,
 		})
-		return nil, err
+		if err != nil {
+			return nil, err
+		}
+		tts := &tupleslot.TupleTableSlot{
+			Desc: engine.GetVPHeader("lower_bound", "upper_bound", "source_shard", "dest_shard"),
+		}
+		for _, move := range res.Moves {
+			// TODO: include actual data
+			tts.WriteDataRow("", "", move.SourceShard, move.DestinationShard)
+		}
+		return tts, err
 	case *spqrparser.StopRebalance:
 		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "STOP REBALANCE is not implemented yet")
 	case *spqrparser.Invalidate:
