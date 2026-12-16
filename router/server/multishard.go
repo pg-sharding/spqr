@@ -253,7 +253,7 @@ func (m *MultiShardServer) PrefetchUntilCommandComplete(shkey kr.ShardKey) error
 				cpQ)
 
 			switch msg.(type) {
-			case *pgproto3.CommandComplete:
+			case *pgproto3.PortalSuspended, *pgproto3.CommandComplete:
 				return nil
 			default:
 				// ok
