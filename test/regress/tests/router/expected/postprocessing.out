@@ -208,6 +208,14 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
      1 | h
 (13 rows)
 
+-- test group by with distribution column fast path
+SELECT i, COUNT(*) FROM r_pp GROUP BY i HAVING COUNT(*) > 1;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ i | count 
+---+-------
+ a |     3
+(1 row)
+
 INSERT INTO r_pp(i, id) VALUES('a', 1), ('a', 2), ('a', 2);
 NOTICE: send query to shard(s) : sh1
 SELECT count(*), i, id FROM r_pp WHERE id > 0 GROUP BY i, id;
