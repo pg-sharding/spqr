@@ -46,9 +46,11 @@ func DispatchSlice(qd *QueryDesc,
 	}
 
 	forceLinearize = forceLinearize || guc.Get(cl)
-	sort.Slice(et, func(i, j int) bool {
-		return et[i].Name < et[j].Name
-	})
+	if forceLinearize {
+		sort.Slice(et, func(i, j int) bool {
+			return et[i].Name < et[j].Name
+		})
+	}
 
 	for _, targ := range et {
 
