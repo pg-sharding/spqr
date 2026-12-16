@@ -1835,6 +1835,7 @@ func (q *MemQDB) CurrVal(_ context.Context, seqName string) (int64, error) {
 }
 
 type memqdbExtension interface {
+	lookup(key string) (any, bool)
 	delete(key string) Command
 	put(key string, value any) (Command, error)
 }
@@ -1846,6 +1847,11 @@ type memMap[T any] struct {
 
 func typedMap[T any](m func() map[string]T, decode func(any) (T, error)) memqdbExtension {
 	return memMap[T]{m: m, decode: decode}
+}
+
+func (e memMap[T]) lookup(key string) (any, bool) {
+	value, ok := e.m()[key]
+	return value, ok
 }
 
 func (e memMap[T]) delete(key string) Command {
@@ -1894,35 +1900,70 @@ func (q *MemQDB) memqdbExtensions() map[string]memqdbExtension {
 	}
 }
 
-func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, error) {
+type memqdbCondition func() error
+
+func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, []memqdbCondition, error) {
 	extensions := q.extensions
 	memOperations := make([]Command, 0, len(operations))
+	var conditions []memqdbCondition
 	for _, stmt := range operations {
 		ext, ok := extensions[stmt.Extension]
 		if !ok {
-			return nil, fmt.Errorf("not implemented for transaction memqdb part %s", stmt.Extension)
+			return nil, nil, fmt.Errorf("not implemented for transaction memqdb part %s", stmt.Extension)
 		}
-		switch stmt.CmdType {
-		case CmdDelete:
-			memOperations = append(memOperations, ext.delete(stmt.Key))
-		case CmdPut:
-			cmd, err := ext.put(stmt.Key, stmt.Value)
+		cmd, err := qdbCmdToMem(stmt.Cmd, ext)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, cond := range stmt.Conditions {
+			check, err := checkMemqdbCondition(cond, ext)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			memOperations = append(memOperations, cmd)
-		default:
-			return nil, fmt.Errorf("unsupported memqdb cmd %d", stmt.CmdType)
+			conditions = append(conditions, check)
 		}
+		memOperations = append(memOperations, cmd)
 	}
-	return memOperations, nil
+	return memOperations, conditions, nil
+}
+
+func qdbCmdToMem(cmd QdbCmd, ext memqdbExtension) (Command, error) {
+	switch cmd.Type {
+	case CmdDelete:
+		return ext.delete(cmd.Key), nil
+	case CmdPut:
+		return ext.put(cmd.Key, cmd.Value)
+	default:
+		return nil, fmt.Errorf("unsupported memqdb cmd %d", cmd.Type)
+	}
+}
+
+func checkMemqdbCondition(cond QdbCondition, ext memqdbExtension) (memqdbCondition, error) {
+	switch cond.Type {
+	case ConditionKeyAbsent:
+		return func() error {
+			if _, exists := ext.lookup(cond.Key); exists {
+				return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "key %q already exists", cond.Key)
+			}
+			return nil
+		}, nil
+	case ConditionKeyPresent:
+		return func() error {
+			if _, exists := ext.lookup(cond.Key); !exists {
+				return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "key %q does not exist", cond.Key)
+			}
+			return nil
+		}, nil
+	default:
+		return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d", cond.Type)
+	}
 }
 
 func (q *MemQDB) ExecNoTransaction(_ context.Context, operations []QdbStatement) error {
 	spqrlog.Zero.Debug().Msg("memqdb: exec chunk commands without transaction")
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if memOperations, err := q.packMemqdbCommands(operations); err != nil {
+	if memOperations, _, err := q.packMemqdbCommands(operations); err != nil {
 		return err
 	} else {
 		return ExecuteCommands(q.DumpState, memOperations...)
@@ -1943,7 +1984,7 @@ func (q *MemQDB) CommitTransaction(_ context.Context, transaction *QdbTransactio
 	if transaction.Id() != q.activeTransaction {
 		return fmt.Errorf("transaction '%s' can't be committed", transaction.Id())
 	}
-	if memOperations, err := q.packMemqdbCommands(transaction.commands); err != nil {
+	if memOperations, _, err := q.packMemqdbCommands(transaction.commands); err != nil {
 		return err
 	} else {
 		return ExecuteCommands(q.DumpState, memOperations...)

@@ -163,7 +163,7 @@ func TestMemqdbRacing(t *testing.T) {
 		},
 		func() {
 			commands := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: mockDistribution.ID, Value: mockDistribution, Extension: qdb.MapDistributions},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: mockDistribution.ID, Value: mockDistribution}, Extension: qdb.MapDistributions},
 			}
 			_ = memqdb.ExecNoTransaction(ctx, commands)
 		},
@@ -173,7 +173,7 @@ func TestMemqdbRacing(t *testing.T) {
 				panic("can't create transaction structure (commit transaction test)!")
 			}
 			commands := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: mockDistribution.ID, Value: mockDistribution, Extension: qdb.MapDistributions},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: mockDistribution.ID, Value: mockDistribution}, Extension: qdb.MapDistributions},
 			}
 			err = tran.Append(commands)
 			if err != nil {

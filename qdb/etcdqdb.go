@@ -746,7 +746,7 @@ func (q *EtcdQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) erro
 	if err != nil {
 		return err
 	}
-	etcdCommands, err := packEtcdCommands(createStatements)
+	etcdCommands, _, err := packEtcdCommands(createStatements)
 	if err != nil {
 		return err
 	}
@@ -2971,27 +2971,54 @@ func (q *EtcdQDB) CurrVal(ctx context.Context, seqName string) (int64, error) {
 	return nextval, err
 }
 
-func packEtcdCommands(operations []QdbStatement) ([]clientv3.Op, error) {
-	writeOperations := make([]clientv3.Op, 0)
+func packEtcdCommands(operations []QdbStatement) ([]clientv3.Op, []clientv3.Cmp, error) {
+	ops := make([]clientv3.Op, 0, len(operations))
+	conditions := make([]clientv3.Cmp, 0)
 	for _, v := range operations {
-		switch v.CmdType {
-		case CmdPut:
-			val, ok := v.Value.(string)
-			if !ok {
-				return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "incorrect value type %T for CMD_PUT, string is expected", v.Value)
-			}
-			writeOperations = append(writeOperations, clientv3.OpPut(v.Key, val))
-		case CmdDelete:
-			writeOperations = append(writeOperations, clientv3.OpDelete(v.Key))
-		default:
-			return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed operation type: %d", v.CmdType)
+		etcdOp, err := qdbCmdToEtcd(v.Cmd)
+		if err != nil {
+			return nil, nil, err
 		}
+		for _, cond := range v.Conditions {
+			etcdCond, err := qdbConditionToEtcd(cond)
+			if err != nil {
+				return nil, nil, err
+			}
+			conditions = append(conditions, etcdCond)
+		}
+		ops = append(ops, etcdOp)
 	}
-	return writeOperations, nil
+	return ops, conditions, nil
+}
+
+func qdbCmdToEtcd(cmd QdbCmd) (clientv3.Op, error) {
+	switch cmd.Type {
+	case CmdPut:
+		val, ok := cmd.Value.(string)
+		if !ok {
+			return clientv3.Op{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "incorrect value type %T for CMD_PUT, string is expected", cmd.Value)
+		}
+		return clientv3.OpPut(cmd.Key, val), nil
+	case CmdDelete:
+		return clientv3.OpDelete(cmd.Key), nil
+	default:
+		return clientv3.Op{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed operation type: %d", cmd.Type)
+	}
+}
+
+func qdbConditionToEtcd(cond QdbCondition) (clientv3.Cmp, error) {
+	switch cond.Type {
+	case ConditionKeyAbsent:
+		return clientv3util.KeyMissing(cond.Key), nil
+	case ConditionKeyPresent:
+		return clientv3util.KeyExists(cond.Key), nil
+	default:
+		return clientv3.Cmp{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d", cond.Type)
+	}
 }
 
 func (q *EtcdQDB) ExecNoTransaction(ctx context.Context, operations []QdbStatement) error {
-	ops, err := packEtcdCommands(operations)
+	ops, _, err := packEtcdCommands(operations)
 	if err != nil {
 		return err
 	}
@@ -3012,7 +3039,7 @@ func (q *EtcdQDB) CommitTransaction(ctx context.Context, transaction *QdbTransac
 	if err := transaction.Validate(); err != nil {
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid transaction %s: %w", transaction.Id(), err)
 	}
-	ops, err := packEtcdCommands(transaction.commands)
+	ops, _, err := packEtcdCommands(transaction.commands)
 	if err != nil {
 		return err
 	}
