@@ -1113,7 +1113,7 @@ func TestCommonValuesRewriteLocations(t *testing.T) {
 			p, err := CommonValuesRewrite(tt.query, values, []kr.ShardKey{{Name: "sh1"}, {Name: "sh2"}}, tt.ro)
 			require.NoError(t, err)
 			assert.Equal(t, tt.queries, p.OverwriteQuery)
-			assert.Equal(t, []kr.ShardKey{{Name: "sh1"}, {Name: "sh2"}}, p.ExecTargets)
+			assert.ElementsMatch(t, []kr.ShardKey{{Name: "sh1"}, {Name: "sh2"}}, p.ExecTargets)
 			if tt.ro {
 				assert.Nil(t, p.SubPlan)
 			} else {

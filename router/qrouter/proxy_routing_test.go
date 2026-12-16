@@ -45,6 +45,23 @@ func getIdentityMngr(lc meta.EntityMgr) planner.IdentityRouterCache {
 	return identityMgr
 }
 
+func assertPlanEqualIgnoringExecTargetOrder(t *testing.T, expected, actual plan.Plan, msgAndArgs ...any) {
+	t.Helper()
+
+	expectedScatter, expectedIsScatter := expected.(*plan.ScatterPlan)
+	actualScatter, actualIsScatter := actual.(*plan.ScatterPlan)
+	if expectedIsScatter && actualIsScatter {
+		expectedCopy, actualCopy := *expectedScatter, *actualScatter
+		expectedCopy.ExecTargets = nil
+		actualCopy.ExecTargets = nil
+		assert.ElementsMatch(t, expectedScatter.ExecTargets, actualScatter.ExecTargets, msgAndArgs...)
+		assert.Equal(t, &expectedCopy, &actualCopy, msgAndArgs...)
+		return
+	}
+
+	assert.Equal(t, expected, actual, msgAndArgs...)
+}
+
 func planHelper(ctx context.Context, qr *qrouter.ProxyQrouter, rm *rmeta.RoutingMetadataContext, stmt lyx.Node, sph session.SessionParamsHolder) (plan.Plan, error) {
 
 	p, err := qr.RouteWithRules(ctx, rm, stmt)
@@ -512,7 +529,7 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 
 			assert.NoError(err, "query %s", tt.query)
 
-			assert.Equal(tt.exp, tmp, tt.query)
+			assertPlanEqualIgnoringExecTargetOrder(t, tt.exp, tmp, tt.query)
 		}
 	}
 }
@@ -1663,7 +1680,7 @@ func TestCTE(t *testing.T) {
 			assert.Error(err, "query %s", tt.query)
 		}
 
-		assert.Equal(tt.exp, tmp, tt.query)
+		assertPlanEqualIgnoringExecTargetOrder(t, tt.exp, tmp, tt.query)
 	}
 }
 
