@@ -2904,42 +2904,40 @@ func (q *EtcdQDB) NextRange(ctx context.Context, seqName string, rangeSize uint6
 	spqrlog.Zero.Trace().Str("seqName", seqName).Uint64("size", rangeSize).Msg("etcdqdb: next id ranges")
 
 	id := sequenceNodePath(seqName)
-	sess, err := concurrency.NewSession(q.cli)
-	if err != nil {
-		return nil, err
-	}
-	defer closeSession(sess)
-
-	mu := concurrency.NewMutex(sess, sequenceSpace)
-	if err = mu.Lock(ctx); err != nil {
-		return nil, err
-	}
-	defer unlockMutex(mu, ctx)
-
-	resp, err := q.cli.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-
-	var nextval int64
-	switch resp.Count {
-	case 1:
-		var err error
-		nextval, err = strconv.ParseInt(string(resp.Kvs[0].Value), 10, 64)
+	backoff := retry.WithFullJitter(retry.WithCappedDuration(50*time.Millisecond, retry.NewExponential(time.Millisecond)))
+	return retry.DoValue(ctx, backoff, func(ctx context.Context) (*SequenceIdRange, error) {
+		resp, err := q.cli.Get(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-	default:
-	}
 
-	nextval++
+		var current, revision int64
+		if len(resp.Kvs) != 0 {
+			current, err = strconv.ParseInt(string(resp.Kvs[0].Value), 10, 64)
+			if err != nil {
+				return nil, err
+			}
+			revision = resp.Kvs[0].ModRevision
+		}
 
-	if idRange, err := NewRangeBySize(nextval, rangeSize); err != nil {
-		return nil, fmt.Errorf("invalid id-range request: current=%d, request for=%d", nextval, rangeSize)
-	} else {
-		_, err = q.cli.Put(ctx, id, fmt.Sprintf("%d", idRange.Right))
-		return idRange, err
-	}
+		idRange, err := NewRangeBySize(current+1, rangeSize)
+		if err != nil {
+			return nil, fmt.Errorf("invalid id-range request: current=%d, request for=%d", current+1, rangeSize)
+		}
+
+		txn, err := q.cli.Txn(ctx).If(
+			clientv3.Compare(clientv3.ModRevision(id), "=", revision),
+			// Older coordinators write unconditionally while holding the global mutex.
+			clientv3util.KeyMissing(sequenceSpace+"/").WithPrefix(),
+		).Then(clientv3.OpPut(id, strconv.FormatInt(idRange.Right, 10))).Commit()
+		if err != nil {
+			return nil, err
+		}
+		if !txn.Succeeded {
+			return nil, retry.RetryableError(fmt.Errorf("concurrent allocation for sequence %q", seqName))
+		}
+		return idRange, nil
+	})
 }
 
 func (q *EtcdQDB) CurrVal(ctx context.Context, seqName string) (int64, error) {

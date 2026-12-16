@@ -13,6 +13,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/qdb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -361,6 +362,21 @@ func TestGetMoveTaskGroup(t *testing.T) {
 	})
 }
 
+type sequenceReadHook struct {
+	clientv3.KV
+	afterRead func()
+}
+
+func (kv *sequenceReadHook) Get(ctx context.Context, key string, opts ...clientv3.OpOption) (*clientv3.GetResponse, error) {
+	resp, err := kv.KV.Get(ctx, key, opts...)
+	if err == nil && kv.afterRead != nil {
+		f := kv.afterRead
+		kv.afterRead = nil
+		f()
+	}
+	return resp, err
+}
+
 func TestCreateSequence(t *testing.T) {
 	is := assert.New(t)
 	err := setupTestSet(t)
@@ -395,6 +411,24 @@ func TestCreateSequence(t *testing.T) {
 			is.Equal([]string{"test1"}, actual)
 		})
 
+		t.Run("interleaved range allocation", func(t *testing.T) {
+			cli := db.Client()
+			kv := cli.KV
+			defer func() { cli.KV = kv }()
+			cli.KV = &sequenceReadHook{KV: kv, afterRead: func() {
+				other, err := db.NextRange(ctx, "seq_b", 2)
+				require.NoError(t, err)
+				assert.Equal(t, &qdb.SequenceIdRange{Left: 1, Right: 2}, other)
+
+				first, err := db.NextRange(ctx, "seq_a", 3)
+				require.NoError(t, err)
+				assert.Equal(t, &qdb.SequenceIdRange{Left: 1, Right: 3}, first)
+			}}
+
+			next, err := db.NextRange(ctx, "seq_a", 2)
+			require.NoError(t, err)
+			assert.Equal(t, &qdb.SequenceIdRange{Left: 4, Right: 5}, next)
+		})
 	})
 
 }
