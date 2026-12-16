@@ -19,6 +19,9 @@ appdefaults
 APREQ
 argexpr
 astmt
+attisdropped
+attnum
+attrelid
 authed
 Autoattach
 autoprotect
@@ -88,7 +91,6 @@ cyclomatic
 Darth
 datacenter
 datadir
-datarange
 datarow
 datashard
 datatransfer
@@ -194,6 +196,7 @@ gomock
 gomod
 goooal
 gorm
+gowrap
 goyacc
 Grac
 Greenplum
@@ -201,6 +204,7 @@ grpccreds
 GRPCTLS
 GRPCTLSMTLS
 GRPCTLSTLS
+gset
 gss
 gssapi
 GSSREQ
@@ -419,7 +423,6 @@ PIDs
 pids
 pitr
 pkgclient
-pkill
 planopts
 plpgsql
 podman
@@ -431,6 +434,7 @@ postgresql
 ppp
 pppp
 prepstatement
+printenv
 privs
 prj
 promhttp
@@ -467,6 +471,7 @@ rclient
 rconn
 rdistr
 rebootstrap
+recordingmgrgen
 redmon
 regclass
 reloid
@@ -581,6 +586,7 @@ stdcopy
 stmtcache
 stmtlog
 stretchr
+sublink
 subplan
 subquery
 subselects
@@ -625,7 +631,6 @@ topmgr
 tpcc
 tracelog
 tran
-tranmngr
 transferworker
 truncatable
 tsa
@@ -646,6 +651,8 @@ txs
 txstatus
 txtstatus
 typarray
+typdelim
+typelem
 typname
 typnamespace
 uber

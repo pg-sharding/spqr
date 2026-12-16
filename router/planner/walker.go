@@ -10,6 +10,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/plan"
 	"github.com/pg-sharding/spqr/pkg/tupleslot"
+	"github.com/pg-sharding/spqr/router/rerrors"
 	"github.com/pg-sharding/spqr/router/rmeta"
 	"github.com/pg-sharding/spqr/router/virtual"
 	"github.com/pg-sharding/spqr/router/xproto"
@@ -282,12 +283,24 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 
 func PlanWithClause(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr QueryPlanner, withClause []*lyx.CommonTableExpr) (plan.Plan, error) {
 	var p plan.Plan
+	var lastModifyingPlan plan.Plan
 	for _, cte := range withClause {
-		if tmp, err := plr.PlanQueryTopLevel(ctx, rm, cte.SubQuery); err != nil {
+		tmp, err := plr.PlanQueryTopLevel(ctx, rm, cte.SubQuery)
+		if err != nil {
 			return nil, err
-		} else {
-			p = plan.Combine(p, tmp)
 		}
+
+		switch cte.SubQuery.(type) {
+		case *lyx.Insert, *lyx.Update, *lyx.Delete:
+			if tmp != nil {
+				if lastModifyingPlan != nil && !plan.ExecTargetsEqual(lastModifyingPlan.ExecutionTargets(), tmp.ExecutionTargets()) {
+					return nil, rerrors.NewComplexQueryError()
+				}
+				lastModifyingPlan = tmp
+			}
+		}
+
+		p = plan.Combine(p, tmp)
 	}
 
 	return p, nil

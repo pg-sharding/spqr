@@ -9,6 +9,7 @@ CREATE KEY RANGE FROM 1073741824 ROUTE TO sh2 FOR DISTRIBUTION ds1;
 CREATE KEY RANGE FROM 0 ROUTE TO sh1 FOR DISTRIBUTION ds1;
 
 CREATE DISTRIBUTED RELATION r_pp (i HASH MURMUR) FOR DISTRIBUTION ds1;
+CREATE DISTRIBUTED RELATION r_p (i HASH MURMUR) FOR DISTRIBUTION ds1;
 
 \c regress
 
@@ -33,10 +34,39 @@ SELECT count(*) FROM r_pp;
 SELECT count(i) FROM r_pp;
 SELECT count(i), count(1), count(*) FROM r_pp;
 
--- should be rejected in router
-SELECT count(id), i FROM r_pp GROUP BY i;
+SELECT SUM(length(i)) FROM r_pp;
+-- check null semantics
+SELECT SUM(id) FROM r_pp;
+
+SELECT SUM(DISTINCT length(i)) FROM r_pp;
+-- XXX: support later?
+SELECT count(DISTINCT id) AS n FROM r_pp;
+
+INSERT INTO r_pp(i) VALUES('a'),('a');
+SELECT count(*), i FROM r_pp GROUP BY i;
+-- test group by with distribution column fast path
+SELECT i, COUNT(*) FROM r_pp GROUP BY i HAVING COUNT(*) > 1;
+INSERT INTO r_pp(i, id) VALUES('a', 1), ('a', 2), ('a', 2);
+SELECT count(*), i, id FROM r_pp WHERE id > 0 GROUP BY i, id;
+SELECT count(*), id, i FROM r_pp WHERE id > 0 GROUP BY id, i;
+SELECT DISTINCT count(*) FROM r_pp GROUP BY i;
+SELECT count(*), id FROM r_pp GROUP BY id;
+
+CREATE TABLE r_p(i TEXT, id INT);
+
+insert into r_p(i) values('a'),('b'),('c'),('d'),('e'),('h'),('g'),('k'),('l'),('m'),('o'),('p');
+insert into r_p(i, id) values('f', 1);
+
+SET __spqr__allow_postprocessing TO false;
+SELECT EXISTS(SELECT 1 FROM r_p WHERE id = 1);
+
+SET __spqr__allow_postprocessing TO true;
+SELECT EXISTS(SELECT 1 FROM r_p WHERE id = 1);
+SELECT NOT EXISTS(SELECT 1 FROM r_p WHERE id = 1);
+SELECT NOT EXISTS(SELECT 1 FROM r_p WHERE id = 2);
 
 DROP TABLE r_pp;
+DROP TABLE r_p;
 
 
 /* __spqr__execute_on: sh1 */ SELECT * FROM spqr_metadata.spqr_distributed_relations;

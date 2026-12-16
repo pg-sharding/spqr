@@ -1827,18 +1827,18 @@ func (m *MockDCStateKeeper) EXPECT() *MockDCStateKeeperMockRecorder {
 }
 
 // AcquireTxOwnership mocks base method.
-func (m *MockDCStateKeeper) AcquireTxOwnership(ctx context.Context, gid string, create bool) (bool, error) {
+func (m *MockDCStateKeeper) AcquireTxOwnership(ctx context.Context, gid string, create, lock bool) (bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "AcquireTxOwnership", ctx, gid, create)
+	ret := m.ctrl.Call(m, "AcquireTxOwnership", ctx, gid, create, lock)
 	ret0, _ := ret[0].(bool)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // AcquireTxOwnership indicates an expected call of AcquireTxOwnership.
-func (mr *MockDCStateKeeperMockRecorder) AcquireTxOwnership(ctx, gid, create any) *gomock.Call {
+func (mr *MockDCStateKeeperMockRecorder) AcquireTxOwnership(ctx, gid, create, lock any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AcquireTxOwnership", reflect.TypeOf((*MockDCStateKeeper)(nil).AcquireTxOwnership), ctx, gid, create)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AcquireTxOwnership", reflect.TypeOf((*MockDCStateKeeper)(nil).AcquireTxOwnership), ctx, gid, create, lock)
 }
 
 // ChangeTxStatus mocks base method.
@@ -1856,11 +1856,12 @@ func (mr *MockDCStateKeeperMockRecorder) ChangeTxStatus(ctx, gid, state, curExpe
 }
 
 // ClearTxStatuses mocks base method.
-func (m *MockDCStateKeeper) ClearTxStatuses(ctx context.Context, crazyDrop bool, gids []string) error {
+func (m *MockDCStateKeeper) ClearTxStatuses(ctx context.Context, crazyDrop bool, gids []string) ([]string, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ClearTxStatuses", ctx, crazyDrop, gids)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // ClearTxStatuses indicates an expected call of ClearTxStatuses.
@@ -1928,11 +1929,12 @@ func (mr *MockDCStateKeeperMockRecorder) ReleaseTxOwnership(ctx, gid any) *gomoc
 }
 
 // RemoveTXData mocks base method.
-func (m *MockDCStateKeeper) RemoveTXData(ctx context.Context, gid string) error {
+func (m *MockDCStateKeeper) RemoveTXData(ctx context.Context, gid string) (bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RemoveTXData", ctx, gid)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // RemoveTXData indicates an expected call of RemoveTXData.
@@ -2026,18 +2028,18 @@ func (m *MockXDCStateKeeper) EXPECT() *MockXDCStateKeeperMockRecorder {
 }
 
 // AcquireTxOwnership mocks base method.
-func (m *MockXDCStateKeeper) AcquireTxOwnership(ctx context.Context, gid string, create bool) (bool, error) {
+func (m *MockXDCStateKeeper) AcquireTxOwnership(ctx context.Context, gid string, create, lock bool) (bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "AcquireTxOwnership", ctx, gid, create)
+	ret := m.ctrl.Call(m, "AcquireTxOwnership", ctx, gid, create, lock)
 	ret0, _ := ret[0].(bool)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // AcquireTxOwnership indicates an expected call of AcquireTxOwnership.
-func (mr *MockXDCStateKeeperMockRecorder) AcquireTxOwnership(ctx, gid, create any) *gomock.Call {
+func (mr *MockXDCStateKeeperMockRecorder) AcquireTxOwnership(ctx, gid, create, lock any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AcquireTxOwnership", reflect.TypeOf((*MockXDCStateKeeper)(nil).AcquireTxOwnership), ctx, gid, create)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AcquireTxOwnership", reflect.TypeOf((*MockXDCStateKeeper)(nil).AcquireTxOwnership), ctx, gid, create, lock)
 }
 
 // AddRouter mocks base method.
@@ -2097,11 +2099,12 @@ func (mr *MockXDCStateKeeperMockRecorder) ChangeTxStatus(ctx, gid, state, curExp
 }
 
 // ClearTxStatuses mocks base method.
-func (m *MockXDCStateKeeper) ClearTxStatuses(ctx context.Context, crazyDrop bool, gids []string) error {
+func (m *MockXDCStateKeeper) ClearTxStatuses(ctx context.Context, crazyDrop bool, gids []string) ([]string, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ClearTxStatuses", ctx, crazyDrop, gids)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // ClearTxStatuses indicates an expected call of ClearTxStatuses.
@@ -2299,11 +2302,12 @@ func (mr *MockXDCStateKeeperMockRecorder) ReleaseTxOwnership(ctx, gid any) *gomo
 }
 
 // RemoveTXData mocks base method.
-func (m *MockXDCStateKeeper) RemoveTXData(ctx context.Context, gid string) error {
+func (m *MockXDCStateKeeper) RemoveTXData(ctx context.Context, gid string) (bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RemoveTXData", ctx, gid)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // RemoveTXData indicates an expected call of RemoveTXData.
@@ -3997,18 +4001,18 @@ func (m *MockStateKeeperQDB) EXPECT() *MockStateKeeperQDBMockRecorder {
 }
 
 // AcquireTxOwnership mocks base method.
-func (m *MockStateKeeperQDB) AcquireTxOwnership(ctx context.Context, gid string, create bool) (bool, error) {
+func (m *MockStateKeeperQDB) AcquireTxOwnership(ctx context.Context, gid string, create, lock bool) (bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "AcquireTxOwnership", ctx, gid, create)
+	ret := m.ctrl.Call(m, "AcquireTxOwnership", ctx, gid, create, lock)
 	ret0, _ := ret[0].(bool)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // AcquireTxOwnership indicates an expected call of AcquireTxOwnership.
-func (mr *MockStateKeeperQDBMockRecorder) AcquireTxOwnership(ctx, gid, create any) *gomock.Call {
+func (mr *MockStateKeeperQDBMockRecorder) AcquireTxOwnership(ctx, gid, create, lock any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AcquireTxOwnership", reflect.TypeOf((*MockStateKeeperQDB)(nil).AcquireTxOwnership), ctx, gid, create)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AcquireTxOwnership", reflect.TypeOf((*MockStateKeeperQDB)(nil).AcquireTxOwnership), ctx, gid, create, lock)
 }
 
 // AddMoveTaskGroupStopFlag mocks base method.
@@ -4298,11 +4302,12 @@ func (mr *MockStateKeeperQDBMockRecorder) CheckTaskGroupLocked(ctx, tgId any) *g
 }
 
 // ClearTxStatuses mocks base method.
-func (m *MockStateKeeperQDB) ClearTxStatuses(ctx context.Context, crazyDrop bool, gids []string) error {
+func (m *MockStateKeeperQDB) ClearTxStatuses(ctx context.Context, crazyDrop bool, gids []string) ([]string, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ClearTxStatuses", ctx, crazyDrop, gids)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // ClearTxStatuses indicates an expected call of ClearTxStatuses.
@@ -5365,11 +5370,12 @@ func (mr *MockStateKeeperQDBMockRecorder) ReleaseTxOwnership(ctx, gid any) *gomo
 }
 
 // RemoveTXData mocks base method.
-func (m *MockStateKeeperQDB) RemoveTXData(ctx context.Context, gid string) error {
+func (m *MockStateKeeperQDB) RemoveTXData(ctx context.Context, gid string) (bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RemoveTXData", ctx, gid)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // RemoveTXData indicates an expected call of RemoveTXData.

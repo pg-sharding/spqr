@@ -43,10 +43,11 @@ const (
 var cfgRouter Router
 
 type Router struct {
-	LogLevel      string `json:"log_level" toml:"log_level" yaml:"log_level"`
-	LogQuery      bool   `json:"log_query" toml:"log_query" yaml:"log_query"`
-	LogDispatch   bool   `json:"log_dispatch" toml:"log_dispatch" yaml:"log_dispatch"`
-	PrettyLogging bool   `json:"pretty_logging" toml:"pretty_logging" yaml:"pretty_logging"`
+	Include       []string `json:"include" toml:"include" yaml:"include"`
+	LogLevel      string   `json:"log_level" toml:"log_level" yaml:"log_level"`
+	LogQuery      bool     `json:"log_query" toml:"log_query" yaml:"log_query"`
+	LogDispatch   bool     `json:"log_dispatch" toml:"log_dispatch" yaml:"log_dispatch"`
+	PrettyLogging bool     `json:"pretty_logging" toml:"pretty_logging" yaml:"pretty_logging"`
 
 	// TimeQuantiles is an array of quantiles to show in "SHOW time_quantiles" query. Each quantile is set as a string containing float64 representation
 	TimeQuantiles []string `json:"time_quantiles" toml:"time_quantiles" yaml:"time_quantiles"`

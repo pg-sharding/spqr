@@ -1,10 +1,13 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -28,18 +31,68 @@ type Config interface {
 }
 
 // cfg must be pointer
-func initConfig(file *os.File, filepath string, cfg any) error {
-	if strings.HasSuffix(filepath, ".toml") {
-		_, err := toml.NewDecoder(file).Decode(cfg)
+func initConfig(file *os.File, configPath string, cfg any) error {
+	data, err := io.ReadAll(file)
+	if err != nil {
 		return err
 	}
-	if strings.HasSuffix(filepath, ".yaml") {
-		return yaml.NewDecoder(file).Decode(cfg)
+
+	routerCfg, ok := cfg.(*Router)
+	if !ok {
+		return decodeConfig(data, configPath, cfg)
 	}
-	if strings.HasSuffix(filepath, ".json") {
-		return json.NewDecoder(file).Decode(cfg)
+
+	return initRouterConfig(data, configPath, routerCfg, make(map[string]struct{}))
+}
+
+func initRouterConfig(data []byte, configPath string, cfg *Router, seen map[string]struct{}) error {
+	absPath, err := filepath.Abs(configPath)
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("unknown config format type: %s. Use .toml, .yaml or .json suffix in filename", filepath)
+	if _, ok := seen[absPath]; ok {
+		return fmt.Errorf("config include cycle at %q", configPath)
+	}
+	seen[absPath] = struct{}{}
+	defer delete(seen, absPath)
+
+	var header struct {
+		Include []string `toml:"include" yaml:"include" json:"include"`
+	}
+	if err := decodeConfig(data, configPath, &header); err != nil {
+		return err
+	}
+
+	for _, include := range header.Include {
+		includePath := include
+		if !filepath.IsAbs(includePath) {
+			includePath = filepath.Join(filepath.Dir(configPath), includePath)
+		}
+		includedData, err := os.ReadFile(includePath)
+		if err != nil {
+			return fmt.Errorf("read included config %q: %w", includePath, err)
+		}
+		if err := initRouterConfig(includedData, includePath, cfg, seen); err != nil {
+			return fmt.Errorf("load included config %q: %w", includePath, err)
+		}
+	}
+
+	return decodeConfig(data, configPath, cfg)
+}
+
+func decodeConfig(data []byte, configPath string, cfg any) error {
+	reader := bytes.NewReader(data)
+	if strings.HasSuffix(configPath, ".toml") {
+		_, err := toml.NewDecoder(reader).Decode(cfg)
+		return err
+	}
+	if strings.HasSuffix(configPath, ".yaml") {
+		return yaml.NewDecoder(reader).Decode(cfg)
+	}
+	if strings.HasSuffix(configPath, ".json") {
+		return json.NewDecoder(reader).Decode(cfg)
+	}
+	return fmt.Errorf("unknown config format type: %s. Use .toml, .yaml or .json suffix in filename", configPath)
 }
 
 func ParseCfg(cfgPath string, cfg any) error {

@@ -22,6 +22,10 @@ func (b *BasePlan) Opts() *planopts.PlanOpts {
 	return &b.H
 }
 
+func (b *BasePlan) OverwriteQueryIsCommon() bool {
+	return false
+}
+
 type Plan interface {
 	Stmt() lyx.Node
 	SetStmt(lyx.Node)
@@ -30,6 +34,8 @@ type Plan interface {
 
 	ExecutionTargets() []kr.ShardKey
 	GetGangMemberMsg(sh kr.ShardKey) string
+
+	OverwriteQueryIsCommon() bool
 
 	/* get SubPlan if any */
 
@@ -57,8 +63,11 @@ type ScatterPlan struct {
 
 	RunF func(server.Server) error `json:"-"`
 
-	OverwriteQuery map[string]string
-	OverwriteCC    *pgproto3.CommandComplete
+	OverwriteQuery       map[string]string
+	CommonOverwriteQuery string
+	OvQueryIsCommon      bool
+
+	OverwriteCC *pgproto3.CommandComplete
 	/* Empty means execute everywhere */
 	ExecTargets []kr.ShardKey
 }
@@ -86,7 +95,30 @@ func (sp *ScatterPlan) GetGangMemberMsg(sh kr.ShardKey) string {
 	if msg, ok := sp.OverwriteQuery[sh.Name]; ok {
 		return msg
 	}
+	if sp.OvQueryIsCommon {
+		return sp.CommonOverwriteQuery
+	}
 	return ""
+}
+
+func (sp *ScatterPlan) SetCommonOverwriteQuery(query string) {
+	sp.OverwriteQuery = nil
+	sp.CommonOverwriteQuery = query
+	sp.OvQueryIsCommon = true
+}
+
+func (sp *ScatterPlan) SetOverwriteQueries(queries map[string]string) {
+	sp.OverwriteQuery = queries
+	sp.CommonOverwriteQuery = ""
+	sp.OvQueryIsCommon = false
+}
+
+func (sp *ScatterPlan) HasOverwriteQuery() bool {
+	return sp.OverwriteQuery != nil || sp.OvQueryIsCommon
+}
+
+func (sp *ScatterPlan) OverwriteQueryIsCommon() bool {
+	return sp.OvQueryIsCommon
 }
 
 func (sp *ScatterPlan) Subplan() Plan {
@@ -116,6 +148,26 @@ type ModifyTable struct {
 	BasePlan
 	stmt        lyx.Node
 	ExecTargets []kr.ShardKey
+}
+
+/* XXX: validate and reject incompatible query maps */
+func (sp *ScatterPlan) combineOverwriteQueries(plans ...*ScatterPlan) {
+	sp.OverwriteQuery = make(map[string]string)
+	sp.CommonOverwriteQuery = ""
+	sp.OvQueryIsCommon = false
+
+	for _, p := range plans {
+		if p.OvQueryIsCommon && p.ExecutionTargets() == nil {
+			sp.CommonOverwriteQuery = p.CommonOverwriteQuery
+			sp.OvQueryIsCommon = true
+			clear(sp.OverwriteQuery)
+		} else if p.OvQueryIsCommon {
+			for _, target := range p.ExecutionTargets() {
+				sp.OverwriteQuery[target.Name] = p.CommonOverwriteQuery
+			}
+		}
+		maps.Copy(sp.OverwriteQuery, p.OverwriteQuery)
+	}
 }
 
 func (mt *ModifyTable) ExecutionTargets() []kr.ShardKey {
@@ -347,6 +399,23 @@ var _ Plan = &CopyPlan{}
 
 const NOSHARD = ""
 
+func ExecTargetsEqual(l, r []kr.ShardKey) bool {
+	if len(l) == 0 || len(r) == 0 {
+		return len(l) == len(r)
+	}
+
+	lSet := make(map[string]struct{}, len(l))
+	for _, target := range l {
+		lSet[target.Name] = struct{}{}
+	}
+	rSet := make(map[string]struct{}, len(r))
+	for _, target := range r {
+		rSet[target.Name] = struct{}{}
+	}
+
+	return maps.Equal(lSet, rSet)
+}
+
 /* XXX: check subplan here? */
 func mergeExecTargets(l, r []kr.ShardKey) []kr.ShardKey {
 	/* XXX: nil means all */
@@ -374,7 +443,6 @@ func mergeExecTargets(l, r []kr.ShardKey) []kr.ShardKey {
 	return ret
 }
 
-// TODO : unit tests
 func Combine(p1, p2 Plan) Plan {
 	if p1 == nil && p2 == nil {
 		return nil
@@ -422,21 +490,22 @@ func Combine(p1, p2 Plan) Plan {
 	case *VirtualPlan:
 		return p2
 	case *ScatterPlan:
-		merged := make(map[string]string)
-		maps.Copy(merged, shq1.OverwriteQuery)
+		merged := &ScatterPlan{
+			BasePlan:       basePlan,
+			OverwriteQuery: make(map[string]string),
+			ExecTargets:    mergeExecTargets(p1.ExecutionTargets(), p2.ExecutionTargets()),
+		}
 		// XXX: is this bad?
 		switch shq2 := p2.(type) {
 		case *ScatterPlan:
-			maps.Copy(merged, shq2.OverwriteQuery)
+			merged.combineOverwriteQueries(shq1, shq2)
 		case *RandomDispatchPlan:
 			return p1
+		default:
+			merged.combineOverwriteQueries(shq1)
 		}
 
-		return &ScatterPlan{
-			BasePlan:       basePlan,
-			OverwriteQuery: merged,
-			ExecTargets:    mergeExecTargets(p1.ExecutionTargets(), p2.ExecutionTargets()),
-		}
+		return merged
 	case *RandomDispatchPlan:
 		return p2
 	case *ShardDispatchPlan:
@@ -449,7 +518,7 @@ func Combine(p1, p2 Plan) Plan {
 				ExecTargets: mergeExecTargets(p1.ExecutionTargets(), p2.ExecutionTargets()),
 			}
 		case *ShardDispatchPlan:
-			if shq2.ExecTarget.Name == shq1.ExecTarget.Name {
+			if ExecTargetsEqual(shq1.ExecutionTargets(), shq2.ExecutionTargets()) {
 				return p1
 			} else {
 				return &ScatterPlan{

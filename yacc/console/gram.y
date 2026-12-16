@@ -11,7 +11,6 @@ import (
 	"encoding/binary"
 	"strings"
 	"math"
-	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/lyx/lyx"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
@@ -141,6 +140,9 @@ func randomHex(n int) (string, error) {
 	call                    *Call
 
 	drop_selector           DropSelector
+
+	privilege               Privilege
+	privilege_list          []Privilege
 }
 
 // any non-terminal which returns a value needs a type, which is
@@ -240,9 +242,9 @@ func randomHex(n int) (string, error) {
 
 %token<str> SYSTEM RELOAD RESTART REBOOTSTRAP ROTATE
 
-%token<str> SECONDS WAIT PANIC SLEEP
+%token<str> SECONDS WAIT PANIC SLEEP ERROR
 
-%token<str> GRANT PRIVILEGES
+%token<str> GRANT PRIVILEGES USAGE
 
 %token<str> LOCAL GLOBAL
 
@@ -284,8 +286,11 @@ func randomHex(n int) (string, error) {
 %type <customDistrRange> opt_custom_distr_range
 %type <shard> shard_define_stmt
 
-%type<strlist> privileges grantee_list privilege_list
-%type<str> privilege grantee
+%type<strlist> grantee_list
+%type<str> grantee
+
+%type<privilege> privilege
+%type<privilege_list> privileges privilege_list
 
 %type<dEntrieslist> distribution_key_argument_list
 %type<aiEntrieslist> opt_auto_increment
@@ -615,6 +620,9 @@ reserved_keyword:
 	{
 		$$ = $1
 	} | ROUTE
+	{
+		$$ = $1
+	} | ERROR
 	{
 		$$ = $1
 	} | CREATE
@@ -1424,21 +1432,20 @@ privileges: privilege_list
 
 		;
 
-privilege_list:	privilege							{ $$ = []string{$1}; }
+privilege_list:	privilege							{ $$ = []Privilege{$1}; }
 			| privilege_list TCOMMA privilege   	{ $$ = append($1, $3); }
 		;
 
 privilege:
 		CREATE
 		{
-			$$ = "create"
+			$$ = Privilege("create")
 		} | ALTER SYSTEM
 		{
-			$$ = "alter system";
-		}
-		| any_id
+			$$ = Privilege("alter system");
+		} | USAGE
 		{
-			$$ = $1;
+			$$ = Privilege("usage");
 		}
 		;
 
@@ -1959,21 +1966,21 @@ col_types_list:
 
 col_types_elem:
 	VARCHAR {
-		$$ = qdb.ColumnTypeVarchar
+		$$ = ColumnTypeVarchar
 	} | VARCHAR HASH {
-		$$ = qdb.ColumnTypeVarcharHashed
+		$$ = ColumnTypeVarcharHashed
 	} | INTEGER {
-		$$ = qdb.ColumnTypeInteger
+		$$ = ColumnTypeInteger
 	} | INT {
-		$$ = qdb.ColumnTypeInteger
+		$$ = ColumnTypeInteger
 	} | INTEGER HASH {
-		$$ = qdb.ColumnTypeUinteger
+		$$ = ColumnTypeUinteger
 	} | INT HASH {
-		$$ = qdb.ColumnTypeUinteger
+		$$ = ColumnTypeUinteger
 	} | UUID {
-		$$ = qdb.ColumnTypeUUID
+		$$ = ColumnTypeUUID
 	} | UUID HASH {
-		$$ = qdb.ColumnTypeUUIDHashed
+		$$ = ColumnTypeUUIDHashed
 	}
 
 opt_default_shard:
@@ -2442,6 +2449,10 @@ opt_icp_action:
 	} | PANIC {
 		$$ = &ICPointAction{
 			Act: "panic",
+		}
+	} | ERROR {
+		$$ = &ICPointAction{
+			Act: "error",
 		}
 	} | /* empty */ {
 		$$ = &ICPointAction{

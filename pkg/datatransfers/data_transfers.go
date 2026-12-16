@@ -383,6 +383,13 @@ func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *r
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "found non-deferrable constraint or constraint referencing replicated relation not on shard: \"%s\"", constraintName)
 	}
 
+	schemas := make(map[string]struct{})
+	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
+	if err := SetupFDW(ctx, to, fromId, toId, schemas); err != nil {
+		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
+		return err
+	}
+
 	return nil
 }
 
@@ -1163,7 +1170,7 @@ func TraverseShards(ctx context.Context, cb func(ctx context.Context, conn *pgx.
 
 func SetUpSPQRGuard(distributedRelations []*rfqn.RelationFQN, referenceRelations []*rfqn.RelationFQN) func(context.Context, *pgx.Conn) error {
 	return func(ctx context.Context, conn *pgx.Conn) error {
-		if hasSPQRGuard, err := shard.CheckExtension(ctx, conn, "spqrguard", "2.3"); err != nil {
+		if hasSPQRGuard, err := shard.CheckExtension(ctx, conn, "spqrguard", "2.3", "2.4", "2.4.1", "2.4.2"); err != nil {
 			return err
 		} else if !hasSPQRGuard {
 			// TODO: should we return error?

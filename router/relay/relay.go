@@ -578,6 +578,16 @@ var (
 	}
 )
 
+func (rst *RelayStateImpl) checkAbortedTx(stmt lyx.Node) error {
+	if rst.QueryExecutor().TxStatus() != txstatus.TXERR {
+		return nil
+	}
+	if _, ok := stmt.(*lyx.TransactionStmt); ok {
+		return nil
+	}
+	return newAbortedTxError()
+}
+
 func (rst *RelayStateImpl) relayParsePrepared(
 	ctx context.Context,
 	name, query string, parameterOIDs []uint32) (pgproto3.BackendMessage, error) {
@@ -585,13 +595,31 @@ func (rst *RelayStateImpl) relayParsePrepared(
 	startTime := time.Now()
 
 	// analyze statement and maybe rewrite query
-	stmts, _, err := rst.Parse(query, true)
+	stmts, comments, err := rst.Parse(query, true)
+	if err != nil {
+		if rst.QueryExecutor().TxStatus() == txstatus.TXERR {
+			return nil, newAbortedTxError()
+		}
+		return nil, err
+	}
+	stmt := stmts[0]
+	if err := rst.checkAbortedTx(stmt); err != nil {
+		return nil, err
+	}
+
+	hints := parseQueryHints(comments)
+	var shardingKey string
+	for _, hint := range hints {
+		if value, ok := hint[session.SPQR_SHARDING_KEY]; ok {
+			shardingKey = value
+		}
+	}
+	shardingKeyParam, err := session.ParseShardingKeyRef(shardingKey)
 	if err != nil {
 		return nil, err
 	}
 
 	/* XXX: check that we have reference relation insert here */
-	stmt := stmts[0]
 
 	rm, err := rst.Qr.AnalyzeQuery(ctx, rst.Client(), rst.Client().Rule(), query, stmt, rst.Cache())
 	if err != nil {
@@ -601,13 +629,16 @@ func (rst *RelayStateImpl) relayParsePrepared(
 	/* From now, our cached portal description is stale */
 	delete(rst.savedPortalDesc, name)
 
-	rst.savedRM[name] = rm
-
 	def := &prepstatement.PreparedStatementDefinition{
-		Name:          name,
-		Query:         query,
-		ParameterOIDs: parameterOIDs,
+		Name:                  name,
+		Query:                 query,
+		ParameterOIDs:         parameterOIDs,
+		Hints:                 hints,
+		ParsedShardingKeyHint: shardingKey,
+		ShardingKeyParam:      shardingKeyParam,
 	}
+	rm.PreparedStatementDefinition = def
+	rst.savedRM[name] = rm
 
 	/* XXX: very stupid here - is query exactly like insert into ref_rel values()
 	* or select __spqr__virtual_func()? ?*/
@@ -681,7 +712,7 @@ func (rst *RelayStateImpl) relayParsePrepared(
 	/* TODO: refactor code to make this less ugly */
 	saveTxStatus := rst.qse.TxStatus()
 
-	_, retMsg, err := rst.gangDeployPrepStmtByName(name)
+	desc, retMsg, err := rst.gangDeployPrepStmtByName(name)
 	if err != nil {
 		return nil, err
 	}
@@ -697,6 +728,14 @@ func (rst *RelayStateImpl) relayParsePrepared(
 
 	if errResp, ok := retMsg.(*pgproto3.ErrorResponse); ok {
 		rst.QueryExecutor().FailStatement(errResp)
+	} else if shardingKeyParam != 0 {
+		_, internalParam := def.OverwriteRemoveParamIDs[shardingKeyParam]
+		if internalParam || desc == nil || desc.ParamDesc == nil || shardingKeyParam > len(desc.ParamDesc.ParameterOIDs) {
+			rst.Client().ClosePreparedStatement(name)
+			delete(rst.savedRM, name)
+			return nil, spqrerror.Newf(spqrerror.SPQR_VALUE_ERROR,
+				"sharding key parameter $%d does not exist in the prepared statement", shardingKeyParam)
+		}
 	}
 
 	spqrlog.SLogger.ReportStatement(spqrlog.StmtTypeParse, query, time.Since(startTime))
@@ -887,6 +926,25 @@ func (rst *RelayStateImpl) DescribePrepared(objType byte, name string, dMsg *pgp
 	return nil
 }
 
+func (rst *RelayStateImpl) prepareDispatchStmt(p plan.Plan, preparedStatement string) error {
+	err := rst.PrepareTargetDispatchExecutionSlice(p)
+	if err != nil {
+		return err
+	}
+
+	def := rst.Client().PreparedStatementDefinitionByName(preparedStatement)
+	hash := rst.Client().PreparedStatementQueryHashByName(preparedStatement)
+	name := fmt.Sprintf("%d", hash)
+
+	_, _, err = rst.gangDeployPrepStmt(hash, &prepstatement.PreparedStatementDefinition{
+		Name:          name,
+		Query:         def.Query,
+		ParameterOIDs: def.ParameterOIDs,
+	})
+
+	return err
+}
+
 func (rst *RelayStateImpl) BindPrepared(
 	ctx context.Context,
 	preparedStatement string,
@@ -902,6 +960,13 @@ func (rst *RelayStateImpl) BindPrepared(
 		Str("portal", destinationPortal).
 		Uint("client", rst.Client().ID()).
 		Msg("Binding prepared statement")
+	var stmt lyx.Node
+	if rm := rst.savedRM[preparedStatement]; rm != nil {
+		stmt = rm.Stmt
+	}
+	if err := rst.checkAbortedTx(stmt); err != nil {
+		return err
+	}
 
 	// Here we are going to actually redirect the query to the execution shard.
 	// However, to execute commit, rollbacks, etc., we need to wait for the next query
@@ -961,7 +1026,7 @@ func (rst *RelayStateImpl) BindPrepared(
 		rst.executeMp[destinationPortal] = emptyExecFunc
 	}
 
-	pd, err := rst.ProcQueryAdvancedTx(def.Query, func() error {
+	pd, err := rst.procPreparedQueryAdvancedTx(def, func() error {
 		var bnd *pgproto3.Bind
 
 		if destinationPortal == "" {
@@ -974,7 +1039,6 @@ func (rst *RelayStateImpl) BindPrepared(
 		bnd.DestinationPortal = destinationPortal
 
 		rm := rst.savedRM[preparedStatement]
-
 		rm.LastResultFormatCodes = resultFormatCodes
 
 		hash := rst.Client().PreparedStatementQueryHashByName(preparedStatement)
@@ -1013,36 +1077,39 @@ func (rst *RelayStateImpl) BindPrepared(
 				p = rst.bindQueryPlanMP[destinationPortal]
 			}
 			forceSimple := false
+			preparedQuery := rst.Client().PreparedStatementQueryByName(preparedStatement)
 
 			switch q := p.(type) {
 			case *plan.ScatterPlan:
-				forceSimple = len(q.OverwriteQuery) != 0 && len(bnd.Parameters) == 0
+				/* In case when SPQR rewrote per-shard SQL. */
+				forceSimple = len(bnd.Parameters) == 0 &&
+					(len(q.OverwriteQuery) > 0 ||
+						(q.OvQueryIsCommon && q.CommonOverwriteQuery != preparedQuery))
 			default:
 			}
-			switch p.(type) {
+
+			switch q := p.(type) {
 			case *plan.VirtualPlan:
-			default:
-				err := rst.PrepareTargetDispatchExecutionSlice(p)
-				if err != nil {
-					return err
+
+				switch s := q.SubPlan.(type) {
+				/* Ugly way to check if this is postprocess in shard processing + regular SQL */
+				/* XXX: can we have shard dispatch here? */
+				case *plan.ScatterPlan:
+
+					if s.OvQueryIsCommon && preparedQuery == s.CommonOverwriteQuery {
+						if err := rst.prepareDispatchStmt(q.SubPlan, preparedStatement); err != nil {
+							return err
+						}
+					}
 				}
 
-				def := rst.Client().PreparedStatementDefinitionByName(preparedStatement)
-				hash := rst.Client().PreparedStatementQueryHashByName(preparedStatement)
-				name := fmt.Sprintf("%d", hash)
-
-				_, _, err = rst.gangDeployPrepStmt(hash, &prepstatement.PreparedStatementDefinition{
-					Name:          name,
-					Query:         def.Query,
-					ParameterOIDs: def.ParameterOIDs,
-				})
-
-				if err != nil {
+			default:
+				if err := rst.prepareDispatchStmt(p, preparedStatement); err != nil {
 					return err
 				}
 			}
 
-			return BindAndReadSliceResult(rst, p, forceSimple, bnd, destinationPortal, maxrows)
+			return BindAndReadSliceResult(rst, p, forceSimple, bnd, preparedQuery, destinationPortal, maxrows)
 		}
 
 		/* only populate map for non-empty portal */
@@ -1072,6 +1139,17 @@ func (rst *RelayStateImpl) BindPrepared(
 func (rst *RelayStateImpl) ExecutePortal(portal string, maxrows uint32) error {
 	startTime := time.Now()
 	q := rst.plainQ
+	preparedStatement := rst.lastBindName
+	if portal != "" {
+		preparedStatement = rst.lastBindNameMP[portal]
+	}
+	var stmt lyx.Node
+	if rm := rst.savedRM[preparedStatement]; rm != nil {
+		stmt = rm.Stmt
+	}
+	if err := rst.checkAbortedTx(stmt); err != nil {
+		return err
+	}
 	spqrlog.Zero.Debug().
 		Uint("client", rst.Client().ID()).
 		Str("portal", portal).
@@ -1141,10 +1219,6 @@ func (rst *RelayStateImpl) PipelineCleanup() {
 }
 
 func (rst *RelayStateImpl) ProcessOneMsg(ctx context.Context, msg pgproto3.FrontendMessage) error {
-	if rst.QueryExecutor().TxStatus() == txstatus.TXERR {
-		return newAbortedTxError()
-	}
-
 	switch currentMsg := msg.(type) {
 	case *pgproto3.Parse:
 
@@ -1304,6 +1378,10 @@ func (rst *RelayStateImpl) PrepareExecutionSlice(ctx context.Context, rm *rmeta.
 		if !rst.Client().EnhancedMultiShardProcessing() {
 			if multiStatement {
 				return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "queries with multiple statements cannot reuse an existing plan")
+			}
+
+			if err := rst.Qr.ValidatePlanReuse(ctx, rm); err != nil {
+				return nil, err
 			}
 
 			/* TODO: fix this */

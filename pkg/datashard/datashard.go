@@ -2,6 +2,8 @@ package datashard
 
 import (
 	"fmt"
+	"net"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -32,7 +34,8 @@ type Conn struct {
 	syncIn  int64
 	syncOut int64
 
-	stale atomic.Bool
+	stale         atomic.Bool
+	ownerClientID atomic.Uint64
 
 	allocTime time.Time
 	lifetime  time.Duration
@@ -311,6 +314,18 @@ func (sh *Conn) Pid() uint32 {
 	return sh.backendKeyPid
 }
 
+func (sh *Conn) SourcePort() uint32 {
+	_, port, err := net.SplitHostPort(sh.dedicated.Conn().LocalAddr().String())
+	if err != nil {
+		return 0
+	}
+	portNum, err := strconv.ParseUint(port, 10, 32)
+	if err != nil {
+		return 0
+	}
+	return uint32(portNum)
+}
+
 // ShardKeyName returns the name of the shard key.
 //
 // It returns the name of the shard key by calling the SHKey method of the Conn struct and accessing the Name field of the returned ShardKey struct.
@@ -352,6 +367,14 @@ func (sh *Conn) SHKey() kr.ShardKey {
 // - uint: The unique identifier of the Conn struct.
 func (sh *Conn) ID() uint {
 	return spqrlog.GetPointer(sh)
+}
+
+func (sh *Conn) OwnerClientID() uint64 {
+	return sh.ownerClientID.Load()
+}
+
+func (sh *Conn) SetOwnerClientID(id uint64) {
+	sh.ownerClientID.Store(id)
 }
 
 // Usr returns the username associated with the Conn struct.

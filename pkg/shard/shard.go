@@ -58,6 +58,7 @@ type ShardHostCtl interface {
 	DB() string
 	Sync() int64
 	DataPending() bool
+	SourcePort() uint32
 
 	TxServed() int64
 	TxStatus() txstatus.TXStatus
@@ -72,6 +73,14 @@ type ShardHostCtl interface {
 type CoordShardinfo interface {
 	ShardHostCtl
 	Router() string
+}
+
+type ClientOwner interface {
+	OwnerClientID() uint64
+}
+
+type ClientOwnerSetter interface {
+	SetOwnerClientID(uint64)
 }
 
 type ShardHostInstance interface {

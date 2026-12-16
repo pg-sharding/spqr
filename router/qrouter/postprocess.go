@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/pg-sharding/lyx/lyx"
@@ -16,6 +17,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/txstatus"
 	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/spqr/router/rerrors"
+	"github.com/pg-sharding/spqr/router/rfqn"
 	"github.com/pg-sharding/spqr/router/rmeta"
 	"github.com/pg-sharding/spqr/router/server"
 	"github.com/pg-sharding/spqr/router/xproto"
@@ -61,11 +63,7 @@ func (qr *ProxyQrouter) addLimitToPlan(
 
 		retSlice.SubPlan = scatterSlice
 
-		scatterSlice.OverwriteQuery = map[string]string{}
-
-		for _, sh := range scatterSlice.ExecTargets {
-			scatterSlice.OverwriteQuery[sh.Name] = rm.Query
-		}
+		scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 		scatterSlice.RunF = func(serv server.Server) error {
 			spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
@@ -220,11 +218,7 @@ func (qr *ProxyQrouter) addSortToPlan(
 
 				retSlice.SubPlan = scatterSlice
 
-				scatterSlice.OverwriteQuery = map[string]string{}
-
-				for _, sh := range scatterSlice.ExecTargets {
-					scatterSlice.OverwriteQuery[sh.Name] = rm.Query
-				}
+				scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 				scatterSlice.RunF = func(serv server.Server) error {
 					spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
@@ -282,8 +276,87 @@ func (qr *ProxyQrouter) addSortToPlan(
 	return p, nil
 }
 
+func createPostProcAgg(name string, args []lyx.Node) (engine.AggregateState, *spqrerror.SpqrError) {
+	/* That's okay. */
+	if !engine.EngineV2AggregateFunction(name) {
+		return nil,
+			spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
+				"not supported query aggregate function")
+	}
+	aggState, err := engine.CreateAggregate(name, args)
+	if err != nil {
+		return nil, err
+	}
+	return aggState, nil
+}
+
+func groupByIncludesDistributionKey(
+	ctx context.Context,
+	rm *rmeta.RoutingMetadataContext,
+	stmt *lyx.Select,
+) (bool, error) {
+	if stmt.WithClause != nil || stmt.LArg != nil || stmt.RArg != nil || stmt.Distinct ||
+		len(stmt.FromClause) != 1 || len(stmt.SortClause) != 0 || stmt.Limit != nil ||
+		len(rm.Rels) != 1 || len(rm.RoutableRels) != 1 {
+		return false, nil
+	}
+
+	rv, ok := stmt.FromClause[0].(*lyx.RangeVar)
+	if !ok {
+		return false, nil
+	}
+
+	relation := rfqn.RelationFQNFromRangeRangeVar(rv)
+	if _, ok := rm.RoutableRels[*relation]; !ok {
+		return false, nil
+	}
+
+	groupBy, ok := stmt.GroupBy.(*lyx.GroupBy)
+	if !ok {
+		return false, nil
+	}
+
+	groupedColumns := make(map[string]struct{}, len(groupBy.GroupByList))
+	for _, expr := range groupBy.GroupByList {
+		column, ok := expr.(*lyx.ColumnRef)
+		if !ok {
+			continue
+		}
+		if column.TableAlias != "" {
+			tableName := rv.Alias
+			if tableName == "" {
+				tableName = rv.RelationName
+			}
+			if column.TableAlias != tableName {
+				continue
+			}
+		}
+		groupedColumns[column.ColName] = struct{}{}
+	}
+
+	distribution, err := rm.GetRelationDistribution(ctx, relation)
+	if err != nil {
+		return false, err
+	}
+	distributedRelation, ok := distribution.TryGetRelation(relation)
+	if !ok || len(distributedRelation.DistributionKey) == 0 {
+		return false, nil
+	}
+
+	for _, key := range distributedRelation.DistributionKey {
+		if key.Column == "" {
+			return false, nil
+		}
+		if _, ok := groupedColumns[key.Column]; !ok {
+			return false, nil
+		}
+	}
+
+	return true, nil
+}
+
 func (qr *ProxyQrouter) addAggregateToPlan(
-	_ context.Context,
+	ctx context.Context,
 	rm *rmeta.RoutingMetadataContext,
 	p plan.Plan,
 ) (plan.Plan, error) {
@@ -297,8 +370,14 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 
 	switch stmt := rm.Stmt.(type) {
 	case *lyx.Select:
-		/* We only support trivial aggregate without GROUP BY */
 		if stmt.GroupBy != nil {
+			localGroupBy, err := groupByIncludesDistributionKey(ctx, rm, stmt)
+			if err != nil {
+				return nil, err
+			}
+			if localGroupBy {
+				return p, nil
+			}
 			return nil,
 				spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
 					"in-router postprocessing for GROUP BY aggregate is not yet supported").
@@ -306,11 +385,28 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 		}
 
 		anyAgg := false
+		/* XXX: sic! best effort fast-check only, will not detect complex SQL with non-top-level-query aggregates */
 		for _, tle := range stmt.TargetList {
-			switch q := tle.(type) {
+			expr := tle
+			if rt, ok := tle.(*lyx.ResTarget); ok {
+				expr = rt.Value
+			}
+			switch q := expr.(type) {
 			case *lyx.FuncApplication:
 				/* thats ok */
 				if engine.EngineV2AggregateFunction(q.Name) {
+					if q.Distinct {
+						return nil, spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
+							"in-router postprocessing for DISTINCT aggregate is not supported")
+					}
+					anyAgg = true
+				}
+			case *lyx.SubLink:
+				if engine.EngineV2AggregateFunction(strings.ToLower(string(q.Type))) {
+					anyAgg = true
+				}
+			case *lyx.AExprNot:
+				if sublink, ok := q.Arg.(*lyx.SubLink); ok && sublink.Type == lyx.ExistsSubLink {
 					anyAgg = true
 				}
 			default:
@@ -323,26 +419,45 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 		}
 
 		aggStates := make([]engine.AggregateState, 0)
+		var aggregateErr error
 
-		/* Current implementation restriction is all-aggregate in query result relation
-		target list. Check that.  */
+		/* Current implementation restriction is
+		all-aggregate in query result relation target list or its negation. Check that.  */
 		for i, tle := range stmt.TargetList {
 			switch q := tle.(type) {
 			case *lyx.FuncApplication:
 
-				/* thats ok */
-				if !engine.EngineV2AggregateFunction(q.Name) {
+				state, err := createPostProcAgg(q.Name, q.Args)
+				if err != nil {
+					return nil, err.
+						Detail(fmt.Sprintf("target list entry index %d, function name %s", i, q.Name))
+				}
+
+				aggStates = append(aggStates, state)
+
+			case *lyx.SubLink:
+
+				state, err := createPostProcAgg(string(q.Type), nil)
+				if err != nil {
+					return nil, err.
+						Detail(fmt.Sprintf("target list entry index %d, sublink %s", i, string(q.Type)))
+				}
+
+				aggStates = append(aggStates, state)
+
+			case *lyx.AExprNot:
+				/* XXX: SPQR currently dispatches shard aggregate queries as-is,
+				so beware that we cannot perform smart in-router postprocessing here */
+
+				sublink, ok := q.Arg.(*lyx.SubLink)
+				if !ok || sublink.Type != lyx.ExistsSubLink {
 					return nil,
 						spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
-							"not supported query aggregate function").
-							Detail(fmt.Sprintf("target list entry index %d, function name %s", i, q.Name))
-				} else {
-					aggState, err := engine.CreateAggregate(q.Name, q.Args)
-					if err != nil {
-						return nil, err
-					}
-					aggStates = append(aggStates, aggState)
+							"malformed query for aggregate: unexpected non-aggregate function in target list").
+							Detail(fmt.Sprintf("target list entry index %d, type %T", i, q))
 				}
+				/* XXX: change to generic create agg using agg function here */
+				aggStates = append(aggStates, engine.NewBoolAndAggregate())
 			default:
 				/* everything else is unexpected */
 				return nil,
@@ -366,11 +481,7 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 
 		retSlice.SubPlan = scatterSlice
 
-		scatterSlice.OverwriteQuery = map[string]string{}
-
-		for _, sh := range scatterSlice.ExecTargets {
-			scatterSlice.OverwriteQuery[sh.Name] = rm.Query
-		}
+		scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 		scatterSlice.RunF = func(serv server.Server) error {
 			spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
@@ -400,27 +511,39 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 							retSlice.TTS.Desc = xproto.CopyFieldDescriptions(v.Fields)
 
 							for i, agg := range aggStates {
-								agg.Init(int(v.Fields[i].DataTypeOID))
+								if err := agg.Init(int(v.Fields[i].DataTypeOID)); err != nil && aggregateErr == nil {
+									aggregateErr = err
+								}
 							}
 						}
 					case *pgproto3.ErrorResponse:
 						errmsg = v
 					case *pgproto3.DataRow:
+						if aggregateErr != nil {
+							continue
+						}
 						for i, agg := range aggStates {
-							agg.Aggregate(v.Values[i])
+							if err := agg.Aggregate(v.Values[i]); err != nil {
+								aggregateErr = err
+								break
+							}
 						}
 					default:
 						/* All ok? */
 					}
 				}
 			}
-
-			datRow := []string{}
-			for _, agg := range aggStates {
-				datRow = append(datRow, fmt.Sprintf("%+v", agg.Finalize()))
+			if aggregateErr != nil {
+				return aggregateErr
 			}
 
-			retSlice.TTS.WriteDataRow(datRow...)
+			datRow := make([][]byte, len(aggStates))
+			for i, agg := range aggStates {
+				if value := agg.Finalize(); value != nil {
+					datRow[i] = []byte(fmt.Sprintf("%+v", value))
+				}
+			}
+			retSlice.TTS.Raw = append(retSlice.TTS.Raw, datRow)
 
 			return nil
 		}

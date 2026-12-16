@@ -4,40 +4,46 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"slices"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/pg-sharding/spqr/pkg"
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/coord"
 	"github.com/pg-sharding/spqr/pkg/datatransfers"
+	"github.com/pg-sharding/spqr/pkg/grpccreds"
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
 	protos "github.com/pg-sharding/spqr/pkg/protos"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/qdb"
+	"github.com/pg-sharding/spqr/router/rfqn"
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 var (
-	shardDataFilePath string
-	qdbAddrs          []string
-	coordAddr         string
-	stateFilePath     string
-	tableSampleSize   float64
-	keyRangeId        string
-	dryRun            bool
-	routerHost        string
-	routerPort        string
-	routerUser        string
-	routerDatabase    string
-	routerPassword    string
-	simpleProtocol    bool
+	shardDataFilePath  string
+	qdbAddrs           []string
+	coordAddr          string
+	coordinatorCfgPath string
+	stateFilePath      string
+	tableSampleSize    float64
+	keyRangeId         string
+	dryRun             bool
+	routerHost         string
+	routerPort         string
+	routerUser         string
+	routerDatabase     string
+	routerPassword     string
+	simpleProtocol     bool
+	preparedTxMaxAge   time.Duration
 
 	rootCmd = &cobra.Command{
 		Use:   "spqr-monitor command args...",
@@ -107,6 +113,35 @@ var (
 			fmt.Println("0;OK")
 		},
 	}
+	check2PCCmd = &cobra.Command{
+		Use:   "check-2pc",
+		Short: "report prepared transactions older than the configured maximum age",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if preparedTxMaxAge < 0 {
+				return fmt.Errorf("--max-age must not be negative")
+			}
+			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			if err != nil {
+				return fmt.Errorf("could not load shard data: %w", err)
+			}
+
+			stuckTxs, err := findStuckPreparedTxs(context.Background(), shardData, preparedTxMaxAge)
+			if err != nil {
+				return err
+			}
+			if len(stuckTxs) == 0 {
+				fmt.Println("0;OK")
+				return nil
+			}
+
+			fmt.Printf("2;stuck 2PC transactions older than %s found:\n", preparedTxMaxAge)
+			for _, tx := range stuckTxs {
+				fmt.Printf("shard %q: gid %q, prepared %s, age %s\n",
+					tx.shard, tx.gid, tx.prepared.Format(time.RFC3339), tx.age.Round(time.Second))
+			}
+			return nil
+		},
+	}
 	recoverKeyRangesCmd = &cobra.Command{
 		Use:   "recover --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database`... [--dry-run]",
 		Short: "run locked key range recovery iteration",
@@ -147,7 +182,16 @@ var (
 				}
 				lockedKeyRanges[id] = keyRange
 			}
-			conn, err := grpc.NewClient(coordAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+			if coordinatorCfgPath != "" {
+				if _, err := config.LoadCoordinatorCfg(coordinatorCfgPath); err != nil {
+					return fmt.Errorf("failed to load coordinator config: %w", err)
+				}
+			}
+			dialOption, err := grpccreds.DialOption(config.CoordinatorConfig().ClientTLS)
+			if err != nil {
+				return fmt.Errorf("init coordinator gRPC TLS: %w", err)
+			}
+			conn, err := grpc.NewClient(coordAddr, dialOption)
 			if err != nil {
 				return err
 			}
@@ -219,6 +263,186 @@ var (
 			return nil
 		},
 	}
+	checkMigrationsCmd = &cobra.Command{
+		Use:   "check-migrations --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database` --file `result file`",
+		Short: "check if schema matches on shards",
+		Run: func(_ *cobra.Command, _ []string) {
+			if f, err := os.Open(stateFilePath); err == nil {
+				_ = f.Close()
+				_, _ = fmt.Printf("2;schema diverges on shards, check \"%s\" file\n", stateFilePath)
+				return
+			}
+
+			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			if err != nil {
+				_, _ = fmt.Println("0;no shard data file found, skipping...")
+				return
+			}
+			db, err := qdb.NewEtcdQDB(qdbAddrs, 0)
+			if err != nil {
+				_, _ = fmt.Printf("2;could not connect to QDB: %v", err)
+				return
+			}
+			ctx := context.Background()
+			c := coord.NewCoordinator(db, nil, qdb.DefaultMaxTxnSize)
+
+			dss, err := c.ListDistributions(ctx)
+			if err != nil {
+				_, _ = fmt.Printf("2;could not list distributions: %v", err)
+				return
+			}
+			relations := map[string]*rfqn.RelationFQN{}
+			relNames := make([]string, 0, len(relations))
+			for _, d := range dss {
+				for _, rel := range d.ListRelations() {
+					key := strings.ToLower(rel.Relation.GetSchema() + "." + rel.Relation.RelationName)
+					relations[key] = rel.Relation
+					relNames = append(relNames, key)
+				}
+			}
+
+			query := `SELECT n.nspname, c.relname, a.attname
+					FROM pg_attribute a
+					JOIN pg_class c ON c.oid=a.attrelid
+					JOIN pg_namespace n ON n.oid=c.relnamespace
+					WHERE lower(n.nspname || '.' || c.relname) = ANY($1)
+						AND a.attnum > 0
+						AND NOT a.attisdropped`
+
+			shardColumns := map[string]map[string]map[string]struct{}{}
+			shardIDs := make([]string, 0, len(shardData.ShardsData))
+			for id, shardConf := range shardData.ShardsData {
+				shardIDs = append(shardIDs, id)
+
+				if err := func() error {
+					var conn *pgx.Conn
+					var err error
+					if routerHost != "" {
+						conn, err = connectRouter(ctx, "prefer-standby", shardConf)
+					} else {
+						conn, err = connectWithTSA(ctx, shardConf, "prefer-standby")
+					}
+					if err != nil {
+						_, _ = fmt.Printf("2;could not connect to shard \"%s\": %v", id, err)
+						return err
+					}
+					defer func() { _ = conn.Close(ctx) }()
+
+					if routerHost != "" {
+						if _, err := conn.Exec(ctx, fmt.Sprintf("SET __spqr__execute_on TO \"%s\"", id)); err != nil {
+							_, _ = fmt.Printf("2;could not set execute on to \"%s\": %v", id, err)
+							return err
+						}
+					}
+
+					rows, err := conn.Query(ctx, query, relNames)
+					if err != nil {
+						_, _ = fmt.Printf("2;could not get schema on shard \"%s\": %v", id, err)
+						return err
+					}
+					defer rows.Close()
+
+					tables := map[string]map[string]struct{}{}
+					for rows.Next() {
+						var schema, rel, column string
+						if err := rows.Scan(&schema, &rel, &column); err != nil {
+							_, _ = fmt.Printf("2;could not get schema on shard \"%s\": %v", id, err)
+							return err
+						}
+						key := strings.ToLower(schema + "." + rel)
+						if _, ok := tables[key]; !ok {
+							tables[key] = map[string]struct{}{}
+						}
+						tables[key][column] = struct{}{}
+					}
+					if rows.Err() != nil {
+						_, _ = fmt.Printf("2;could not get schema on shard \"%s\": %v", id, rows.Err())
+						return rows.Err()
+					}
+					shardColumns[id] = tables
+					return nil
+				}(); err != nil {
+					return
+				}
+			}
+
+			sort.Strings(relNames)
+			sort.Strings(shardIDs)
+
+			issues := map[string][]string{}
+			for _, relationKey := range relNames {
+				rfqn := relations[relationKey]
+
+				setCounts := map[string]int{}
+				sets := map[string]map[string]struct{}{}
+				for shardId := range shardData.ShardsData {
+					cols, ok := shardColumns[shardId][relationKey]
+					if !ok {
+						continue
+					}
+					canonical := canonicalColumns(cols)
+					setCounts[canonical]++
+					sets[canonical] = cols
+				}
+
+				target := sets[pickMajority(setCounts)]
+				for _, id := range shardIDs {
+					shardIssues := []string{}
+					cols, ok := shardColumns[id][relationKey]
+					if !ok {
+						shardIssues = append(shardIssues, fmt.Sprintf("- table \"%s\" is absent", rfqn.String()))
+					} else {
+						for col := range target {
+							if _, ok := cols[col]; !ok {
+								shardIssues = append(shardIssues, fmt.Sprintf("- column \"%s.%s\" in \"%s\" is absent", rfqn.GetSchema(), col, rfqn.String()))
+							}
+						}
+						for col := range cols {
+							if _, ok := target[col]; !ok {
+								shardIssues = append(shardIssues, fmt.Sprintf("- column \"%s.%s\" in \"%s\" is extra", rfqn.GetSchema(), col, rfqn.String()))
+							}
+						}
+					}
+
+					if len(shardIssues) > 0 {
+						if _, ok := issues[id]; !ok {
+							issues[id] = []string{}
+						}
+						issues[id] = append(issues[id], shardIssues...)
+					}
+				}
+			}
+
+			var f *os.File
+			ids := slices.Sorted(maps.Keys(shardData.ShardsData))
+
+			for _, id := range ids {
+				msgs, ok := issues[id]
+				if !ok || len(msgs) == 0 {
+					continue
+				}
+
+				if f == nil {
+					f, err = os.OpenFile(stateFilePath, os.O_CREATE|os.O_RDWR, 0644)
+					if err != nil {
+						_, _ = fmt.Println("2;failed to open state file")
+						return
+					}
+					defer func() { _ = f.Close() }()
+				}
+				_, _ = fmt.Fprintf(f, "%s:\n", id)
+				for _, msg := range msgs {
+					_, _ = fmt.Fprintln(f, msg)
+				}
+			}
+
+			if len(issues) == 0 {
+				_, _ = fmt.Println("0;OK")
+			} else {
+				_, _ = fmt.Printf("2;schema diverges, check \"%s\" file\n", stateFilePath)
+			}
+		},
+	}
 )
 
 func init() {
@@ -231,16 +455,33 @@ func init() {
 	checkCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 	checkCmd.Flags().BoolVar(&simpleProtocol, "simple-protocol", true, "use simple protocol in queries")
 
+	check2PCCmd.Flags().DurationVar(&preparedTxMaxAge, "max-age", 5*time.Minute, "maximum age of a prepared transaction before it is reported")
+	check2PCCmd.Flags().StringVar(&routerHost, "host", "", "router hostname")
+	check2PCCmd.Flags().StringVar(&routerPort, "port", "6432", "router port")
+	check2PCCmd.Flags().StringVar(&routerUser, "user", "", "router username")
+	check2PCCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
+	check2PCCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
+
 	recoverKeyRangesCmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check key ranges, do not delete anything")
 	recoverKeyRangesCmd.Flags().StringVar(&coordAddr, "coordinator-addr", "localhost:7003", "coordinator grpc api address")
+	recoverKeyRangesCmd.Flags().StringVar(&coordinatorCfgPath, "coordinator-config", "", "path to coordinator config file")
 
 	verifyKeyRangeCmd.Flags().StringVarP(&keyRangeId, "key-range", "k", "", "ID of the key range to check")
+
+	checkMigrationsCmd.Flags().StringVar(&stateFilePath, "file", "", "result file path")
+	checkMigrationsCmd.Flags().StringVar(&routerHost, "host", "", "router hostname")
+	checkMigrationsCmd.Flags().StringVar(&routerPort, "port", "6432", "router port")
+	checkMigrationsCmd.Flags().StringVar(&routerUser, "user", "", "router username")
+	checkMigrationsCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
+	checkMigrationsCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 
 	rootCmd.PersistentFlags().StringVarP(&shardDataFilePath, "shard-data", "c", "/etc/spqr/shard-data.yaml", "path to shard data config")
 	rootCmd.PersistentFlags().StringArrayVar(&qdbAddrs, "etcd-addr", []string{"localhost:2389"}, "etcd address to retrieve metadata")
 	rootCmd.AddCommand(checkCmd)
+	rootCmd.AddCommand(check2PCCmd)
 	rootCmd.AddCommand(recoverKeyRangesCmd)
 	rootCmd.AddCommand(verifyKeyRangeCmd)
+	rootCmd.AddCommand(checkMigrationsCmd)
 }
 
 func main() {
@@ -414,6 +655,75 @@ func connectWithTSA(ctx context.Context, shardConn *config.ShardConnect, tsa str
 		return nil, err
 	}
 	return pgx.ConnectConfig(ctx, connConfig)
+}
+
+type stuckPreparedTx struct {
+	shard    string
+	gid      string
+	prepared time.Time
+	age      time.Duration
+}
+
+func findStuckPreparedTxs(ctx context.Context, shardData *config.DatatransferConnections, maxAge time.Duration) ([]stuckPreparedTx, error) {
+	shardIDs := make([]string, 0, len(shardData.ShardsData))
+	for id := range shardData.ShardsData {
+		shardIDs = append(shardIDs, id)
+	}
+	sort.Strings(shardIDs)
+
+	stuckTxs := make([]stuckPreparedTx, 0)
+	for _, shardID := range shardIDs {
+		shardConf := shardData.ShardsData[shardID]
+		if err := func() error {
+			var conn *pgx.Conn
+			var err error
+			if routerHost != "" {
+				conn, err = connectRouter(ctx, config.TargetSessionAttrsRW, shardConf)
+				if err != nil {
+					return fmt.Errorf("could not connect to router: %w", err)
+				}
+			} else {
+				conn, err = connectWithTSA(ctx, shardConf, config.TargetSessionAttrsRW)
+				if err != nil {
+					return fmt.Errorf("could not connect to shard %q: %w", shardID, err)
+				}
+			}
+			defer func() { _ = conn.Close(ctx) }()
+
+			if routerHost != "" {
+				if _, err := conn.Exec(ctx, fmt.Sprintf("SET __spqr__execute_on TO \"%s\"", shardID)); err != nil {
+					return fmt.Errorf("could not set shard to execute on in router: %w", err)
+				}
+			}
+			rows, err := conn.Query(ctx, `
+				SELECT gid, prepared, EXTRACT(EPOCH FROM (clock_timestamp() - prepared))
+				FROM pg_prepared_xacts
+				WHERE prepared < clock_timestamp() - $1::interval
+				ORDER BY prepared`, maxAge)
+			if err != nil {
+				return fmt.Errorf("could not query prepared transactions on shard %q: %w", shardID, err)
+			}
+			defer rows.Close()
+
+			for rows.Next() {
+				var tx stuckPreparedTx
+				var ageSeconds float64
+				tx.shard = shardID
+				if err := rows.Scan(&tx.gid, &tx.prepared, &ageSeconds); err != nil {
+					return fmt.Errorf("could not read prepared transaction on shard %q: %w", shardID, err)
+				}
+				tx.age = time.Duration(ageSeconds * float64(time.Second))
+				stuckTxs = append(stuckTxs, tx)
+			}
+			if err := rows.Err(); err != nil {
+				return fmt.Errorf("could not read prepared transactions on shard %q: %w", shardID, err)
+			}
+			return nil
+		}(); err != nil {
+			return nil, err
+		}
+	}
+	return stuckTxs, nil
 }
 
 func getFailedTaskGroups(ctx context.Context, db *qdb.EtcdQDB) (map[string]*qdb.MoveTaskGroup, error) {
@@ -591,4 +901,25 @@ func processKeyRange(ctx context.Context, db *qdb.EtcdQDB, keyRangeService proto
 
 	log.Printf("deleting task group \"%s\". source key range: \"%s\", dest key range: \"%s\", state: \"%s\", error msg: \"%s\"", taskGroupId, taskGroup.KrIdFrom, taskGroup.KrIdTo, status.State, status.Message)
 	return db.DropMoveTaskGroup(ctx, taskGroupId)
+}
+
+func canonicalColumns(cols map[string]struct{}) string {
+	names := make([]string, 0, len(cols))
+	for col := range cols {
+		names = append(names, col)
+	}
+	slices.Sort(names)
+	return strings.Join(names, ",")
+}
+
+func pickMajority(setCounts map[string]int) string {
+	best := ""
+	bestCount := -1
+	for set, count := range setCounts {
+		if count > bestCount || (count == bestCount && set < best) {
+			best = set
+			bestCount = count
+		}
+	}
+	return best
 }

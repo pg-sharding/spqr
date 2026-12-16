@@ -25,15 +25,13 @@ type LocalQrouter struct {
 	ds    *topology.DataShard
 	ready *atomic.Bool
 
-	rm             *rmeta.RoutingMetadataContext
 	metricRegistry *metrics.RouterMetricRegistry
 }
 
 // AnalyzeQuery implements QueryRouter.
 func (qr *LocalQrouter) AnalyzeQuery(_ context.Context, _ session.SessionParamsHolder, _ *config.FrontendRule, _ string, stmt lyx.Node, _ *rmeta.MetadataCache) (*rmeta.RoutingMetadataContext, error) {
 	/* outer code expect this */
-	qr.rm.Stmt = stmt
-	return qr.rm, nil
+	return &rmeta.RoutingMetadataContext{Stmt: stmt}, nil
 }
 
 // IdRange implements QueryRouter.
@@ -65,7 +63,6 @@ func NewLocalQrouter(shardMapping map[string]*topology.DataShard, metricRegistry
 
 	l := &LocalQrouter{
 		ready:          &atomic.Bool{},
-		rm:             &rmeta.RoutingMetadataContext{},
 		metricRegistry: metricRegistry,
 	}
 
@@ -99,6 +96,10 @@ func (qr *LocalQrouter) PlanQuery(_ context.Context, rm *rmeta.RoutingMetadataCo
 			Name: qr.ds.ID,
 		},
 	}, nil
+}
+
+func (qr *LocalQrouter) ValidatePlanReuse(_ context.Context, _ *rmeta.RoutingMetadataContext) error {
+	return nil
 }
 
 func (qr *LocalQrouter) SchemaCache() *cache.SchemaCache {

@@ -1179,3 +1179,154 @@ Feature: spqr-monitor test
     """
     Corruption found: row \[101 001\], rel "xMove" shard "sh1"
     """
+
+  Scenario: spqr-monitor check-migrations works correctly
+    When I run SQL on host "shard1"
+    """
+    CREATE TABLE xMove(w_id INT, s TEXT);
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "shard2"
+    """
+    CREATE TABLE xMove(w_id INT, s TEXT);
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "shard3"
+    """
+    CREATE TABLE xMove(w_id INT);
+    """
+    Then command return code should be "0"
+
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-migrations --etcd-addr regress_qdb_0_1:2379 --file /tmp/report.txt -c /spqr/test/feature/conf/shard_data_three_shards.yaml
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    2;schema diverges, check "/tmp/report.txt" file
+    """
+
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    cat /tmp/report.txt
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    sh1:
+    - table "xMove2" is absent
+    sh2:
+    - table "xMove2" is absent
+    sh3:
+    - column "public.s" in "xMove" is absent
+    - table "xMove2" is absent
+    """
+
+  Scenario: spqr-monitor reports old prepared transactions
+    When I run SQL on host "shard1"
+    """
+    BEGIN;
+    SELECT txid_current();
+    PREPARE TRANSACTION 'monitor_stuck_2pc_gid';
+    """
+    Then command return code should be "0"
+
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-2pc --shard-data /spqr/test/feature/conf/shard_data.yaml --max-age 0s
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    (?s)2;stuck 2PC transactions older than 0s found:.*shard "sh1": gid "monitor_stuck_2pc_gid"
+    """
+
+    When I run SQL on host "shard1"
+    """
+    COMMIT PREPARED 'monitor_stuck_2pc_gid';
+    """
+    Then command return code should be "0"
+
+  Scenario: spqr-monitor check-migrations does not open file if necessary
+    When I run SQL on host "shard1"
+    """
+    CREATE TABLE xMove(w_id INT, s TEXT);
+    CREATE TABLE xMove2(w_id INT);
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "shard2"
+    """
+    CREATE TABLE xMove(w_id INT, s TEXT);
+    CREATE TABLE xMove2(w_id INT);
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "shard3"
+    """
+    CREATE TABLE xMove(w_id INT, s TEXT);
+    CREATE TABLE xMove2(w_id INT);
+    """
+    Then command return code should be "0"
+
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-migrations --etcd-addr regress_qdb_0_1:2379 --file /tmp/report.txt -c /spqr/test/feature/conf/shard_data_three_shards.yaml
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    0;OK
+    """
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-migrations --etcd-addr regress_qdb_0_1:2379 --file /tmp/report.txt -c /spqr/test/feature/conf/shard_data_three_shards.yaml
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    0;OK
+    """
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    ls /tmp/report.txt
+    """
+    Then command return code should be "2"
+
+  Scenario: spqr-monitor reports old prepared transactions through router
+    When I run SQL on host "shard1"
+    """
+    BEGIN;
+    SELECT txid_current();
+    PREPARE TRANSACTION 'monitor_stuck_2pc_gid';
+    """
+    Then command return code should be "0"
+
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-2pc --shard-data /spqr/test/feature/conf/shard_data.yaml --max-age 0s --host regress_router
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    (?s)2;stuck 2PC transactions older than 0s found:.*shard "sh1": gid "monitor_stuck_2pc_gid"
+    """
+
+    When I run SQL on host "shard1"
+    """
+    COMMIT PREPARED 'monitor_stuck_2pc_gid';
+    """
+    Then command return code should be "0"
+
+    When I run command on host "coordinator" with timeout "30" seconds
+    """
+    /spqr/spqr-monitor check-2pc --shard-data /spqr/test/feature/conf/shard_data.yaml --max-age 0s --host regress_router
+    """
+    Then command return code should be "0"
+    And command output should match regexp
+    """
+    0;OK
+    """

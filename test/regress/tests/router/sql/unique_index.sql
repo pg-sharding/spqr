@@ -85,6 +85,12 @@ ROLLBACK;
 SELECT __spqr__ctid('r');
 SELECT __spqr__ctid('ui');
 
+BEGIN;
+SET LOCAL __spqr__engine_v2 TO false;
+SELECT * FROM r WHERE i = 1;
+INSERT INTO r (i, j, k) VALUES (13, 14, 15) ON CONFLICT DO NOTHING;
+ROLLBACK;
+
 
 -- test multiple index
 
@@ -158,4 +164,7 @@ DROP TABLE ch3;
 
 /* __spqr__execute_on: sh1 */ SELECT * FROM spqr_metadata.spqr_distributed_relations;
 \c spqr-console
+DROP UNIQUE index ui1;
+DROP UNIQUE index ui2;
+DROP UNIQUE index ui3;
 DROP DISTRIBUTION ALL CASCADE;

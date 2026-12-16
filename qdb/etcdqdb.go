@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/pg-sharding/spqr/coordinator/statistics"
+	"github.com/pg-sharding/spqr/pkg/config"
+	"github.com/pg-sharding/spqr/pkg/icp"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/router/rfqn"
 
@@ -3063,6 +3065,24 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 		return err
 	}
 
+	// okay, we acquired lock, time to spawn keep alive channel
+	go func() {
+		for resp := range keepAliveCh {
+			spqrlog.Zero.Debug().
+				Str("task group id", tgId).
+				Uint64("raft-term", resp.RaftTerm).
+				Int64("lease-id", int64(resp.ID)).
+				Msg("etcd keep alive channel")
+
+			if config.CoordinatorConfig().EnableICP {
+				if err := icp.CheckControlPoint(nil, icp.EtcdKeepALiveCP); err != nil {
+					spqrlog.Zero.Info().Str("cp", icp.EtcdKeepALiveCP).Err(err).Msg("got error from icp, revoke lease")
+					_, _ = q.cli.Revoke(ctx, leaseGrantResp.ID)
+				}
+			}
+		}
+	}()
+
 	if holder == "" {
 		holder = "no_holder_id"
 	}
@@ -3080,17 +3100,6 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 		}
 		return spqrerror.New(spqrerror.SPQR_UNEXPECTED, "lock is already taken")
 	}
-
-	// okay, we acquired lock, time to spawn keep alive channel
-	go func() {
-		for resp := range keepAliveCh {
-			spqrlog.Zero.Debug().
-				Str("task group id", tgId).
-				Uint64("raft-term", resp.RaftTerm).
-				Int64("lease-id", int64(resp.ID)).
-				Msg("etcd keep alive channel")
-		}
-	}()
 
 	return nil
 }

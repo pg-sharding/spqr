@@ -66,6 +66,12 @@ INSERT INTO table2 (a,b,c) VALUES (2, 22, 33);
 INSERT INTO table2 (a,b,c) VALUES (101, 22, 33);
 INSERT INTO table2 (a,b,c) VALUES (301, 22, 33);
 
+WITH vals (x) AS MATERIALIZED (VALUES (101))
+SELECT t.a
+FROM table2 t
+JOIN vals ON t.a = vals.x
+ORDER BY t.a;
+
 WITH vv (x, y, z) AS (VALUES (1, 2, 3)) SELECT * FROM table2 t, vv WHERE t.a = vv.x;
 WITH vv (x, y, z) AS (VALUES (1, 2, 3)) SELECT * FROM table2 t, vv v WHERE t.a = v.x;
 
@@ -182,6 +188,36 @@ TRUNCATE table2;
 with vals( b,c, a,d) as (values ( 1, 2, 233, 4), ( 1, 2, 133, 4), ( 1, 2, 132, 4), ( 1, 2, 33, 4)) insert into table2 (b,a) select b,a from vals returning *;
 
 select __spqr__ctid ('table2');
+
+WITH d AS (INSERT INTO table2 (a) VALUES (21) RETURNING a)
+INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (250) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ROLLBACK;
+
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150), (250) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151), (350) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ROLLBACK;
+
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert ORDER BY i;
+ROLLBACK;
 
 DROP TABLE table1;
 DROP TABLE table2;

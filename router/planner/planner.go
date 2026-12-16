@@ -236,20 +236,17 @@ func PlanReferenceRelationInsertValues(ctx context.Context,
 		return nil, err
 	}
 
-	mp := map[string]string{}
-	for _, sh := range rel.ListStorageRoutes() {
-		mp[sh.Name] = q
-	}
-
-	return &plan.ScatterPlan{
+	targets := rel.ListStorageRoutes()
+	sp := &plan.ScatterPlan{
 		BasePlan: plan.BasePlan{
 			H: planopts.PlanOpts{
 				ResultRelationIsRef: true,
 			},
 		},
-		OverwriteQuery: mp,
-		ExecTargets:    rel.ListStorageRoutes(),
-	}, nil
+		ExecTargets: targets,
+	}
+	sp.SetCommonOverwriteQuery(q)
+	return sp, nil
 }
 
 func CalculateRoutingListTupleItemValue(
@@ -931,7 +928,7 @@ func ConsoleFunctionCall(
 			}
 			gid := strVal.Value
 
-			if err := wd.LockAndRecover2PhaseCommitTX(ctx, gid); err != nil {
+			if err := wd.LockAndRecover2PhaseCommitTX(ctx, gid, true); err != nil {
 				return nil, err
 			}
 			tts.WriteDataRow(gid)
@@ -982,19 +979,25 @@ func ConsoleFunctionCall(
 			}
 			crazyDrop = mode.Value
 		}
+		var cleared []string
 		if legacyGIDOnly {
-			err = db.RemoveTXData(ctx, gid)
+			var removed bool
+			removed, err = db.RemoveTXData(ctx, gid)
+			if removed {
+				cleared = []string{gid}
+			}
 		} else {
 			gids := []string{}
 			if gid != "" {
 				gids = append(gids, gid)
 			}
-			err = db.ClearTxStatuses(ctx, crazyDrop, gids)
+			cleared, err = db.ClearTxStatuses(ctx, crazyDrop, gids)
 		}
 		if err != nil {
 			return nil, err
 		}
-		if gid != "" {
+		sort.Strings(cleared)
+		for _, gid := range cleared {
 			tts.WriteDataRow(gid)
 		}
 		return tts, nil

@@ -83,10 +83,10 @@ NOTICE: send query to shard(s) : sh2
 
 \c spqr-console
 SPLIT KEY RANGE kr2 FROM kr1 BY 10;
-   split key range    
-----------------------
+   split key range   
+---------------------
  key range id -> kr2
- bound        -> \x14
+ bound        -> 10
 (2 rows)
 
 \c regress
@@ -108,10 +108,11 @@ NOTICE: send query to shard(s) : sh2
 
 \c spqr-console
 UNITE KEY RANGE kr1 WITH kr2;
-         merge key ranges         
-----------------------------------
- merge key range "kr2" into "kr1"
-(1 row)
+      unite key ranges      
+----------------------------
+ key range id        -> kr1
+ merged key range id -> kr2
+(2 rows)
 
 \c regress
 SET __spqr__execute_on=sh1;

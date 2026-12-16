@@ -309,6 +309,7 @@ func genShard(ctrl *gomock.Controller, host string, shardName string, shardId ui
 	sh.EXPECT().Instance().Return(ins1).AnyTimes()
 	sh.EXPECT().IsStale().AnyTimes().Return(false)
 	sh.EXPECT().CreatedAt().AnyTimes().Return(time.Time(time.Unix(11, 0)))
+	sh.EXPECT().SourcePort().AnyTimes().Return(uint32(0))
 	return sh
 }
 
@@ -327,13 +328,14 @@ func TestBackendConnections(t *testing.T) {
 			[]byte("sh1"),
 			[]byte("h1"),
 			[]byte("1"),
+			[]byte("0"),
 			[]byte("usr1"),
 			[]byte("db1"),
 			[]byte("0"),
 			[]byte("10"),
 			[]byte("IDLE"),
 			[]byte("false"),
-			[]byte("1970-01-01T00:00:11Z"),
+			[]byte("1970-01-01T00:00:11Z"), nil,
 		},
 	}
 	secondRow := pgproto3.DataRow{
@@ -343,13 +345,14 @@ func TestBackendConnections(t *testing.T) {
 			[]byte("sh2"),
 			[]byte("h2"),
 			[]byte("1"),
+			[]byte("0"),
 			[]byte("usr1"),
 			[]byte("db1"),
 			[]byte("0"),
 			[]byte("10"),
 			[]byte("IDLE"),
 			[]byte("false"),
-			[]byte("1970-01-01T00:00:11Z"),
+			[]byte("1970-01-01T00:00:11Z"), nil,
 		},
 	}
 	thirdRow := pgproto3.DataRow{
@@ -359,13 +362,14 @@ func TestBackendConnections(t *testing.T) {
 			[]byte("sh3"),
 			[]byte("h1"),
 			[]byte("1"),
+			[]byte("0"),
 			[]byte("usr1"),
 			[]byte("db1"),
 			[]byte("0"),
 			[]byte("10"),
 			[]byte("IDLE"),
 			[]byte("false"),
-			[]byte("1970-01-01T00:00:11Z"),
+			[]byte("1970-01-01T00:00:11Z"), nil,
 		},
 	}
 
@@ -417,13 +421,14 @@ func TestBackendConnectionsWhere(t *testing.T) {
 			[]byte("sh2"),
 			[]byte("h2"),
 			[]byte("1"),
+			[]byte("0"),
 			[]byte("usr1"),
 			[]byte("db1"),
 			[]byte("0"),
 			[]byte("10"),
 			[]byte("IDLE"),
 			[]byte("false"),
-			[]byte("1970-01-01T00:00:11Z"),
+			[]byte("1970-01-01T00:00:11Z"), nil,
 		},
 	}
 

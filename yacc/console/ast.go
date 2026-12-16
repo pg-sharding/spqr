@@ -337,10 +337,12 @@ type AlterSystemMigration struct {
 
 func (*AlterSystemMigration) iStatement() {}
 
+type Privilege string
+
 type GrantStmt struct {
 	IsGrant bool
 
-	Privileges []string
+	Privileges []Privilege
 	Objtype    string
 	Objects    []*rfqn.RelationFQN
 
@@ -598,6 +600,16 @@ const (
 )
 
 const DefaultKeyRangeSuffix = "DEFAULT"
+
+const (
+	ColumnTypeVarchar           = "varchar"
+	ColumnTypeVarcharHashed     = "varchar hashed"
+	ColumnTypeVarcharDeprecated = "_varchar"
+	ColumnTypeInteger           = "integer"
+	ColumnTypeUinteger          = "uinteger"
+	ColumnTypeUUID              = "uuid"
+	ColumnTypeUUIDHashed        = "uuid hashed"
+)
 
 // Statement represents a statement.
 type Statement interface {

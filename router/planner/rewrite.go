@@ -108,7 +108,7 @@ func CommonValuesRewrite(query string, values *lyx.ValueClause, shs []kr.ShardKe
 		return p.ExecTargets[i].Name < p.ExecTargets[j].Name
 	})
 
-	p.OverwriteQuery = result
+	p.SetOverwriteQueries(result)
 
 	return p, nil
 }

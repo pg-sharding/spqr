@@ -73,15 +73,21 @@ type EntityMgr interface {
 
 	ShareKeyRange(id string) error
 
+	//meta:read
 	QDB() qdb.QDB
+	//meta:read
 	DCStateKeeper() qdb.DCStateKeeper
+	//meta:read
 	Cache() *cache.SchemaCache
 
+	//meta:read
 	StartupFinished() bool
 
+	//meta:read
 	TaskWorkersID() []string
 	TaskState(id string) (*transferworker.TaskGroupWorkerState, error)
 
+	//meta:read
 	Snapshot() EntityMgr
 }
 
@@ -890,6 +896,9 @@ func processAlterSystemSet(name, val string) (*tupleslot.TupleTableSlot, error) 
 		/* XXX: maybe better to use default */
 		return nil, spqrerror.New(spqrerror.SPQR_UNEXPECTED, "autoconf file is not configured")
 	}
+	if err := session.ValidateAutoConfGUC(name, val); err != nil {
+		return nil, err
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
 		return nil, err
@@ -1432,7 +1441,11 @@ func ProcMetadataCommand(ctx context.Context,
 			Desc: engine.GetVPHeader("split key range"),
 		}
 		tts.WriteDataRow(fmt.Sprintf("key range id -> %v", splitKeyRange.KeyRangeID))
-		tts.WriteDataRow(fmt.Sprintf("bound        -> %s", strings.ToLower(string(splitKeyRange.Bound[0]))))
+		bounds := krTemp.SendRaw()
+		for i, bound := range bounds {
+			bounds[i] = strings.TrimSuffix(strings.TrimPrefix(bound, "'"), "'")
+		}
+		tts.WriteDataRow(fmt.Sprintf("bound        -> %s", strings.ToLower(strings.Join(bounds, ","))))
 		return tts, nil
 
 	case *spqrparser.UniteKeyRange:
@@ -1445,9 +1458,10 @@ func ProcMetadataCommand(ctx context.Context,
 		}
 
 		tts := &tupleslot.TupleTableSlot{
-			Desc: engine.GetVPHeader("merge key ranges"),
+			Desc: engine.GetVPHeader("unite key ranges"),
 		}
-		tts.WriteDataRow(fmt.Sprintf("merge key range \"%v\" into \"%v\"", uniteKeyRange.AppendageKeyRangeID, uniteKeyRange.BaseKeyRangeID))
+		tts.WriteDataRow(fmt.Sprintf("key range id        -> %v", uniteKeyRange.BaseKeyRangeID))
+		tts.WriteDataRow(fmt.Sprintf("merged key range id -> %v", uniteKeyRange.AppendageKeyRangeID))
 		return tts, nil
 	case *spqrparser.Alter:
 		return processAlter(ctx, stmt.Element, mgr)
