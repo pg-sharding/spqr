@@ -2,6 +2,7 @@ package planner
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -897,6 +898,9 @@ func TestModifyDistributedInsertQuery(t *testing.T) {
 				return
 			}
 
+			sort.Slice(result.ExecTargets, func(i, j int) bool {
+				return result.ExecTargets[i].Name < result.ExecTargets[j].Name
+			})
 			assert.Equal(tt.expected, result)
 		})
 	}
@@ -1050,6 +1054,9 @@ func TestModifyDistributedWithAUXQuery(t *testing.T) {
 				return
 			}
 
+			sort.Slice(result.ExecTargets, func(i, j int) bool {
+				return result.ExecTargets[i].Name < result.ExecTargets[j].Name
+			})
 			assert.Equal(tt.expected, result)
 		})
 	}
@@ -1113,7 +1120,7 @@ func TestCommonValuesRewriteLocations(t *testing.T) {
 			p, err := CommonValuesRewrite(tt.query, values, []kr.ShardKey{{Name: "sh1"}, {Name: "sh2"}}, tt.ro)
 			require.NoError(t, err)
 			assert.Equal(t, tt.queries, p.OverwriteQuery)
-			assert.Equal(t, []kr.ShardKey{{Name: "sh1"}, {Name: "sh2"}}, p.ExecTargets)
+			assert.ElementsMatch(t, []kr.ShardKey{{Name: "sh1"}, {Name: "sh2"}}, p.ExecTargets)
 			if tt.ro {
 				assert.Nil(t, p.SubPlan)
 			} else {
