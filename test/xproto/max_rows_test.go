@@ -22,6 +22,76 @@ func TestExecuteMaxRows(t *testing.T) {
 	tt := []MessageGroup{
 		{
 			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN;"},
+				&pgproto3.Query{String: "SET LOCAL __spqr__.engine_v2 TO true;"},
+				&pgproto3.Query{
+					String: `INSERT INTO xproto_ref_batch (id, ts, counter)
+						VALUES (1, '2026-12-15', 0), (2, '2026-12-15', 0)`,
+				},
+
+				&pgproto3.Parse{
+					Query: `UPDATE xproto_ref_batch
+						SET val = $1, flag = TRUE, counter = counter + 1
+						WHERE id = $2 AND ts = $3 AND counter = $4`,
+					ParameterOIDs: []uint32{1043, 20, 0, 23},
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{
+						[]byte("a"),
+						[]byte("1"),
+						[]byte("2026-12-15"),
+						[]byte("0"),
+					},
+				},
+				&pgproto3.Describe{ObjectType: 'P'},
+				&pgproto3.Execute{MaxRows: 1},
+
+				&pgproto3.Parse{
+					Query: `UPDATE xproto_ref_batch
+						SET val = $1, flag = TRUE, counter = counter + 1
+						WHERE id = $2 AND ts = $3 AND counter = $4`,
+					ParameterOIDs: []uint32{1043, 20, 0, 23},
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{
+						[]byte("b"),
+						[]byte("2"),
+						[]byte("2026-12-15"),
+						[]byte("0"),
+					},
+				},
+				&pgproto3.Describe{ObjectType: 'P'},
+				&pgproto3.Execute{MaxRows: 1},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{String: "ROLLBACK;"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 2")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.NoData{},
+				&pgproto3.CommandComplete{CommandTag: []byte("UPDATE 1")},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.NoData{},
+				&pgproto3.CommandComplete{CommandTag: []byte("UPDATE 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
 				&pgproto3.Close{
 					Name:       "pstmt",
 					ObjectType: 'S',
