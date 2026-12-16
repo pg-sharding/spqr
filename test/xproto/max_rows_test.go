@@ -441,6 +441,24 @@ func TestExecuteMaxRows(t *testing.T) {
 
 		{
 			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Parse{Query: "SELECT * FROM generate_series(1, 2) /* __spqr__scatter_query: true */"},
+				&pgproto3.Bind{},
+				&pgproto3.Execute{MaxRows: 1},
+				&pgproto3.Parse{Query: "SELECT 42"},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{Values: [][]byte{[]byte("1")}},
+				&pgproto3.PortalSuspended{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
 				&pgproto3.Query{
 					String: "BEGIN;",
 				},
