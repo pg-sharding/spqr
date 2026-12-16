@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"net"
 	"slices"
 	"sort"
@@ -2522,8 +2523,133 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 	if !req.DryRun {
 		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance distribution is supported in CHECK mode only")
 	}
-	// TODO: implement 
-	return nil, nil
+	shards, err := qc.ListShards(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(shards) == 0 {
+		return nil, spqrerror.New(spqrerror.SPQR_TRANSFER_ERROR, "cannot perform rebalance with no shards")
+	}
+	ds, err := qc.GetDistribution(ctx, req.DistributionID)
+	if err != nil {
+		return nil, err
+	}
+	if len(ds.ColTypes) != 1 {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance only supported for single dimension distribution key")
+	}
+	totalKeyCount, err := qc.getTotalKeyCount(ds.ColTypes[0])
+	targetKeyCount := totalKeyCount / float64(len(shards))
+	moveOps := []kr.DataMoveUnit{}
+	keyRanges, err := qc.ListKeyRanges(ctx, ds.Id)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(keyRanges, func(l, r *kr.KeyRange) int {
+		if kr.CmpRangesLess(l.LowerBound, r.LowerBound, ds.ColTypes) {
+			return -1
+		}
+		return 1
+	})
+	for _, shard := range shards {
+		count, err := qc.getKeyCountOnShard(ctx, shard, ds, keyRanges)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", err)
+		}
+		const threshold = 0.1 // TODO: move to dedicated place + add adjustments
+		if (float64(count) / float64(targetKeyCount)) >= 1+threshold {
+			// TODO: calculate move from shard
+			moveOps = append(moveOps, kr.DataMoveUnit{
+				LowerBound:       nil,
+				UpperBound:       nil,
+				SourceShard:      shard.ID,
+				DestinationShard: "",
+			})
+		}
+	}
+	return &kr.RebalanceDistribuitonReply{Moves: moveOps}, nil
+}
+
+func (qc *ClusteredCoordinator) getTotalKeyCount(colType string) (float64, error) {
+	switch colType {
+	case qdb.ColumnTypeUUID:
+		return math.Pow(2, 128), nil
+	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
+		return math.Pow(2, 32), nil
+	default:
+		return 0, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
+	}
+}
+
+func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBound, error) {
+	switch colType {
+	case qdb.ColumnTypeUUID:
+		return kr.KeyRangeBound{[]byte("ffffffff-fffff-ffff-ffff-ffffffffffff")}, nil
+	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
+
+		return kr.KeyRangeBound{kr.EncodeBoundValue(colType, 1<<32)}, nil
+	default:
+		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
+	}
+}
+
+func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, upperBound kr.KeyRangeBound) (float64, error) {
+	switch colType {
+	case qdb.ColumnTypeUUID:
+		lBytes := string(kr.EncodeBoundValue(colType, lowerBound))
+		rBytes := string(kr.EncodeBoundValue(colType, upperBound))
+		lUUID, err := uuid.Parse(lBytes)
+		if err != nil {
+			return 0, err
+		}
+		rUUID, err := uuid.Parse(rBytes)
+		if err != nil {
+			return 0, err
+		}
+		l := new(big.Int).SetBytes(lUUID[:])
+		r := new(big.Int).SetBytes(rUUID[:])
+		diff := new(big.Int).Sub(r, l)
+		diffFloat, _ := diff.Float64() // XXX: mb throw error if not exact conversion
+		return diffFloat, nil
+	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
+		lBytes := kr.EncodeBoundValue(colType, lowerBound)
+		rBytes := kr.EncodeBoundValue(colType, upperBound)
+		l, n := binary.Uvarint(lBytes)
+		if n <= 0 {
+			return 0, fmt.Errorf("cannot decode lower bound %v", lBytes)
+		}
+		r, n := binary.Uvarint(lBytes)
+		if n <= 0 {
+			return 0, fmt.Errorf("cannot decode lower bound %v", rBytes)
+		}
+		return float64(r - l), nil
+	default:
+		return 0, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
+	}
+}
+
+func (qc *ClusteredCoordinator) getKeyCountOnShard(ctx context.Context, shard *topology.DataShard, ds *distributions.Distribution, sortedKeyRanges []*kr.KeyRange) (float64, error) {
+	total := 0.
+	for i, keyRange := range sortedKeyRanges {
+		if keyRange.ShardID != shard.ID {
+			continue
+		}
+		var upperBound kr.KeyRangeBound
+		if i < len(sortedKeyRanges)-1 {
+			upperBound = sortedKeyRanges[i+1].LowerBound
+		} else {
+			var err error
+			upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
+			if err != nil {
+				return 0, err
+			}
+		}
+		count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound)
+		if err != nil {
+			return 0, err
+		}
+		total += count
+	}
+	return total, nil
 }
 
 // TODO : unit tests
