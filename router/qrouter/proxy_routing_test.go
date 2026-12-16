@@ -513,11 +513,6 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 
 			assert.NoError(err, "query %s", tt.query)
 
-			if expected, ok := tt.exp.(*plan.ScatterPlan); ok {
-				sort.Slice(expected.ExecTargets, func(i, j int) bool {
-					return expected.ExecTargets[i].Name < expected.ExecTargets[j].Name
-				})
-			}
 			if actual, ok := tmp.(*plan.ScatterPlan); ok {
 				sort.Slice(actual.ExecTargets, func(i, j int) bool {
 					return actual.ExecTargets[i].Name < actual.ExecTargets[j].Name
@@ -1674,11 +1669,6 @@ func TestCTE(t *testing.T) {
 			assert.Error(err, "query %s", tt.query)
 		}
 
-		if expected, ok := tt.exp.(*plan.ScatterPlan); ok {
-			sort.Slice(expected.ExecTargets, func(i, j int) bool {
-				return expected.ExecTargets[i].Name < expected.ExecTargets[j].Name
-			})
-		}
 		if actual, ok := tmp.(*plan.ScatterPlan); ok {
 			sort.Slice(actual.ExecTargets, func(i, j int) bool {
 				return actual.ExecTargets[i].Name < actual.ExecTargets[j].Name

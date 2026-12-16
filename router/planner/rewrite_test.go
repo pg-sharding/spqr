@@ -898,11 +898,6 @@ func TestModifyDistributedInsertQuery(t *testing.T) {
 				return
 			}
 
-			if expected, ok := tt.expected.(*plan.ScatterPlan); ok {
-				sort.Slice(expected.ExecTargets, func(i, j int) bool {
-					return expected.ExecTargets[i].Name < expected.ExecTargets[j].Name
-				})
-			}
 			sort.Slice(result.ExecTargets, func(i, j int) bool {
 				return result.ExecTargets[i].Name < result.ExecTargets[j].Name
 			})
@@ -1059,11 +1054,6 @@ func TestModifyDistributedWithAUXQuery(t *testing.T) {
 				return
 			}
 
-			if expected, ok := tt.expected.(*plan.ScatterPlan); ok {
-				sort.Slice(expected.ExecTargets, func(i, j int) bool {
-					return expected.ExecTargets[i].Name < expected.ExecTargets[j].Name
-				})
-			}
 			sort.Slice(result.ExecTargets, func(i, j int) bool {
 				return result.ExecTargets[i].Name < result.ExecTargets[j].Name
 			})
