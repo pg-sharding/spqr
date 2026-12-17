@@ -42,20 +42,14 @@ func (stmt QdbStatement) WithCondition(condType int32, key string, value any) Qd
 	return stmt
 }
 
-func NewQdbStatement(cmdType int32, key string, value any) (*QdbStatement, error) {
-	if cmdType != CmdPut && cmdType != CmdDelete {
-		return nil, fmt.Errorf("unknown type of QdbStatement: %d", cmdType)
-	}
-	return &QdbStatement{Cmd: QdbCmd{Type: cmdType, Key: key, Value: value}}, nil
+func NewQdbStatement(cmdType int32, key string, value any) QdbStatement {
+	return QdbStatement{Cmd: QdbCmd{Type: cmdType, Key: key, Value: value}}
 }
 
-func NewQdbStatementExt(cmdType int32, key string, value any, extension string) (*QdbStatement, error) {
-	if stmt, err := NewQdbStatement(cmdType, key, value); err != nil {
-		return nil, err
-	} else {
-		stmt.Extension = extension
-		return stmt, nil
-	}
+func NewQdbStatementExt(cmdType int32, key string, value any, extension string) QdbStatement {
+	stmt := NewQdbStatement(cmdType, key, value)
+	stmt.Extension = extension
+	return stmt
 }
 
 type QdbTransaction struct {

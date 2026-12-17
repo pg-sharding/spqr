@@ -163,3 +163,13 @@ func ExecuteCommands(saver func() error, commands ...Command) error {
 	}
 	return nil
 }
+
+func ExecuteCommandsWithConditions(saver func() error, conditions []memqdbCondition, commands ...Command) error {
+	for _, cond := range conditions {
+		if err := cond(); err != nil {
+			return err
+		}
+	}
+
+	return ExecuteCommands(saver, commands...)
+}

@@ -252,33 +252,20 @@ func (q *EtcdQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSt
 	if err != nil {
 		return nil, err
 	}
-	respKR := make([]QdbStatement, 2, 3)
-	resp, err := NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
-	if err != nil {
-		return nil, err
-	}
-	respKR[0] = *resp
-
 	meta, err := json.Marshal(KeyRangeMeta{Version: 1, UpdatedAt: time.Now(), ModifiedBy: "etcdqdb_create"})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create key range: failed to marshal metadata: %s", err)
 	}
-	resp, err = NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta))
-	if err != nil {
-		return nil, err
-	}
-	respKR[1] = *resp
+
+	respKR := make([]QdbStatement, 2, 3)
+	respKR[0] = NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
+	respKR[1] = NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta))
 
 	if keyRange.Locked {
-		resp, err := NewQdbStatement(CmdPut, LockPath(keyRange.KeyRangeID), string(rawKeyRange))
-		if err != nil {
-			return nil, err
-		}
-		respKR = append(respKR, *resp)
+		respKR = append(respKR, NewQdbStatement(CmdPut, LockPath(keyRange.KeyRangeID), string(rawKeyRange)))
 	}
 
 	spqrlog.Zero.Debug().
-		Interface("response", resp).
 		Msg("etcdqdb: put key range to qdb")
 
 	statistics.RecordQDBOperation("CreateKeyRange", time.Since(t))
@@ -340,19 +327,11 @@ func (q *EtcdQDB) UpdateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSt
 	if err != nil {
 		return nil, fmt.Errorf("failed to update key range: failed to marshal metadata: %s", err)
 	}
-	respKR := make([]QdbStatement, 2)
-	resp, err := NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
-	if err != nil {
-		return nil, err
+	respKR := []QdbStatement{
+		NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)),
+		NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta)),
 	}
-	respKR[0] = *resp
-	resp, err = NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta))
-	if err != nil {
-		return nil, err
-	}
-	respKR[1] = *resp
 	spqrlog.Zero.Debug().
-		Interface("response", resp).
 		Msg("etcdqdb: put key range to qdb")
 	return respKR, nil
 }
@@ -382,23 +361,11 @@ func (q *EtcdQDB) DropKeyRange(_ context.Context, id string) ([]QdbStatement, er
 		Str("id", id).
 		Msg("etcdqdb: drop key range")
 
-	resp := make([]QdbStatement, 3)
-	statement, err := NewQdbStatement(CmdDelete, keyRangeNodePath(id), "")
-	if err != nil {
-		return nil, err
+	resp := []QdbStatement{
+		NewQdbStatement(CmdDelete, keyRangeNodePath(id), "").WithCondition(ConditionKeyPresent, keyRangeNodePath(id), ""),
+		NewQdbStatement(CmdDelete, keyRangeMetaNodePath(id), ""), // TODO: update to INT_MAX instead of deleting
+		NewQdbStatement(CmdDelete, LockPath(keyRangeNodePath(id)), ""),
 	}
-	resp[0] = *statement
-	// TODO: update to INT_MAX instead of deleting
-	statement, err = NewQdbStatement(CmdDelete, keyRangeMetaNodePath(id), "")
-	if err != nil {
-		return nil, err
-	}
-	resp[1] = *statement
-	statement, err = NewQdbStatement(CmdDelete, LockPath(keyRangeNodePath(id)), "")
-	if err != nil {
-		return nil, err
-	}
-	resp[2] = *statement
 
 	return resp, nil
 }
@@ -746,12 +713,14 @@ func (q *EtcdQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) erro
 	if err != nil {
 		return err
 	}
-	etcdCommands, _, err := packEtcdCommands(createStatements)
+	etcdCommands, conditions, err := packEtcdCommands(createStatements)
 	if err != nil {
 		return err
 	}
 
-	resp, err := q.cli.Txn(ctx).If(clientv3util.KeyMissing(keyRangeNodePath(krIdNew))).Then(append([]clientv3.Op{clientv3.OpDelete(keyRangeNodePath(krId)), clientv3.OpDelete(LockPath(keyRangeNodePath(krId))), clientv3.OpDelete(keyRangeMetaNodePath(krId))}, etcdCommands...)...).Commit()
+	resp, err := q.cli.Txn(ctx).If(
+		append(conditions, clientv3util.KeyMissing(keyRangeNodePath(krIdNew)))...,
+	).Then(append([]clientv3.Op{clientv3.OpDelete(keyRangeNodePath(krId)), clientv3.OpDelete(LockPath(keyRangeNodePath(krId))), clientv3.OpDelete(keyRangeMetaNodePath(krId))}, etcdCommands...)...).Commit()
 	if err != nil {
 		return err
 	}
@@ -1459,14 +1428,11 @@ func (q *EtcdQDB) CreateDistribution(_ context.Context, distribution *Distributi
 	if err != nil {
 		return nil, err
 	}
-	if resp, err := NewQdbStatement(CmdPut, distributionNodePath(distribution.ID), string(distrJson)); err != nil {
-		return nil, err
-	} else {
-		spqrlog.Zero.Trace().
-			Interface("response", resp).
-			Msg("etcdqdb: add distribution")
-		return []QdbStatement{*resp}, nil
-	}
+	resp := NewQdbStatement(CmdPut, distributionNodePath(distribution.ID), string(distrJson))
+	spqrlog.Zero.Trace().
+		Interface("response", resp).
+		Msg("etcdqdb: add distribution")
+	return []QdbStatement{resp}, nil
 }
 
 // TODO : unit tests
@@ -1924,19 +1890,10 @@ func (q *EtcdQDB) CreateUniqueIndex(ctx context.Context, idx *UniqueIndex) error
 	if err = tx.Append(dsCommand); err != nil {
 		return err
 	}
-	idxCommand, err := NewQdbStatement(CmdPut, uniqueIndexNodePath(idx.ID), string(idxJson))
-	if err != nil {
-		return err
-	}
-
-	idxByRelCommand, err := NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson))
-	if err != nil {
-		return err
-	}
 
 	if err = tx.Append([]QdbStatement{
-		*idxCommand,
-		*idxByRelCommand,
+		NewQdbStatement(CmdPut, uniqueIndexNodePath(idx.ID), string(idxJson)),
+		NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson)),
 	}); err != nil {
 		return err
 	}
@@ -1993,19 +1950,10 @@ func (q *EtcdQDB) DropUniqueIndex(ctx context.Context, id string) error {
 	if err = tx.Append(dsCommand); err != nil {
 		return err
 	}
-	idxCommand, err := NewQdbStatement(CmdDelete, uniqueIndexNodePath(idx.ID), "")
-	if err != nil {
-		return err
-	}
-
-	idxByRelCommand, err := NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson))
-	if err != nil {
-		return err
-	}
 
 	if err := tx.Append([]QdbStatement{
-		*idxCommand,
-		*idxByRelCommand,
+		NewQdbStatement(CmdDelete, uniqueIndexNodePath(idx.ID), ""),
+		NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson)),
 	}); err != nil {
 		return err
 	}
@@ -2845,11 +2793,10 @@ func (q *EtcdQDB) CreateSequence(_ context.Context, seqName string, initialValue
 		Str("sequence", seqName).
 		Msg("etcdqdb: add sequence")
 	key := sequenceNodePath(seqName)
-	statement, err := NewQdbStatement(CmdPut, key, fmt.Sprintf("%d", initialValue))
-	if err != nil {
-		return nil, err
-	}
-	return []QdbStatement{*statement}, nil
+	return []QdbStatement{
+		NewQdbStatement(CmdPut, key, fmt.Sprintf("%d", initialValue)).
+			WithCondition(ConditionKeyAbsent, key, ""),
+	}, nil
 }
 
 func (q *EtcdQDB) CheckSequence(ctx context.Context, seqName string) (bool, error) {
@@ -3016,11 +2963,11 @@ func qdbConditionToEtcd(cond QdbCondition) (clientv3.Cmp, error) {
 }
 
 func (q *EtcdQDB) ExecNoTransaction(ctx context.Context, operations []QdbStatement) error {
-	ops, _, err := packEtcdCommands(operations)
+	ops, conditions, err := packEtcdCommands(operations)
 	if err != nil {
 		return err
 	}
-	resp, err := q.cli.Txn(ctx).Then(ops...).Commit()
+	resp, err := q.cli.Txn(ctx).If(conditions...).Then(ops...).Commit()
 	if err != nil {
 		return err
 	}
@@ -3037,13 +2984,15 @@ func (q *EtcdQDB) CommitTransaction(ctx context.Context, transaction *QdbTransac
 	if err := transaction.Validate(); err != nil {
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid transaction %s: %w", transaction.Id(), err)
 	}
-	ops, _, err := packEtcdCommands(transaction.commands)
+	ops, conditions, err := packEtcdCommands(transaction.commands)
 	if err != nil {
 		return err
 	}
 	ops = append(ops, clientv3.OpDelete(transactionRequest))
 	resp, err := q.cli.Txn(ctx).
-		If(clientv3.Compare(clientv3.Value(transactionRequest), "=", transaction.transactionId.String())).
+		If(
+			append(conditions, clientv3.Compare(clientv3.Value(transactionRequest), "=", transaction.transactionId.String()))...,
+		).
 		Then(ops...).
 		Commit()
 
