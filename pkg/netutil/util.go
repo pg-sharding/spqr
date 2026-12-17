@@ -3,6 +3,7 @@
 package netutil
 
 import (
+	"crypto/tls"
 	"net"
 	"syscall"
 	"unsafe"
@@ -42,6 +43,11 @@ func TCPCheckAliveness(conn net.Conn) bool {
 		return false
 	}
 
+	// The pool may retain TLS sessions. Inspect their underlying socket without
+	// reading protocol bytes or requiring a second database round trip.
+	if secured, ok := conn.(*tls.Conn); ok {
+		conn = secured.NetConn()
+	}
 	tcpConn, ok := conn.(*net.TCPConn)
 	if !ok {
 		return false

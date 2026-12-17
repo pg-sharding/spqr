@@ -24,6 +24,14 @@ type ClientInfoImpl struct {
 	rAddr string
 }
 
+// WaitEvent returns the wait event for the underlying client, if available.
+func (rci ClientInfoImpl) WaitEvent() (string, string) {
+	if provider, ok := rci.Client.(interface{ WaitEvent() (string, string) }); ok {
+		return provider.WaitEvent()
+	}
+	return "", ""
+}
+
 // RAddr returns the remote address of the ClientInfoImpl object.
 //
 // Parameters:

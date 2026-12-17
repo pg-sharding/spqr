@@ -20,9 +20,11 @@ type TransactionMgr interface {
 	// Begins transaction in qdb
 	BeginTran(ctx context.Context) (*MetaTransaction, error)
 	// Gets txn batch size
+	//meta:read
 	GetTxnBatchSize() uint16
 
 	Transactional
+	//meta:read
 	XRecords() []*XRecord
 	ApplyXRecords(ctx context.Context, records []*XRecord) error
 }

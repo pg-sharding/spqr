@@ -14,6 +14,7 @@ import (
 	reuse "github.com/libp2p/go-reuseport"
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/grpccreds"
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	rgrpc "github.com/pg-sharding/spqr/router/grpc"
@@ -196,6 +197,7 @@ func (app *App) grpcOptions() ([]grpc.ServerOption, error) {
 	}
 
 	serverOptions = append(serverOptions, grpc.ChainUnaryInterceptor(
+		spqrerror.UnaryServerInterceptor,
 		protovalidate_middleware.UnaryServerInterceptor(validator),
 	))
 

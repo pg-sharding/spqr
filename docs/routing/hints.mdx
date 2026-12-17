@@ -88,6 +88,7 @@ SET __spqr__engine_v2 TO on;
 | Batch INSERT | Multi-value INSERTs auto-split by shard ([details](/sharding/bulk#batch-insert)) |
 | Multi-shard UPDATE/DELETE | Modify data across all shards |
 | Reference table writes | INSERT/UPDATE/DELETE on [reference tables](/features/reference_tables) |
+| SPQR unique-index INSERTs | Maintain uniqueness across shards; requires engine V2 |
 | Transaction expansion | Transactions can span multiple shards |
 | Two-phase commit | Atomic commits across shards ([details](/sharding/distributed_transactions#2-two-phase-commit-2pc)) |
 

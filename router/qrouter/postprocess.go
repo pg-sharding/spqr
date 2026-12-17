@@ -17,6 +17,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/txstatus"
 	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/spqr/router/rerrors"
+	"github.com/pg-sharding/spqr/router/rfqn"
 	"github.com/pg-sharding/spqr/router/rmeta"
 	"github.com/pg-sharding/spqr/router/server"
 	"github.com/pg-sharding/spqr/router/xproto"
@@ -289,8 +290,73 @@ func createPostProcAgg(name string, args []lyx.Node) (engine.AggregateState, *sp
 	return aggState, nil
 }
 
+func groupByIncludesDistributionKey(
+	ctx context.Context,
+	rm *rmeta.RoutingMetadataContext,
+	stmt *lyx.Select,
+) (bool, error) {
+	if stmt.WithClause != nil || stmt.LArg != nil || stmt.RArg != nil || stmt.Distinct ||
+		len(stmt.FromClause) != 1 || len(stmt.SortClause) != 0 || stmt.Limit != nil ||
+		len(rm.Rels) != 1 || len(rm.RoutableRels) != 1 {
+		return false, nil
+	}
+
+	rv, ok := stmt.FromClause[0].(*lyx.RangeVar)
+	if !ok {
+		return false, nil
+	}
+
+	relation := rfqn.RelationFQNFromRangeRangeVar(rv)
+	if _, ok := rm.RoutableRels[*relation]; !ok {
+		return false, nil
+	}
+
+	groupBy, ok := stmt.GroupBy.(*lyx.GroupBy)
+	if !ok {
+		return false, nil
+	}
+
+	groupedColumns := make(map[string]struct{}, len(groupBy.GroupByList))
+	for _, expr := range groupBy.GroupByList {
+		column, ok := expr.(*lyx.ColumnRef)
+		if !ok {
+			continue
+		}
+		if column.TableAlias != "" {
+			tableName := rv.Alias
+			if tableName == "" {
+				tableName = rv.RelationName
+			}
+			if column.TableAlias != tableName {
+				continue
+			}
+		}
+		groupedColumns[column.ColName] = struct{}{}
+	}
+
+	distribution, err := rm.GetRelationDistribution(ctx, relation)
+	if err != nil {
+		return false, err
+	}
+	distributedRelation, ok := distribution.TryGetRelation(relation)
+	if !ok || len(distributedRelation.DistributionKey) == 0 {
+		return false, nil
+	}
+
+	for _, key := range distributedRelation.DistributionKey {
+		if key.Column == "" {
+			return false, nil
+		}
+		if _, ok := groupedColumns[key.Column]; !ok {
+			return false, nil
+		}
+	}
+
+	return true, nil
+}
+
 func (qr *ProxyQrouter) addAggregateToPlan(
-	_ context.Context,
+	ctx context.Context,
 	rm *rmeta.RoutingMetadataContext,
 	p plan.Plan,
 ) (plan.Plan, error) {
@@ -304,8 +370,14 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 
 	switch stmt := rm.Stmt.(type) {
 	case *lyx.Select:
-		/* We only support trivial aggregate without GROUP BY */
 		if stmt.GroupBy != nil {
+			localGroupBy, err := groupByIncludesDistributionKey(ctx, rm, stmt)
+			if err != nil {
+				return nil, err
+			}
+			if localGroupBy {
+				return p, nil
+			}
 			return nil,
 				spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED,
 					"in-router postprocessing for GROUP BY aggregate is not yet supported").

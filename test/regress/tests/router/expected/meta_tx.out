@@ -29,6 +29,8 @@ BEGIN;
  Begin
 (1 row)
 
+ALTER SYSTEM MIGRATION RESET meta_tx_unsupported;
+ERROR:  ResetMigration is not supported in a transaction
 CREATE RELATION test (id) IN ds1;
       attach table       
 -------------------------

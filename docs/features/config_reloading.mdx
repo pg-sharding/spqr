@@ -5,3 +5,20 @@ title: 'Live configuration reloading'
 You can send a `SIGHUP` signal to the router's process. This will trigger the router to reload its configuration file and apply any changes without interrupting its operation.
 
 For more information see router's [config documentation](/configuration/router).
+
+## Coordinator
+
+The coordinator reloads its configuration file on `SIGHUP` too. It keeps running, does not drop its QDB connection and stays the primary coordinator. The following is applied on reload:
+
+- `frontend_rules`
+- `frontend_tls`: the certificate and key files are read again, so this is also how you rotate them
+- `log_level`, `log_filename` and `pretty_logging`
+- settings that the coordinator reads every time it uses them, for example `iteration_timeout`, `data_move_*`, `use_spqrguard`
+
+Settings used only at startup still require a restart, and a reload ignores changes to them: `host`, `coordinator_port`, `grpc_api_port`, `qdb_addrs`, `server_tls`, `etcd_max_send_bytes`, `etcd_max_txn_ops`, `use_systemd_notifier`.
+
+If the new file cannot be parsed, the coordinator keeps the previous configuration and logs an error. The same applies to a log file that cannot be opened and to certificate files that cannot be read: the previous ones stay in use.
+
+`ALTER SYSTEM RELOAD` in the console of the primary coordinator does the same as `SIGHUP`. Other coordinators reject it, because their console is read-only.
+
+For more information see coordinator's [config documentation](/configuration/coordinator).

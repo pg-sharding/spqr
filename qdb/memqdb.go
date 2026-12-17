@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -74,14 +73,14 @@ type MemQDB struct {
 
 	backupPath        string
 	activeTransaction uuid.UUID
-	/* caches */
+	extensions        map[string]memqdbExtension
 }
 
 var _ XQDB = &MemQDB{}
 var _ DCStateKeeper = &MemQDB{}
 
 func NewMemQDB(backupPath string) (*MemQDB, error) {
-	return &MemQDB{
+	q := &MemQDB{
 		State: &MemQDBState{
 			Freq:                        map[string]bool{},
 			Krs:                         map[string]*internalKeyRange{},
@@ -111,7 +110,9 @@ func NewMemQDB(backupPath string) (*MemQDB, error) {
 		},
 
 		backupPath: backupPath,
-	}, nil
+	}
+	q.extensions = q.memqdbExtensions()
+	return q, nil
 }
 
 type memQDBStateTxDataOnly struct {
@@ -312,19 +313,15 @@ func (q *MemQDB) DeleteKeyRangeMove(_ context.Context, _ string, _ bool) error {
 
 func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
 	commands := make([]QdbStatement, 4)
-	if keyRangeJSON, err := json.Marshal(*keyRange); err != nil {
+	if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs); err != nil {
 		return nil, err
 	} else {
-		cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, string(keyRangeJSON), MapKrs)
-		if err != nil {
-			return nil, err
-		}
 		commands[0] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, strconv.FormatBool(keyRange.Locked), MapLocks); err != nil {
+		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapLocks); err != nil {
 			return nil, err
 		}
 		commands[1] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, strconv.FormatBool(keyRange.Locked), MapFreq); err != nil {
+		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapFreq); err != nil {
 			return nil, err
 		}
 		commands[2] = *cmd
@@ -359,19 +356,15 @@ func (q *MemQDB) dropKeyRangeQdbStatements(keyRangeId string) ([]QdbStatement, e
 
 func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
 	commands := make([]QdbStatement, 2)
-	if keyRangeJSON, err := json.Marshal(*keyRange); err != nil {
+	if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs); err != nil {
 		return nil, err
 	} else {
-		if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, string(keyRangeJSON), MapKrs); err != nil {
-			return nil, err
-		} else {
-			commands[0] = *cmd
-		}
-		if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Version+1, MapKrVersions); err != nil {
-			return nil, err
-		} else {
-			commands[1] = *cmd
-		}
+		commands[0] = *cmd
+	}
+	if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Version+1, MapKrVersions); err != nil {
+		return nil, err
+	} else {
+		commands[1] = *cmd
 	}
 	return commands, nil
 }
@@ -989,15 +982,11 @@ func (q *MemQDB) CreateDistribution(_ context.Context, distribution *Distributio
 		}
 	}
 
-	if distributionJSON, err := json.Marshal(*distribution); err != nil {
+	if cmd, err := NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions); err != nil {
 		return nil, err
 	} else {
-		if cmd, err := NewQdbStatementExt(CmdPut, distribution.ID, string(distributionJSON), MapDistributions); err != nil {
-			return nil, err
-		} else {
-			commands = append(commands, *cmd)
-			return commands, nil
-		}
+		commands = append(commands, *cmd)
+		return commands, nil
 	}
 }
 
@@ -1845,173 +1834,86 @@ func (q *MemQDB) CurrVal(_ context.Context, seqName string) (int64, error) {
 	return next, nil
 }
 
-func (q *MemQDB) toRelationDistributionOperation(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.RelationDistribution, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(string)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for CMD_PUT, string is expected", stmt.Value)
-		}
-		return NewUpdateCommand(q.State.RelationDistribution, stmt.Key, val), nil
-	default:
-		return nil, fmt.Errorf("unsupported memqdb cmd %d (relation distribution)", stmt.CmdType)
-	}
-}
-func (q *MemQDB) toDistributions(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Distributions, stmt.Key), nil
-	case CmdPut:
-		var distr Distribution
-		val, ok := stmt.Value.(string)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for CMD_PUT, string is expected", stmt.Value)
-		}
-		if err := json.Unmarshal([]byte(val), &distr); err != nil {
-			return nil, err
-		} else {
-			return NewUpdateCommand(q.State.Distributions, stmt.Key, &distr), nil
-		}
-	default:
-		return nil, fmt.Errorf("unsupported memqdb cmd %d (distributions)", stmt.CmdType)
-	}
+type memqdbExtension interface {
+	delete(key string) Command
+	put(key string, value any) (Command, error)
 }
 
-func (q *MemQDB) toKeyRange(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Krs, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(string)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for CMD_PUT, string is expected", stmt.Value)
-		}
-		var kr KeyRange
-		if err := json.Unmarshal([]byte(val), &kr); err != nil {
-			return nil, err
-		}
-		return NewUpdateCommand(q.State.Krs, stmt.Key, keyRangeToInternal(&kr)), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (key range)", stmt.CmdType)
-	}
+type memMap[T any] struct {
+	m      func() map[string]T
+	decode func(any) (T, error)
 }
 
-func (q *MemQDB) toFreq(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Freq, stmt.Key), nil
-	case CmdPut:
-		valFreq := true
-		if stmt.Value == "false" {
-			valFreq = false
-		}
-		return NewUpdateCommand(q.State.Freq, stmt.Key, valFreq), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (freq)", stmt.CmdType)
-	}
+func typedMap[T any](m func() map[string]T, decode func(any) (T, error)) memqdbExtension {
+	return memMap[T]{m: m, decode: decode}
 }
 
-func (q *MemQDB) toLock(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Locks, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(string)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for CMD_PUT, string is expected", stmt.Value)
-		}
-		lock := &sync.RWMutex{}
-		isLocked, err := strconv.ParseBool(val)
-		if err != nil {
-			return nil, err
-		}
-		if isLocked {
-			if !lock.TryLock() {
-				return nil, fmt.Errorf("can't set lock memDB cmd %d", stmt.CmdType)
-			}
-		}
-		return NewUpdateCommand(q.State.Locks, stmt.Key, lock), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (lock)", stmt.CmdType)
-	}
+func (e memMap[T]) delete(key string) Command {
+	return NewDeleteCommand(e.m(), key)
 }
 
-func (q *MemQDB) toKrVersion(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.KrVersions, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(int)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for MapKrVersions, int is expected", stmt.Value)
-		}
-		return NewUpdateCommand(q.State.KrVersions, stmt.Key, val), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (lock)", stmt.CmdType)
+func (e memMap[T]) put(key string, value any) (Command, error) {
+	v, err := e.decode(value)
+	if err != nil {
+		return nil, err
 	}
+	return NewUpdateCommand(e.m(), key, v), nil
 }
 
-func (q *MemQDB) toSequences(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Sequences, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(bool)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for MapSequences, bool is expected", stmt.Value)
-		}
-		return NewUpdateCommand(q.State.Sequences, stmt.Key, val), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (Sequences)", stmt.CmdType)
+func passValue[T any](value any) (T, error) {
+	v, ok := value.(T)
+	if !ok {
+		var zero T
+		return zero, fmt.Errorf("incorrect value type %T for CMD_PUT", value)
 	}
+	return v, nil
 }
 
-func (q *MemQDB) toSequenceToValues(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.SequenceToValues, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(int64)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for MapSequenceToValues, int64 is expected", stmt.Value)
-		}
-		return NewUpdateCommand(q.State.SequenceToValues, stmt.Key, val), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (SequenceToValues)", stmt.CmdType)
+func lockFromBool(value any) (*sync.RWMutex, error) {
+	b, err := passValue[bool](value)
+	if err != nil {
+		return nil, err
+	}
+	lock := &sync.RWMutex{}
+	if b && !lock.TryLock() {
+		return nil, fmt.Errorf("can't set lock memDB cmd")
+	}
+	return lock, nil
+}
+
+func (q *MemQDB) memqdbExtensions() map[string]memqdbExtension {
+	return map[string]memqdbExtension{
+		MapRelationDistribution: typedMap(func() map[string]string { return q.State.RelationDistribution }, passValue[string]),
+		MapDistributions:        typedMap(func() map[string]*Distribution { return q.State.Distributions }, passValue[*Distribution]),
+		MapKrs:                  typedMap(func() map[string]*internalKeyRange { return q.State.Krs }, passValue[*internalKeyRange]),
+		MapFreq:                 typedMap(func() map[string]bool { return q.State.Freq }, passValue[bool]),
+		MapLocks:                typedMap(func() map[string]*sync.RWMutex { return q.State.Locks }, lockFromBool),
+		MapKrVersions:           typedMap(func() map[string]int { return q.State.KrVersions }, passValue[int]),
+		MapSequences:            typedMap(func() map[string]bool { return q.State.Sequences }, passValue[bool]),
+		MapSequenceToValues:     typedMap(func() map[string]int64 { return q.State.SequenceToValues }, passValue[int64]),
 	}
 }
 
 func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, error) {
+	extensions := q.extensions
 	memOperations := make([]Command, 0, len(operations))
 	for _, stmt := range operations {
-		var converterToCmd func(QdbStatement) (Command, error)
-		switch stmt.Extension {
-		case MapRelationDistribution:
-			converterToCmd = q.toRelationDistributionOperation
-		case MapDistributions:
-			converterToCmd = q.toDistributions
-		case MapKrs:
-			converterToCmd = q.toKeyRange
-		case MapFreq:
-			converterToCmd = q.toFreq
-		case MapLocks:
-			converterToCmd = q.toLock
-		case MapKrVersions:
-			converterToCmd = q.toKrVersion
-		case MapSequences:
-			converterToCmd = q.toSequences
-		case MapSequenceToValues:
-			converterToCmd = q.toSequenceToValues
-		default:
+		ext, ok := extensions[stmt.Extension]
+		if !ok {
 			return nil, fmt.Errorf("not implemented for transaction memqdb part %s", stmt.Extension)
 		}
-		operation, err := converterToCmd(stmt)
-		if err != nil {
-			return nil, err
+		switch stmt.CmdType {
+		case CmdDelete:
+			memOperations = append(memOperations, ext.delete(stmt.Key))
+		case CmdPut:
+			cmd, err := ext.put(stmt.Key, stmt.Value)
+			if err != nil {
+				return nil, err
+			}
+			memOperations = append(memOperations, cmd)
+		default:
+			return nil, fmt.Errorf("unsupported memqdb cmd %d", stmt.CmdType)
 		}
-		memOperations = append(memOperations, operation)
 	}
 	return memOperations, nil
 }

@@ -917,6 +917,9 @@ func (tctx *testContext) stepIReloadConfigurationOnHost(ctx context.Context, hos
 		reload = "SELECT pg_reload_conf()"
 		lastReload = "SELECT pg_conf_load_time()::text"
 	}
+	if strings.HasPrefix(host, spqrCoordinatorName) {
+		service = host
+	}
 
 	db, err := tctx.getPostgresqlConnection(shardUser, service)
 	if err != nil {
@@ -1049,16 +1052,25 @@ func (tctx *testContext) stepIRunSQLOnHostAsUser(host string, user string, body 
 }
 
 func (tctx *testContext) stepRunSQLInNewSession(ctx context.Context, host, user string, body *godog.DocString) error {
-	addr, err := tctx.composer.GetAddr(host, spqrPort)
+	isCoordinator := strings.HasPrefix(host, spqrCoordinatorName)
+	port, password := spqrPort, shardPassword
+	if isCoordinator {
+		port, password = spqrCoordinatorPort, coordinatorPassword
+	}
+	addr, err := tctx.composer.GetAddr(host, port)
 	if err != nil {
 		return err
 	}
-	dsn := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=disable", user, shardPassword, addr, dbName)
+	dsn := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=disable", user, password, addr, dbName)
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return err
 	}
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	if isCoordinator {
+		cfg.RuntimeParams["client_encoding"] = "UTF8"
+		cfg.RuntimeParams["standard_conforming_strings"] = "on"
+	}
 	var notices strings.Builder
 	cfg.OnNotice = func(_ *pgconn.PgConn, notice *pgconn.Notice) {
 		notices.WriteString(notice.Message)
@@ -1140,18 +1152,19 @@ func (tctx *testContext) stepWriteFileOnHost(path, host string, body *godog.DocS
 	return tctx.composer.WriteFile(host, path, []byte(body.Content+"\n"))
 }
 
-func (tctx *testContext) stepIReplaceInRouterConfig(pattern, host string, body *godog.DocString) error {
+func (tctx *testContext) stepIReplaceInConfig(pattern, component, host string, body *godog.DocString) error {
 	expression, err := regexp.Compile(pattern)
 	if err != nil {
 		return err
 	}
-	code, output, err := tctx.composer.RunCommandJSON(host, []string{"printenv", "ROUTER_CONFIG"}, commandExecutionTimeout)
+	configEnv := strings.ToUpper(component) + "_CONFIG"
+	code, output, err := tctx.composer.RunCommandJSON(host, []string{"printenv", configEnv}, commandExecutionTimeout)
 	if err != nil {
-		return fmt.Errorf("read ROUTER_CONFIG on host %q: %w", host, err)
+		return fmt.Errorf("read %s on host %q: %w", configEnv, host, err)
 	}
 	path := strings.TrimSpace(output)
 	if code != 0 || path == "" {
-		return fmt.Errorf("ROUTER_CONFIG is unset on host %q", host)
+		return fmt.Errorf("%s is unset on host %q", configEnv, host)
 	}
 
 	file, err := tctx.composer.GetFile(host, path)
@@ -1833,7 +1846,7 @@ func InitializeScenario(s *godog.ScenarioContext, t *testing.T, debug bool) {
 	s.Step(`^key range moves in qdb should match (\w+)$`, tctx.stepKeyRangeMovesShouldMatch)
 	s.Step(`^SQL error on host "([^"]*)" should match (\w+)$`, tctx.stepErrorShouldMatch)
 	s.Step(`^I write file "([^"]*)" on host "([^"]*)"$`, tctx.stepWriteFileOnHost)
-	s.Step(`^I replace "([^"]*)" in router configuration on host "([^"]*)"$`, tctx.stepIReplaceInRouterConfig)
+	s.Step(`^I replace "([^"]*)" in (router|coordinator) configuration on host "([^"]*)"$`, tctx.stepIReplaceInConfig)
 	s.Step(`^file "([^"]*)" on host "([^"]*)" should match (\w+)$`, tctx.stepFileOnHostShouldMatch)
 	s.Step(`^file "([^"]*)" on host "([^"]*)" should eventually match (\w+)$`, tctx.stepFileOnHostShouldEventuallyMatch)
 	s.Step(`^I wait for host "([^"]*)" to respond$`, tctx.stepWaitPostgresqlToRespond)

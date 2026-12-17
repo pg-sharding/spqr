@@ -222,15 +222,14 @@ func (s *QueryStateExecutorImpl) TryMatchExecTargets(p plan.Plan, ds []kr.ShardK
 	* does not dictate this strictly. */
 	switch v := p.(type) {
 	case *plan.RandomDispatchPlan:
-		if v.ExecTargets == nil {
-			if len(s.ActiveShards()) == 0 {
-				return planner.SelectRandomDispatchPlan(ds)
-
-			} else {
-				return planner.SelectRandomDispatchPlan(s.ActiveShards())
+		routes := v.ExecTargets
+		if routes == nil {
+			routes = s.ActiveShards()
+			if len(routes) == 0 {
+				routes = ds
 			}
 		} else {
-
+			/* reference relation case */
 			/* check if ref relation storage shards and out active shards
 			* have intersection */
 
@@ -245,13 +244,26 @@ func (s *QueryStateExecutorImpl) TryMatchExecTargets(p plan.Plan, ds []kr.ShardK
 			}
 
 			if len(intersection) > 0 {
-				return planner.SelectRandomDispatchPlan(intersection)
-
-			} else {
-				/* reference relation case */
-				return planner.SelectRandomDispatchPlan(v.ExecTargets)
+				routes = intersection
 			}
 		}
+
+		selected, err := planner.SelectRandomDispatchPlan(routes)
+		if err != nil {
+			return nil, err
+		}
+
+		/*
+		 * Clients may look up shard-local type OIDs from RowDescription in pg_type.
+		 * Catalog routing indexes all data shards, even when only a subset was eligible.
+		 */
+		for i, sh := range ds {
+			if sh.Name == selected.ExecTarget.Name {
+				s.Client().SetSeed(i)
+				break
+			}
+		}
+		return selected, nil
 	default:
 		return p, nil
 	}

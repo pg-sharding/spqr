@@ -220,6 +220,15 @@ func (m *MultiShardServer) Send(msg pgproto3.FrontendMessage) error {
 	return nil
 }
 
+func shardError(msg *pgproto3.ErrorResponse) *spqrerror.SpqrError {
+	return spqrerror.New(msg.Code, msg.Message).
+		Pos(msg.Position).
+		Query(msg.InternalQuery).
+		Detail(msg.Detail).
+		Hint(msg.Hint).
+		Context(msg.Where)
+}
+
 func (m *MultiShardServer) PrefetchUntilCommandComplete(shkey kr.ShardKey) error {
 	anyShard := false
 	for _, shard := range m.activeShards {
@@ -230,6 +239,9 @@ func (m *MultiShardServer) PrefetchUntilCommandComplete(shkey kr.ShardKey) error
 			msg, err := shard.Receive()
 			if err != nil {
 				return err
+			}
+			if resp, ok := msg.(*pgproto3.ErrorResponse); ok {
+				return shardError(resp)
 			}
 
 			cpQ, err := xproto.CopyBackendMsg(msg)
@@ -290,12 +302,7 @@ func (m *MultiShardServer) PrefetchResult(shkey kr.ShardKey, syncCnt uint) error
 					if shardErr == nil {
 						return spqrerror.New(spqrerror.SPQR_UNEXPECTED, "cross shard linearizable deploy failed")
 					}
-					return spqrerror.New(shardErr.Code, shardErr.Message).
-						Pos(shardErr.Position).
-						Query(shardErr.InternalQuery).
-						Detail(shardErr.Detail).
-						Hint(shardErr.Hint).
-						Context(shardErr.Where)
+					return shardError(shardErr)
 				}
 				return nil
 			}

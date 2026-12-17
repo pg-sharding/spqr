@@ -113,6 +113,25 @@ services:
             shard4-replica:
                 condition: service_healthy
 
+    local-router:
+        build:
+            dockerfile: ./test/xproto/router/Dockerfile
+            context: ../../
+        networks:
+            xproto_test_net:
+        environment:
+            - ROUTER_CONFIG=/spqr/test/xproto/conf/localrouter.yaml
+        hostname: regress_local_router
+        container_name: regress_local_router
+        healthcheck:
+            test: pg_isready -p 6432 -U regress -d regress
+            interval: 10s
+            timeout: 3s
+            retries: 20
+        depends_on:
+            shard1:
+                condition: service_healthy
+
     coordinator:
         build:
             dockerfile: ./docker/coordinator/Dockerfile
@@ -153,12 +172,17 @@ services:
             xproto_test_net:
         environment:
             POSTGRES_HOST: regress_router
+            POSTGRES_LOCAL_HOST: local-router
             POSTGRES_DB: regress
             POSTGRES_USER: regress
             POSTGRES_PASSWORD: 12345678
         depends_on:
-            - router
-            - qdb01
+            router:
+                condition: service_healthy
+            local-router:
+                condition: service_healthy
+            qdb01:
+                condition: service_started
 
 networks:
     xproto_test_net:

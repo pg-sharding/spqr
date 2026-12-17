@@ -204,6 +204,7 @@ grpccreds
 GRPCTLS
 GRPCTLSMTLS
 GRPCTLSTLS
+gset
 gss
 gssapi
 GSSREQ
@@ -650,6 +651,8 @@ txs
 txstatus
 txtstatus
 typarray
+typdelim
+typelem
 typname
 typnamespace
 uber

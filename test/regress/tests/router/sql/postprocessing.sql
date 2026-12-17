@@ -42,8 +42,15 @@ SELECT SUM(DISTINCT length(i)) FROM r_pp;
 -- XXX: support later?
 SELECT count(DISTINCT id) AS n FROM r_pp;
 
--- should be rejected in router
-SELECT count(id), i FROM r_pp GROUP BY i;
+INSERT INTO r_pp(i) VALUES('a'),('a');
+SELECT count(*), i FROM r_pp GROUP BY i;
+-- test group by with distribution column fast path
+SELECT i, COUNT(*) FROM r_pp GROUP BY i HAVING COUNT(*) > 1;
+INSERT INTO r_pp(i, id) VALUES('a', 1), ('a', 2), ('a', 2);
+SELECT count(*), i, id FROM r_pp WHERE id > 0 GROUP BY i, id;
+SELECT count(*), id, i FROM r_pp WHERE id > 0 GROUP BY id, i;
+SELECT DISTINCT count(*) FROM r_pp GROUP BY i;
+SELECT count(*), id FROM r_pp GROUP BY id;
 
 CREATE TABLE r_p(i TEXT, id INT);
 

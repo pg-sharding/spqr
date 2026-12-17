@@ -2,7 +2,6 @@ package qdb
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -25,15 +24,11 @@ func TestPackMemqdbCommands(t *testing.T) {
 	}
 	distribution1 := NewDistribution("ds1", []string{ColumnTypeUinteger})
 	distribution2 := NewDistribution("ds2", []string{ColumnTypeInteger})
-	dataDistribution1, err := json.Marshal(distribution1)
-	is.NoError(err)
-	dataDistribution2, err := json.Marshal(distribution2)
-	is.NoError(err)
 	t.Run("test happy path pack commands", func(_ *testing.T) {
 		commands := []QdbStatement{
-			{CmdType: CmdPut, Key: distribution1.ID, Value: string(dataDistribution1), Extension: MapDistributions},
+			{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
 			{CmdType: CmdPut, Key: relation.Name, Value: distribution1.ID, Extension: MapRelationDistribution},
-			{CmdType: CmdPut, Key: distribution2.ID, Value: string(dataDistribution2), Extension: MapDistributions},
+			{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
 		}
 		actual, err := memqdb.packMemqdbCommands(commands)
 		is.NoError(err)
@@ -46,8 +41,8 @@ func TestPackMemqdbCommands(t *testing.T) {
 	})
 	t.Run("fail: invalid extension", func(_ *testing.T) {
 		commands := []QdbStatement{
-			{CmdType: CmdPut, Key: distribution1.ID, Value: string(dataDistribution1), Extension: MapDistributions},
-			{CmdType: CmdPut, Key: distribution2.ID, Value: string(dataDistribution2), Extension: "testMap1"},
+			{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
+			{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: "testMap1"},
 		}
 		_, err := memqdb.packMemqdbCommands(commands)
 		is.EqualError(err, "not implemented for transaction memqdb part testMap1")
@@ -61,12 +56,6 @@ func TestMemQdbTransactions(t *testing.T) {
 	distribution1 := NewDistribution("ds1", []string{ColumnTypeUinteger})
 	distribution2 := NewDistribution("ds2", []string{ColumnTypeInteger})
 	distribution3 := NewDistribution("ds3", []string{ColumnTypeVarchar})
-	dataDistribution1, err := json.Marshal(distribution1)
-	is.NoError(err)
-	dataDistribution2, err := json.Marshal(distribution2)
-	is.NoError(err)
-	dataDistribution3, err := json.Marshal(distribution3)
-	is.NoError(err)
 	t.Run("test Begin tran", func(t *testing.T) {
 		t.Run("simple begin tran success", func(_ *testing.T) {
 			memqdb, err := NewMemQDB("")
@@ -98,8 +87,8 @@ func TestMemQdbTransactions(t *testing.T) {
 			memqdb, err := NewMemQDB("")
 			is.NoError(err)
 			commands := []QdbStatement{
-				{CmdType: CmdPut, Key: distribution1.ID, Value: string(dataDistribution1), Extension: MapDistributions},
-				{CmdType: CmdPut, Key: distribution2.ID, Value: string(dataDistribution2), Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
 			}
 			err = memqdb.ExecNoTransaction(ctx, commands)
 			is.NoError(err)
@@ -111,14 +100,14 @@ func TestMemQdbTransactions(t *testing.T) {
 			memqdb, err := NewMemQDB("")
 			is.NoError(err)
 			commands := []QdbStatement{
-				{CmdType: CmdPut, Key: distribution1.ID, Value: string(dataDistribution1), Extension: MapDistributions},
-				{CmdType: CmdPut, Key: distribution2.ID, Value: string(dataDistribution2), Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
 			}
 			err = memqdb.ExecNoTransaction(ctx, commands)
 			is.NoError(err)
 
 			commands = []QdbStatement{
-				{CmdType: CmdPut, Key: distribution3.ID, Value: string(dataDistribution3), Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution3.ID, Value: distribution3, Extension: MapDistributions},
 			}
 			err = memqdb.ExecNoTransaction(ctx, commands)
 			is.NoError(err)
@@ -137,8 +126,8 @@ func TestMemQdbTransactions(t *testing.T) {
 			err = memqdb.BeginTransaction(ctx, tran)
 			is.NoError(err)
 			commands := []QdbStatement{
-				{CmdType: CmdPut, Key: distribution1.ID, Value: string(dataDistribution1), Extension: MapDistributions},
-				{CmdType: CmdPut, Key: distribution2.ID, Value: string(dataDistribution2), Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
 			}
 			err = tran.Append(commands)
 			is.NoError(err)
@@ -156,8 +145,8 @@ func TestMemQdbTransactions(t *testing.T) {
 			err = memqdb.BeginTransaction(ctx, tran1)
 			is.NoError(err)
 			commands := []QdbStatement{
-				{CmdType: CmdPut, Key: distribution1.ID, Value: string(dataDistribution1), Extension: MapDistributions},
-				{CmdType: CmdPut, Key: distribution2.ID, Value: string(dataDistribution2), Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
+				{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
 			}
 			err = tran1.Append(commands)
 			is.NoError(err)
@@ -204,19 +193,19 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "{\"LowerBound\":[\"MQ==\"],\"ShardID\":\"sh1\",\"KeyRangeID\":\"krid1\",\"DistributionId\":\"ds1\",\"Locked\":false,\"Version\":0}",
+				Value:     keyRangeToInternal(keyRange),
 				Extension: "Krs",
 			},
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "false",
+				Value:     false,
 				Extension: "Locks",
 			},
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "false",
+				Value:     false,
 				Extension: "Freq",
 			},
 			{
@@ -245,19 +234,19 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "{\"LowerBound\":[\"MQ==\"],\"ShardID\":\"sh1\",\"KeyRangeID\":\"krid1\",\"DistributionId\":\"ds1\",\"Locked\":false,\"Version\":0}",
+				Value:     keyRangeToInternal(keyRange),
 				Extension: "Krs",
 			},
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "false",
+				Value:     false,
 				Extension: "Locks",
 			},
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "false",
+				Value:     false,
 				Extension: "Freq",
 			},
 			{
@@ -287,19 +276,19 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "{\"LowerBound\":[\"MQ==\"],\"ShardID\":\"sh1\",\"KeyRangeID\":\"krid1\",\"DistributionId\":\"ds1\",\"Locked\":true,\"Version\":0}",
+				Value:     keyRangeToInternal(keyRange),
 				Extension: "Krs",
 			},
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "true",
+				Value:     true,
 				Extension: "Locks",
 			},
 			{
 				CmdType:   CmdPut,
 				Key:       "krid1",
-				Value:     "true",
+				Value:     true,
 				Extension: "Freq",
 			},
 			{

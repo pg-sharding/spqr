@@ -1,12 +1,14 @@
 package spqrerror
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -213,6 +215,11 @@ func (e *SpqrError) Error() string {
 
 func (e *SpqrError) Unwrap() error {
 	return e.Err
+}
+
+func UnaryServerInterceptor(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	resp, err := handler(ctx, req)
+	return resp, ToGrpcError(err)
 }
 
 func ToGrpcError(err error) error {

@@ -446,6 +446,7 @@ var BackendConnectionsHeaders = []string{
 	"tx_status",
 	"is_stale",
 	"created_at",
+	"owner",
 }
 
 // BackendConnections writes backend connection information to the PSQL client.
@@ -475,6 +476,10 @@ func BackendConnectionsVirtualRelationScan(shs []shard.ShardHostCtl) (*tupleslot
 	var rows [][][]byte
 
 	for _, sh := range shs {
+		var owner []byte
+		if clientOwner, ok := sh.(shard.ClientOwner); ok && clientOwner.OwnerClientID() != 0 {
+			owner = fmt.Appendf(nil, "%d", clientOwner.OwnerClientID())
+		}
 
 		rows = append(rows, [][]byte{
 			fmt.Appendf(nil, "%d", sh.ID()),
@@ -490,6 +495,7 @@ func BackendConnectionsVirtualRelationScan(shs []shard.ShardHostCtl) (*tupleslot
 			[]byte(sh.TxStatus().String()),
 			[]byte(strconv.FormatBool(sh.IsStale())),
 			[]byte(sh.CreatedAt().UTC().Format(time.RFC3339)),
+			owner,
 		})
 	}
 
@@ -514,6 +520,7 @@ func ClientsVirtualRelationScan(_ context.Context, clients []client.ClientInfo) 
 	quantiles := statistics.GetQuantiles()
 	headers := []string{
 		"client_id", "cancel_pid", "user", "dbname", "server_id", "router_address", "is_alive",
+		"wait_event_type", "wait_event",
 	}
 	for _, el := range *quantiles {
 		headers = append(headers, fmt.Sprintf("router_time_%g", el))
@@ -528,6 +535,13 @@ func ClientsVirtualRelationScan(_ context.Context, clients []client.ClientInfo) 
 
 	getRow := func(cl client.Client, hostname string, rAddr string) [][]byte {
 		quantiles := statistics.GetQuantiles()
+		var waitEventType, waitEvent []byte
+		if provider, ok := cl.(interface{ WaitEvent() (string, string) }); ok {
+			if eventType, event := provider.WaitEvent(); eventType != "" {
+				waitEventType = []byte(eventType)
+				waitEvent = []byte(event)
+			}
+		}
 		rowData := [][]byte{
 			fmt.Appendf(nil, "%d", cl.ID()),
 			fmt.Appendf(nil, "%d", cl.CancelPID()),
@@ -535,7 +549,10 @@ func ClientsVirtualRelationScan(_ context.Context, clients []client.ClientInfo) 
 			[]byte(cl.DB()),
 			[]byte(hostname),
 			[]byte(rAddr),
-			fmt.Appendf(nil, "%v", netutil.TCPCheckAliveness(cl.Conn()))}
+			fmt.Appendf(nil, "%v", netutil.TCPCheckAliveness(cl.Conn())),
+			waitEventType,
+			waitEvent,
+		}
 
 		for _, el := range *quantiles {
 			rowData = append(rowData, fmt.Appendf(nil, "%.2fms",

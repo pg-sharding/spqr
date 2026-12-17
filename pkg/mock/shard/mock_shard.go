@@ -557,6 +557,80 @@ func (mr *MockCoordShardinfoMockRecorder) Usr() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Usr", reflect.TypeOf((*MockCoordShardinfo)(nil).Usr))
 }
 
+// MockClientOwner is a mock of ClientOwner interface.
+type MockClientOwner struct {
+	ctrl     *gomock.Controller
+	recorder *MockClientOwnerMockRecorder
+	isgomock struct{}
+}
+
+// MockClientOwnerMockRecorder is the mock recorder for MockClientOwner.
+type MockClientOwnerMockRecorder struct {
+	mock *MockClientOwner
+}
+
+// NewMockClientOwner creates a new mock instance.
+func NewMockClientOwner(ctrl *gomock.Controller) *MockClientOwner {
+	mock := &MockClientOwner{ctrl: ctrl}
+	mock.recorder = &MockClientOwnerMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockClientOwner) EXPECT() *MockClientOwnerMockRecorder {
+	return m.recorder
+}
+
+// OwnerClientID mocks base method.
+func (m *MockClientOwner) OwnerClientID() uint64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "OwnerClientID")
+	ret0, _ := ret[0].(uint64)
+	return ret0
+}
+
+// OwnerClientID indicates an expected call of OwnerClientID.
+func (mr *MockClientOwnerMockRecorder) OwnerClientID() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OwnerClientID", reflect.TypeOf((*MockClientOwner)(nil).OwnerClientID))
+}
+
+// MockClientOwnerSetter is a mock of ClientOwnerSetter interface.
+type MockClientOwnerSetter struct {
+	ctrl     *gomock.Controller
+	recorder *MockClientOwnerSetterMockRecorder
+	isgomock struct{}
+}
+
+// MockClientOwnerSetterMockRecorder is the mock recorder for MockClientOwnerSetter.
+type MockClientOwnerSetterMockRecorder struct {
+	mock *MockClientOwnerSetter
+}
+
+// NewMockClientOwnerSetter creates a new mock instance.
+func NewMockClientOwnerSetter(ctrl *gomock.Controller) *MockClientOwnerSetter {
+	mock := &MockClientOwnerSetter{ctrl: ctrl}
+	mock.recorder = &MockClientOwnerSetterMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockClientOwnerSetter) EXPECT() *MockClientOwnerSetterMockRecorder {
+	return m.recorder
+}
+
+// SetOwnerClientID mocks base method.
+func (m *MockClientOwnerSetter) SetOwnerClientID(arg0 uint64) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetOwnerClientID", arg0)
+}
+
+// SetOwnerClientID indicates an expected call of SetOwnerClientID.
+func (mr *MockClientOwnerSetterMockRecorder) SetOwnerClientID(arg0 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetOwnerClientID", reflect.TypeOf((*MockClientOwnerSetter)(nil).SetOwnerClientID), arg0)
+}
+
 // MockShardHostInstance is a mock of ShardHostInstance interface.
 type MockShardHostInstance struct {
 	ctrl     *gomock.Controller
