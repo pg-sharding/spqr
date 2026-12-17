@@ -12,24 +12,26 @@ func TestPackToEtcdCommands(t *testing.T) {
 	t.Run("test happy path pack commands", func(t *testing.T) {
 		is := assert.New(t)
 		statements := []QdbStatement{
-			{CmdType: CmdPut, Key: "test1", Value: "val1"},
-			{CmdType: CmdDelete, Key: "test3"},
+			{Cmd: QdbCmd{Type: CmdPut, Key: "test1", Value: "val1"}},
+			{Cmd: QdbCmd{Type: CmdDelete, Key: "test3"}},
 		}
 		expectedOps := []clientv3.Op{
 			clientv3.OpPut("test1", "val1"),
 			clientv3.OpDelete("test3"),
 		}
-		actualOps, err := packEtcdCommands(statements)
+		expectedConditions := []clientv3.Cmp{}
+		actualOps, conditions, err := packEtcdCommands(statements)
 		is.NoError(err)
 		is.Equal(expectedOps, actualOps)
+		is.Equal(expectedConditions, conditions)
 	})
 	t.Run("test unknown type", func(t *testing.T) {
 		is := assert.New(t)
 		statements := []QdbStatement{
-			{CmdType: 7, Key: "test1", Value: "val1"},
-			{CmdType: CmdDelete, Key: "test3"},
+			{Cmd: QdbCmd{Type: 7, Key: "test1", Value: "val1"}},
+			{Cmd: QdbCmd{Type: CmdDelete, Key: "test3"}},
 		}
-		_, err := packEtcdCommands(statements)
+		_, _, err := packEtcdCommands(statements)
 		is.EqualError(err, "malformed operation type: 7")
 
 	})

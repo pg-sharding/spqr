@@ -11,21 +11,42 @@ const (
 	CmdDelete
 )
 
+const (
+	ConditionKeyAbsent = iota
+	ConditionKeyPresent
+)
+
 const DefaultMaxTxnSize uint16 = 128 // like ETCD max-txn-ops default value
 
+type QdbCmd struct {
+	Type  int32
+	Key   string
+	Value any
+}
+
+type QdbCondition struct {
+	Key   string
+	Value any
+	Type  int32
+}
+
 type QdbStatement struct {
-	CmdType int32
-	Key     string
-	Value   any
+	Cmd        QdbCmd
+	Conditions []QdbCondition
 	// for case when qdb have more than one KV-storage
 	Extension string
+}
+
+func (stmt QdbStatement) WithCondition(condType int32, key string, value any) QdbStatement {
+	stmt.Conditions = append(stmt.Conditions, QdbCondition{Type: condType, Key: key, Value: value})
+	return stmt
 }
 
 func NewQdbStatement(cmdType int32, key string, value any) (*QdbStatement, error) {
 	if cmdType != CmdPut && cmdType != CmdDelete {
 		return nil, fmt.Errorf("unknown type of QdbStatement: %d", cmdType)
 	}
-	return &QdbStatement{CmdType: cmdType, Key: key, Value: value}, nil
+	return &QdbStatement{Cmd: QdbCmd{Type: cmdType, Key: key, Value: value}}, nil
 }
 
 func NewQdbStatementExt(cmdType int32, key string, value any, extension string) (*QdbStatement, error) {

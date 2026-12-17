@@ -196,9 +196,9 @@ func TestTransactions(t *testing.T) {
 		is.NoError(err)
 		t.Run("happy path", func(_ *testing.T) {
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
-				{CmdType: qdb.CmdPut, Key: "test2", Value: "val2"},
-				{CmdType: qdb.CmdDelete, Key: "test3"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test2", Value: "val2"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdDelete, Key: "test3", Value: ""}},
 			}
 			err := db.ExecNoTransaction(ctx, statements)
 			is.NoError(err)
@@ -216,7 +216,7 @@ func TestTransactions(t *testing.T) {
 		t.Run("2 sequential runs", func(_ *testing.T) {
 			//run1
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test3", Value: "val3"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test3", Value: "val3"}},
 			}
 			err := db.ExecNoTransaction(ctx, statements)
 			is.NoError(err)
@@ -226,8 +226,8 @@ func TestTransactions(t *testing.T) {
 			is.Equal("val3", string(result.Kvs[0].Value))
 			//run2
 			statements = []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
-				{CmdType: qdb.CmdDelete, Key: "test3"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdDelete, Key: "test3", Value: ""}},
 			}
 			err = db.ExecNoTransaction(ctx, statements)
 			is.NoError(err)
@@ -251,9 +251,9 @@ func TestTransactions(t *testing.T) {
 			err = db.BeginTransaction(ctx, tran)
 			is.NoError(err)
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
-				{CmdType: qdb.CmdPut, Key: "test2", Value: "val2"},
-				{CmdType: qdb.CmdDelete, Key: "test3"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test2", Value: "val2"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdDelete, Key: "test3", Value: ""}},
 			}
 			err = tran.Append(statements)
 			is.NoError(err)
@@ -276,7 +276,7 @@ func TestTransactions(t *testing.T) {
 			err = db.BeginTransaction(ctx, tran1)
 			is.NoError(err)
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
 			}
 			err = tran1.Append(statements)
 			is.NoError(err)
@@ -294,7 +294,7 @@ func TestTransactions(t *testing.T) {
 			err = db.BeginTransaction(ctx, tran1)
 			is.NoError(err)
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
 			}
 			err = tran1.Append(statements)
 			is.NoError(err)
