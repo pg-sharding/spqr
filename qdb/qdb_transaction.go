@@ -52,8 +52,6 @@ type QdbStatement struct {
 	Conditions []QdbCondition
 	// for case when qdb have more than one KV-storage
 	Extension string
-	// A non-nil error makes this put conditional on the key being absent at execution time.
-	onConflict error
 }
 
 func (stmt QdbStatement) WithCondition(condType int32, key string, value any, subject string) QdbStatement {

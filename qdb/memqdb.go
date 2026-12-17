@@ -355,7 +355,6 @@ func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSta
 	if err != nil {
 		return nil, err
 	}
-	commands[0].onConflict = spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range %v already present in qdb", keyRange.KeyRangeID)
 	return commands, nil
 }
 
@@ -1668,10 +1667,11 @@ func (q *MemQDB) GetAllTaskGroupStatuses(_ context.Context) (map[string]*TaskGro
 // ==============================================================================
 
 func (q *MemQDB) createSequenceQdbStatements(seqName string, initialValue int64) ([]QdbStatement, error) {
-	cmd1 := NewQdbStatementExt(CmdPut, seqName, true, MapSequences).
-		WithCondition(ConditionKeyAbsent, seqName, true, fmt.Sprintf("sequence \"%s\"", seqName))
-	cmd2 := NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues)
-	return []QdbStatement{cmd1, cmd2}, nil
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, seqName, true, MapSequences).
+			WithCondition(ConditionKeyAbsent, seqName, true, fmt.Sprintf("sequence \"%s\"", seqName)),
+		NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues),
+	}, nil
 }
 
 func (q *MemQDB) CreateSequence(_ context.Context, seqName string, initialValue int64) ([]QdbStatement, error) {

@@ -252,17 +252,6 @@ func (q *EtcdQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSt
 	if err != nil {
 		return nil, err
 	}
-<<<<<<< HEAD
-=======
-	respKR := make([]QdbStatement, 2, 3)
-	resp, err := NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
-	if err != nil {
-		return nil, err
-	}
-	resp.onConflict = spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range %v already present in qdb", keyRange.KeyRangeID)
-	respKR[0] = *resp
-
->>>>>>> a1916ac4d (move)
 	meta, err := json.Marshal(KeyRangeMeta{Version: 1, UpdatedAt: time.Now(), ModifiedBy: "etcdqdb_create"})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create key range: failed to marshal metadata: %s", err)
@@ -1474,7 +1463,6 @@ func (q *EtcdQDB) CreateDistribution(ctx context.Context, distribution *Distribu
 	if err != nil {
 		return nil, err
 	}
-	statements[0].onConflict = ErrDistributionExists
 	return statements, nil
 }
 
