@@ -2583,7 +2583,7 @@ func (qc *ClusteredCoordinator) getTotalKeyCount(colType string) (float64, error
 func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBound, error) {
 	switch colType {
 	case qdb.ColumnTypeUUID:
-		return kr.KeyRangeBound{[]byte("ffffffff-fffff-ffff-ffff-ffffffffffff")}, nil
+		return kr.KeyRangeBound{"ffffffff-ffff-ffff-ffff-ffffffffffff"}, nil
 	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
 
 		return kr.KeyRangeBound{kr.EncodeBoundValue(colType, 1<<32)}, nil
@@ -2595,8 +2595,8 @@ func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBo
 func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, upperBound kr.KeyRangeBound) (float64, error) {
 	switch colType {
 	case qdb.ColumnTypeUUID:
-		lBytes := string(kr.EncodeBoundValue(colType, lowerBound))
-		rBytes := string(kr.EncodeBoundValue(colType, upperBound))
+		lBytes := string(kr.EncodeBoundValue(colType, lowerBound[0]))
+		rBytes := string(kr.EncodeBoundValue(colType, upperBound[0]))
 		lUUID, err := uuid.Parse(lBytes)
 		if err != nil {
 			return 0, err
@@ -2611,8 +2611,8 @@ func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, 
 		diffFloat, _ := diff.Float64() // XXX: mb throw error if not exact conversion
 		return diffFloat, nil
 	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
-		lBytes := kr.EncodeBoundValue(colType, lowerBound)
-		rBytes := kr.EncodeBoundValue(colType, upperBound)
+		lBytes := kr.EncodeBoundValue(colType, lowerBound[0])
+		rBytes := kr.EncodeBoundValue(colType, upperBound[0])
 		l, n := binary.Uvarint(lBytes)
 		if n <= 0 {
 			return 0, fmt.Errorf("cannot decode lower bound %v", lBytes)
