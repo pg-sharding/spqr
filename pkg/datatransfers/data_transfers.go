@@ -544,6 +544,7 @@ func SetupFDW(
 			spqrlog.Zero.Error().Err(err).Msg("error loading config")
 			return "", err
 		}
+		shardData = shards
 	} else if shardData == nil {
 		shardData = shards
 	}
@@ -551,15 +552,10 @@ func SetupFDW(
 	fromShard := shardData.ShardsData[fromShardId]
 	toShard := shardData.ShardsData[toShardId]
 	dbName := fromShard.DB
-	connConfig, err := pgx.ParseConfig(config.AddTSA(fromShard.GetCombinedConnString(), config.TargetSessionAttrsRW))
+	fromHost, err := GetMasterHost(ctx, fromShard)
 	if err != nil {
 		return "", err
 	}
-	conn, err := pgx.ConnectConfig(ctx, connConfig)
-	if err != nil {
-		return "", err
-	}
-	fromHost := conn.Config().Host
 	serverName, err := getForeignServerName(fromShardId, toShardId, dbName, fromHost, toShard)
 	if err != nil {
 		return "", err
@@ -606,6 +602,9 @@ $$ LANGUAGE plpgsql;`); err != nil {
 		if err := func() error {
 			schemaName := fmt.Sprintf("%s_%s", serverName, schema)
 			tx, err := to.Begin(ctx)
+			if err != nil {
+				return err
+			}
 			/* on any error, rollback */
 			defer func() {
 				err := tx.Rollback(ctx)
@@ -613,10 +612,6 @@ $$ LANGUAGE plpgsql;`); err != nil {
 					spqrlog.Zero.Error().Err(err).Msg("failed to rollback transaction in SetupFDW")
 				}
 			}()
-
-			if err != nil {
-				return err
-			}
 			row := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) > 0 as schema_exists FROM pg_namespace WHERE nspname = '%s'`, schemaName))
 			exist := false
 			if err := row.Scan(&exist); err != nil {
