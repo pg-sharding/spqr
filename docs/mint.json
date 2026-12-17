@@ -131,7 +131,6 @@
                             "pages": [
                                 "sharding/console/how_to_connect",
                                 "sharding/console/concepts",
-                                "sharding/console/metadata_transactions",
                                 "sharding/console/sql_commands"
                             ]
                         },
