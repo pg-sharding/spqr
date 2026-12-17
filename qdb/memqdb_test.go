@@ -162,12 +162,8 @@ func TestMemqdbRacing(t *testing.T) {
 			_ = memqdb.BeginTransaction(ctx, tran1)
 		},
 		func() {
-			dataDistribution1, err := json.Marshal(mockDistribution)
-			if err != nil {
-				panic("can't unmarshal distribution (exec no transaction test)!")
-			}
 			commands := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: mockDistribution.ID, Value: string(dataDistribution1), Extension: qdb.MapDistributions},
+				{CmdType: qdb.CmdPut, Key: mockDistribution.ID, Value: mockDistribution, Extension: qdb.MapDistributions},
 			}
 			_ = memqdb.ExecNoTransaction(ctx, commands)
 		},
@@ -176,12 +172,8 @@ func TestMemqdbRacing(t *testing.T) {
 			if err != nil {
 				panic("can't create transaction structure (commit transaction test)!")
 			}
-			dataDistribution1, err := json.Marshal(mockDistribution)
-			if err != nil {
-				panic("can't unmarshal distribution case(1)!")
-			}
 			commands := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: mockDistribution.ID, Value: string(dataDistribution1), Extension: qdb.MapDistributions},
+				{CmdType: qdb.CmdPut, Key: mockDistribution.ID, Value: mockDistribution, Extension: qdb.MapDistributions},
 			}
 			err = tran.Append(commands)
 			if err != nil {
