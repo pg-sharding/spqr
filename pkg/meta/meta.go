@@ -1480,7 +1480,7 @@ func ProcMetadataCommand(ctx context.Context,
 			DistributionID: stmt.Distribution.ID,
 			DataRange:      dataTypeRange,
 			Shards:         stmt.Shards,
-			DryRun:         false,
+			DryRun:         stmt.DryRun,
 		})
 		if err != nil {
 			return nil, err
