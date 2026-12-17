@@ -2,7 +2,6 @@ package coord
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -343,12 +342,17 @@ func (lc *Coordinator) Cache() *cache.SchemaCache {
 // CreateReferenceRelation implements meta.EntityMgr.
 func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, entry []*rrelation.AutoIncrementEntry) error {
 	selectedDistribId := distributions.REPLICATED
-	statements, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
-	if err != nil {
-		return err
-	}
-	if err := lc.qdb.ExecNoTransaction(ctx, statements); err != nil && !errors.Is(err, qdb.ErrDistributionExists) {
-		return err
+
+	if _, err := lc.GetDistribution(ctx, selectedDistribId); err != nil {
+		statements, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
+		if err != nil {
+			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
+			return err
+		}
+		if err = lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
+			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (exec phase)")
+			return err
+		}
 	}
 
 	ret := map[string]string{}

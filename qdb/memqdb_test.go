@@ -119,7 +119,7 @@ func TestMemqdbRacing(t *testing.T) {
 				panic("fail run CreateDistribution in race test (prepare phase)")
 			} else {
 				if err = memqdb.ExecNoTransaction(ctx, stmts); err != nil {
-					assert.ErrorIs(err, qdb.ErrDistributionExists)
+					panic("fail run CreateDistribution in race test (exec phase)")
 				}
 			}
 

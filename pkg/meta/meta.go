@@ -507,18 +507,23 @@ func processDrop(ctx context.Context,
 // - distribution: created distribution.
 // - error: An error if the creation encounters any issues.
 func createReplicatedDistribution(ctx context.Context, mngr EntityMgr) (*distributions.Distribution, error) {
-	distribution := &distributions.Distribution{Id: distributions.REPLICATED}
-	tranMngr := NewTranEntityManager(mngr)
-	if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
-		return nil, err
-	}
-	if err := tranMngr.ExecNoTran(ctx); err != nil {
-		if errors.Is(err, qdb.ErrDistributionExists) {
-			return nil, fmt.Errorf("REPLICATED distribution already exist")
+	if _, err := mngr.GetDistribution(ctx, distributions.REPLICATED); err != nil {
+		distribution := &distributions.Distribution{
+			Id:       distributions.REPLICATED,
+			ColTypes: nil,
 		}
-		return nil, err
+		tranMngr := NewTranEntityManager(mngr)
+		if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
+			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
+			return nil, err
+		}
+		if err = tranMngr.ExecNoTran(ctx); err != nil {
+			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (execute phase)")
+			return nil, err
+		}
+		return distribution, nil
 	}
-	return distribution, nil
+	return nil, fmt.Errorf("REPLICATED distribution already exist")
 }
 
 // TODO : unit tests
@@ -538,6 +543,10 @@ func createNonReplicatedDistribution(ctx context.Context,
 	mngr EntityMgr) (*distributions.Distribution, error) {
 	distribution := distributions.NewDistribution(stmt.ID, stmt.ColTypes)
 
+	dds, err := mngr.ListDistributions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var defaultShard *topology.DataShard
 	if stmt.DefaultShard != "" {
 		if ds, err := mngr.GetShard(ctx, stmt.DefaultShard); err != nil {
@@ -547,14 +556,17 @@ func createNonReplicatedDistribution(ctx context.Context,
 		}
 	}
 
+	for _, ds := range dds {
+		if ds.Id == distribution.Id {
+			spqrlog.Zero.Debug().Msg("Attempt to create existing distribution")
+			return nil, fmt.Errorf("attempt to create existing distribution")
+		}
+	}
 	tranMngr := NewTranEntityManager(mngr)
 	if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
 		return nil, err
 	}
 	if err := tranMngr.ExecNoTran(ctx); err != nil {
-		if errors.Is(err, qdb.ErrDistributionExists) {
-			return nil, qdb.ErrDistributionExists
-		}
 		return nil, err
 	}
 	if defaultShard != nil {
