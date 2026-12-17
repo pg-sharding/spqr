@@ -320,6 +320,7 @@ mempg
 mempgqdb
 memqdb
 metadb
+Minimality
 mintlify
 misrouting
 mmgr
@@ -679,6 +680,7 @@ Volkov
 wal
 walreceiver
 Warningf
+websites
 workloadlog
 workloadreplay
 worldmock
