@@ -1355,7 +1355,7 @@ Feature: spqr-monitor test
     Then command return code should be "0"
     When I run command on host "coordinator" with timeout "30" seconds
     """
-    /spqr/spqr-monitor check-ref --etcd-addr regress_qdb_0_1:2379 -c /spqr/test/feature/conf/shard_data.yaml
+    /spqr/spqr-monitor check-ref --etcd-addr regress_qdb_0_1:2379 -c /spqr/test/feature/conf/shard_data.yaml --coordinator-config /spqr/test/feature/conf/coordinator.yaml
     """
     Then command return code should be "0"
     And command output should match regexp
