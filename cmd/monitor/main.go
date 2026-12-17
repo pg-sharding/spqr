@@ -445,7 +445,7 @@ var (
 		},
 	}
 	checkRefCmd = &cobra.Command{
-		Use:   "check-ref --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database`... --file `result file` [--host localhost --port 6432 --user `username` --database `dbname` --password `password`]",
+		Use:   "check-ref --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database`... --coordinator-config  `path to coordinator config` [--host localhost --port 6432 --user `username` --database `dbname` --password `password`]",
 		Short: "run check iteration on reference relations",
 		Run: func(_ *cobra.Command, _ []string) {
 			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
@@ -462,6 +462,10 @@ var (
 					_, _ = fmt.Printf("0;no credentials found for shard \"%s\" in shard data file, skipping...\n", id)
 					return
 				}
+			}
+			if _, err = config.LoadCoordinatorCfg(coordinatorCfgPath); err != nil {
+				_, _ = fmt.Printf("2;error loading coordinator config: %s", err)
+				return
 			}
 			db, err := qdb.NewEtcdQDB(qdbAddrs, 0)
 			if err != nil {
@@ -516,6 +520,10 @@ func init() {
 	checkRefCmd.Flags().StringVar(&routerDatabase, "database", "", "router database")
 	checkRefCmd.Flags().StringVar(&routerPassword, "password", "", "router password")
 	checkRefCmd.Flags().BoolVar(&simpleProtocol, "simple-protocol", true, "use simple protocol in queries")
+	checkRefCmd.Flags().StringVar(&coordinatorCfgPath, "coordinator-config", "", "path to coordinator config file")
+	if err := checkRefCmd.MarkFlagRequired("coordinator-config"); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "error setting up check-ref command: %s", err)
+	}
 
 	recoverKeyRangesCmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check key ranges, do not delete anything")
 	recoverKeyRangesCmd.Flags().StringVar(&coordAddr, "coordinator-addr", "localhost:7003", "coordinator grpc api address")
