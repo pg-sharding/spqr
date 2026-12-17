@@ -15,7 +15,6 @@ Feature: spqr-monitor test
     CREATE KEY RANGE krid1 FROM 1 ROUTE TO sh1 FOR DISTRIBUTION ds1;
     ALTER DISTRIBUTION ds1 ATTACH RELATION xMove DISTRIBUTION KEY w_id;
     ALTER DISTRIBUTION ds1 ATTACH RELATION xMove2 DISTRIBUTION KEY w_id;
-    CREATE REFERENCE TABLE ref_t ON sh1, sh2;
     """
     Then command return code should be "0"
 
@@ -1332,7 +1331,12 @@ Feature: spqr-monitor test
     0;OK
     """
 
-  Scenario: spqr-monitor check-ref works on router works with corruptions
+  Scenario: spqr-monitor check-ref works with corruptions
+    When I execute SQL on host "coordinator"
+    """
+    CREATE REFERENCE TABLE ref_t ON sh1, sh2;
+    """
+    Then command return code should be "0"
     When I run SQL on host "router"
     """
     CREATE TABLE ref_t(id BIGINT PRIMARY KEY, data text);
