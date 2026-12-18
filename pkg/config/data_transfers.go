@@ -3,12 +3,18 @@ package config
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 )
 
 type DatatransferConnections struct {
 	ShardsData map[string]*ShardConnect `json:"shards" toml:"shards" yaml:"shards"`
+}
+
+func LoadStartupShardDataCfg(path string, dst *atomic.Pointer[DatatransferConnections]) error {
+	_, err := loadRegistered(path, dst, nil)
+	return err
 }
 
 var _ Config = &DatatransferConnections{}

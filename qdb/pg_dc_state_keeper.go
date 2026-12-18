@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,7 +37,7 @@ const (
 type PgDCStateKeeper struct {
 	mu sync.RWMutex
 
-	shards  *config.DatatransferConnections
+	shards  *atomic.Pointer[config.DatatransferConnections]
 	storage []string
 	pooler  map[string]*pgxpool.Pool
 	locks   map[string]any
@@ -80,7 +81,7 @@ func (q *PgDCStateKeeper) getStorageShardConnect() (*config.ShardConnect, error)
 	if len(q.storage) == 0 {
 		return nil, fmt.Errorf("could not lock transaction on shard: no shards found")
 	}
-	if cfg, ok := q.shards.ShardsData[q.storage[0]]; ok {
+	if cfg, ok := q.shards.Load().ShardsData[q.storage[0]]; ok {
 		return cfg, nil
 	} else {
 		return nil, fmt.Errorf("shard \"%s\" not found in config", q.storage[0])
@@ -494,7 +495,7 @@ func (q *PgDCStateKeeper) ClearTxStatuses(ctx context.Context, crazyDrop bool, g
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-func NewPgQDB(shards *config.DatatransferConnections) *PgDCStateKeeper {
+func NewPgQDB(shards *atomic.Pointer[config.DatatransferConnections]) *PgDCStateKeeper {
 	return &PgDCStateKeeper{
 		mu:     sync.RWMutex{},
 		shards: shards,

@@ -32,7 +32,7 @@ grpc_api_port: %q
 	cmd := &cobra.Command{}
 	cmd.Flags().BoolVarP(&prettyLogging, "pretty-log", "P", false, "")
 
-	require.NoError(t, loadCoordinatorConfig(cmd, config.LoadCoordinatorCfg))
+	require.NoError(t, loadCoordinatorConfig(cmd))
 	assert.Equal(t, "info", config.CoordinatorConfig().LogLevel)
 	assert.False(t, config.CoordinatorConfig().PrettyLogging)
 
@@ -40,7 +40,7 @@ grpc_api_port: %q
 	require.NoError(t, cmd.Flags().Set("pretty-log", "true"))
 	require.NoError(t, os.WriteFile(cfgPath, fmt.Appendf(nil, cfgFormat, "7999"), 0o600))
 
-	require.NoError(t, loadCoordinatorConfig(cmd, config.ReloadCoordinatorCfg))
+	require.NoError(t, config.ReloadAll())
 	assert.Equal(t, "debug", config.CoordinatorConfig().LogLevel)
 	assert.True(t, config.CoordinatorConfig().PrettyLogging)
 	assert.Equal(t, "7003", config.CoordinatorConfig().GrpcAPIPort)

@@ -165,7 +165,9 @@ var runCmd = &cobra.Command{
 	Use:   "run",
 	Short: "run router",
 	RunE: func(_ *cobra.Command, args []string) error {
-		_, err := config.LoadRouterCfg(rcfgPath)
+		startupOverrides = collectOverrides(rootCmd)
+		apply := func(cfg *config.Router) error { return ApplyOverrides(cfg, startupOverrides, qdbImpl) }
+		_, err := config.LoadRouterCfg(rcfgPath, apply)
 		if err != nil {
 			return err
 		}
@@ -183,9 +185,7 @@ var runCmd = &cobra.Command{
 			log.Println("Running roles config:", rolesCfgStr)
 		}
 
-		startupOverrides = collectOverrides(rootCmd)
-
-		if err := ApplyOverrides(config.RouterConfig(), startupOverrides, qdbImpl); err != nil {
+		if err := apply(config.RouterConfig()); err != nil {
 			return err
 		}
 
@@ -380,11 +380,8 @@ var runCmd = &cobra.Command{
 					// reread config file
 					err := router.RuleRouter.Reload(rcfgPath)
 					if err != nil {
-						spqrlog.Zero.Error().Err(err).Msg("")
-					}
-
-					if err := ApplyOverrides(config.RouterConfig(), startupOverrides, qdbImpl); err != nil {
-						spqrlog.Zero.Error().Err(err).Msg("failed to re-apply CLI overrides on SIGHUP")
+						spqrlog.Zero.Error().Err(err).Msg("failed to reload configs")
+						continue
 					}
 
 					session.InitGUCs()

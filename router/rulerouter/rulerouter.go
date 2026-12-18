@@ -172,7 +172,7 @@ func (r *RuleRouterImpl) FailedInitCount() int64 {
 }
 
 // TODO : unit tests
-func (r *RuleRouterImpl) Reload(configPath string) error {
+func (r *RuleRouterImpl) Reload(_ string) error {
 	/*
 			* Reload config changes:
 			* While reloading router config we need
@@ -187,7 +187,7 @@ func (r *RuleRouterImpl) Reload(configPath string) error {
 		}
 	}
 
-	_, err := config.LoadRouterCfg(configPath)
+	err := config.ReloadAll()
 	if err != nil {
 		return err
 	}
@@ -205,10 +205,6 @@ func (r *RuleRouterImpl) Reload(configPath string) error {
 	}
 
 	if rcfg.EnableRoleSystem && rcfg.RolesFile != "" {
-		_, err := config.LoadRolesCfg(rcfg.RolesFile)
-		if err != nil {
-			return err
-		}
 		err = catalog.Reload(rcfg.EnableRoleSystem, config.RolesConfig().TableGroups)
 		if err != nil {
 			return err

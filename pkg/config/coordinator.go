@@ -96,28 +96,18 @@ func (c *Coordinator) PostProcess() error {
 // Returns:
 //   - string: JSON-formatted config
 //   - error: An error if any occurred during the loading process.
-func LoadCoordinatorCfg(cfgPath string) (string, error) {
-	c := &Coordinator{}
-	configStr, err := LoadConfig(cfgPath, c)
-	if err != nil {
-		return "", err
-	}
-
-	loaded := *c
-	cfgCoordinator.Store(&loaded)
-	return configStr, nil
+func LoadCoordinatorCfg(cfgPath string, overrides ...func(*Coordinator)) (string, error) {
+	return loadRegistered(cfgPath, &cfgCoordinator, func(c *Coordinator) error {
+		keepStartupSettings(c)
+		for _, apply := range overrides {
+			apply(c)
+		}
+		return nil
+	})
 }
 
-// ReloadCoordinatorCfg re-reads the configuration of a running coordinator.
 // Settings applied only at startup keep their values: the QDB lock is held under the startup address.
-func ReloadCoordinatorCfg(cfgPath string) (string, error) {
-	c := &Coordinator{}
-	configStr, err := LoadConfig(cfgPath, c)
-	if err != nil {
-		return "", err
-	}
-
-	loaded := *c
+func keepStartupSettings(loaded *Coordinator) {
 	prev := cfgCoordinator.Load()
 	loaded.Host = prev.Host
 	loaded.CoordinatorPort = prev.CoordinatorPort
@@ -128,8 +118,8 @@ func ReloadCoordinatorCfg(cfgPath string) (string, error) {
 	loaded.EtcdMaxSendBytes = prev.EtcdMaxSendBytes
 	loaded.EtcdMaxTxnOps = prev.EtcdMaxTxnOps
 	loaded.UseSystemdNotifier = prev.UseSystemdNotifier
-	cfgCoordinator.Store(&loaded)
-	return configStr, nil
+	loaded.RolesFile = prev.RolesFile
+	loaded.ShardDataCfg = prev.ShardDataCfg
 }
 
 // CoordinatorConfig returns a pointer to the Coordinator configuration.

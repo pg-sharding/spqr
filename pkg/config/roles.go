@@ -1,6 +1,12 @@
 package config
 
-var cfgRoles Roles
+import "sync/atomic"
+
+var cfgRoles atomic.Pointer[Roles]
+
+func init() {
+	cfgRoles.Store(&Roles{})
+}
 
 type Roles struct {
 	TableGroups []TableGroup `json:"table_groups" toml:"table_groups" yaml:"table_groups"`
@@ -34,14 +40,7 @@ type TableGroup struct {
 //   - string: JSON-formatted config
 //   - error: An error if any occurred during the loading process.
 func LoadRolesCfg(cfgPath string) (string, error) {
-	r := &Roles{}
-	configStr, err := LoadConfig(cfgPath, r)
-	if err != nil {
-		return "", err
-	}
-
-	cfgRoles = *r
-	return configStr, nil
+	return loadRegistered(cfgPath, &cfgRoles, nil)
 }
 
 // RolesConfig returns a pointer to the ACLs configuration.
@@ -49,5 +48,5 @@ func LoadRolesCfg(cfgPath string) (string, error) {
 // Returns:
 //   - *Roles: a pointer to the Roles configuration.
 func RolesConfig() *Roles {
-	return &cfgRoles
+	return cfgRoles.Load()
 }
