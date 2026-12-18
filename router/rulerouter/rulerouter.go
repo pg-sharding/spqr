@@ -187,10 +187,6 @@ func (r *RuleRouterImpl) Reload() error {
 		}
 	}
 
-	err := config.RereadAllConfigs()
-	if err != nil {
-		return err
-	}
 	rcfg := config.RouterConfig()
 	topology.InitShardMapping(topology.DataShardMapFromConfig(rcfg.ShardMapping))
 
@@ -199,13 +195,13 @@ func (r *RuleRouterImpl) Reload() error {
 	r.rmgr.Reload(rcfg.FrontendRules, rcfg.BackendRules)
 
 	if r.notifier != nil {
-		if err = r.notifier.Ready(); err != nil {
+		if err := r.notifier.Ready(); err != nil {
 			return err
 		}
 	}
 
 	if rcfg.EnableRoleSystem && rcfg.RolesFile != "" {
-		err = catalog.Reload(rcfg.EnableRoleSystem, config.RolesConfig().TableGroups)
+		err := catalog.Reload(rcfg.EnableRoleSystem, config.RolesConfig().TableGroups)
 		if err != nil {
 			return err
 		}

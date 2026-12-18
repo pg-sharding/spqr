@@ -317,6 +317,7 @@ var runCmd = &cobra.Command{
 				return err
 			}
 		}
+		var coordinator *coord.ClusteredCoordinator
 		if config.RouterConfig().WithCoordinator {
 			go func() {
 				if err := func() error {
@@ -330,7 +331,7 @@ var runCmd = &cobra.Command{
 						return fmt.Errorf("init frontend TLS: %w", err)
 					}
 
-					coordinator, err := coord.NewClusteredCoordinator(frTLS, db, maxTxnBatchSize)
+					coordinator, err = coord.NewClusteredCoordinator(frTLS, db, maxTxnBatchSize)
 					if err != nil {
 						return err
 					}
@@ -378,10 +379,21 @@ var runCmd = &cobra.Command{
 					return
 				case syscall.SIGHUP:
 					// reread config file
-					err := router.RuleRouter.Reload()
+					err := config.RereadAllConfigs()
+					if err != nil {
+						spqrlog.Zero.Error().Err(err).Msg("failed to reread configs")
+						continue
+					}
+					err = router.RuleRouter.Reload()
 					if err != nil {
 						spqrlog.Zero.Error().Err(err).Msg("failed to reload configs")
 						continue
+					}
+					if config.RouterConfig().WithCoordinator {
+						if err := coordinator.Reload(); err != nil {
+							spqrlog.Zero.Error().Err(err).Msg("failed to reload coordinator")
+							continue
+						}
 					}
 
 					session.InitGUCs()
