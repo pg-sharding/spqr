@@ -356,7 +356,7 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 	return nil
 }
 
-func SyncReferenceRelationCheck(ctx context.Context, db qdb.TopologyKeeper, fromId, toId string, rel *rrelation.ReferenceRelation, mgr meta.EntityMgr) error {
+func SyncReferenceRelationCheck(ctx context.Context, mgr meta.EntityMgr, fromId, toId string, rel *rrelation.ReferenceRelation) error {
 	shards, err := GetShardsData(ctx, mgr)
 	if err != nil {
 		return err

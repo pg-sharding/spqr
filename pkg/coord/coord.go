@@ -99,7 +99,7 @@ func (lc *Coordinator) SyncReferenceRelations(ctx context.Context, relationFQNs 
 			destShards = append(rel.ShardIDs, destShard)
 		}
 
-		if err = datatransfers.SyncReferenceRelationCheck(ctx, lc.qdb, fromShard, destShard, rel, lc); err != nil {
+		if err = datatransfers.SyncReferenceRelationCheck(ctx, lc, fromShard, destShard, rel); err != nil {
 			return err
 		}
 

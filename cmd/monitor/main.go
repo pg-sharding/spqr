@@ -79,6 +79,10 @@ var (
 				return
 			}
 			shardData, err := datatransfers.GetShardsData(ctx, c)
+			if err != nil {
+				_, _ = fmt.Println("2;could not get shards data")
+				return
+			}
 			if len(shardData) == 0 {
 				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
 				return
@@ -308,6 +312,10 @@ var (
 				return
 			}
 			shardData, err := datatransfers.GetShardsData(ctx, c)
+			if err != nil {
+				_, _ = fmt.Println("2;could not get shards data")
+				return
+			}
 			if len(shardData) == 0 {
 				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
 				return
@@ -489,6 +497,10 @@ var (
 				return
 			}
 			shardData, err := datatransfers.GetShardsData(context.TODO(), coord)
+			if err != nil {
+				_, _ = fmt.Println("2;could not get shards data")
+				return
+			}
 			if len(shardData) == 0 {
 				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
 				return
