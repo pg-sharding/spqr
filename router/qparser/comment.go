@@ -2,10 +2,15 @@ package qparser
 
 import (
 	"strings"
-	"unicode"
 
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 )
+
+// isSpace reports ASCII whitespace only: bytes of multibyte UTF-8 characters
+// (e.g. 0xA0 in "à") must not be treated as spaces.
+func isSpace(c byte) bool {
+	return c == ' ' || (c >= '\t' && c <= '\r')
+}
 
 /*
 key: value[, key1: value1...]
@@ -14,7 +19,7 @@ func ParseComment(comm string) (map[string]string, error) {
 	opts := make(map[string]string)
 
 	for i := 0; i < len(comm); {
-		if unicode.IsSpace(rune(comm[i])) {
+		if isSpace(comm[i]) {
 			// skip initial spaces
 			i++
 			continue
@@ -23,7 +28,7 @@ func ParseComment(comm string) (map[string]string, error) {
 
 		// now we are looking at *probably* first char of opt name
 		j := i
-		for ; j < len(comm) && comm[j] != ':' && !unicode.IsSpace(rune(comm[j])); j++ {
+		for ; j < len(comm) && comm[j] != ':' && !isSpace(comm[j]); j++ {
 		}
 		optargEnd := j - 1
 
@@ -39,7 +44,7 @@ func ParseComment(comm string) (map[string]string, error) {
 		}
 
 		// skip spaces after colon
-		for ; j < len(comm) && unicode.IsSpace(rune(comm[j])); j++ {
+		for ; j < len(comm) && isSpace(comm[j]); j++ {
 		}
 
 		if j == len(comm) || comm[j] != ':' {
@@ -49,7 +54,7 @@ func ParseComment(comm string) (map[string]string, error) {
 		j++
 
 		//skip spaces after colon
-		for ; j < len(comm) && unicode.IsSpace(rune(comm[j])); j++ {
+		for ; j < len(comm) && isSpace(comm[j]); j++ {
 		}
 
 		if j == len(comm) {
@@ -59,7 +64,7 @@ func ParseComment(comm string) (map[string]string, error) {
 
 		// now we are looking at first char of opt value
 		optvalPos := j
-		for j+1 < len(comm) && !unicode.IsSpace(rune(comm[j+1])) && comm[j+1] != ',' {
+		for j+1 < len(comm) && !isSpace(comm[j+1]) && comm[j+1] != ',' {
 			j++
 		}
 
@@ -74,7 +79,7 @@ func ParseComment(comm string) (map[string]string, error) {
 
 		j++
 		// skip spaces after value
-		for ; j < len(comm) && unicode.IsSpace(rune(comm[j])); j++ {
+		for ; j < len(comm) && isSpace(comm[j]); j++ {
 		}
 		if j < len(comm) && comm[j] != ',' {
 			// empty opt name

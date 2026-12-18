@@ -20,6 +20,14 @@ func TestParseComment(t *testing.T) {
 
 	for _, tt := range []tmp{
 		{
+			sample: "__spqr__execute_on: càfe",
+			exp: map[string]string{
+				"__spqr__execute_on": "càfe",
+			},
+			err: nil,
+		},
+
+		{
 			sample: "lol: kek",
 			exp: map[string]string{
 				"lol": "kek",
