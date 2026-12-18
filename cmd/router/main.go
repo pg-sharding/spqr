@@ -378,7 +378,7 @@ var runCmd = &cobra.Command{
 					return
 				case syscall.SIGHUP:
 					// reread config file
-					err := router.RuleRouter.Reload(rcfgPath)
+					err := router.RuleRouter.Reload()
 					if err != nil {
 						spqrlog.Zero.Error().Err(err).Msg("failed to reload configs")
 						continue

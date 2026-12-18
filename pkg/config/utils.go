@@ -136,10 +136,6 @@ type configPointer[T any] interface {
 }
 
 func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[T], onReload func(*T) error) (string, error) {
-	path, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
 	cfg := P(new(T))
 	str, err := LoadConfig(path, cfg)
 	if err != nil {
@@ -167,7 +163,7 @@ func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[
 	return str, nil
 }
 
-func ReloadAll() error {
+func RereadAllConfigs() error {
 	mu.Lock()
 	defer mu.Unlock()
 	pending := make(map[any]Config, len(loadedConfigs))

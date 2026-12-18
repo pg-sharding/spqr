@@ -40,7 +40,7 @@ grpc_api_port: %q
 	require.NoError(t, cmd.Flags().Set("pretty-log", "true"))
 	require.NoError(t, os.WriteFile(cfgPath, fmt.Appendf(nil, cfgFormat, "7999"), 0o600))
 
-	require.NoError(t, config.ReloadAll())
+	require.NoError(t, config.RereadAllConfigs())
 	assert.Equal(t, "debug", config.CoordinatorConfig().LogLevel)
 	assert.True(t, config.CoordinatorConfig().PrettyLogging)
 	assert.Equal(t, "7003", config.CoordinatorConfig().GrpcAPIPort)

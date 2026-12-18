@@ -84,7 +84,7 @@ func reloadLogger() error {
 }
 
 func reloadConfig(coordinator *coord.ClusteredCoordinator) error {
-	if err := config.ReloadAll(); err != nil {
+	if err := config.RereadAllConfigs(); err != nil {
 		return err
 	}
 

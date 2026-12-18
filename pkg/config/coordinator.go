@@ -118,8 +118,6 @@ func keepStartupSettings(loaded *Coordinator) {
 	loaded.EtcdMaxSendBytes = prev.EtcdMaxSendBytes
 	loaded.EtcdMaxTxnOps = prev.EtcdMaxTxnOps
 	loaded.UseSystemdNotifier = prev.UseSystemdNotifier
-	loaded.RolesFile = prev.RolesFile
-	loaded.ShardDataCfg = prev.ShardDataCfg
 }
 
 // CoordinatorConfig returns a pointer to the Coordinator configuration.

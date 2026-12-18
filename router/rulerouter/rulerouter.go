@@ -40,7 +40,7 @@ type RuleRouter interface {
 	connmgr.ConnectionMgr
 
 	Shutdown() error
-	Reload(configPath string) error
+	Reload() error
 	PreRoute(conn net.Conn, pt port.RouterPortType) (rclient.RouterClient, error)
 
 	AddClient(cl rclient.RouterClient)
@@ -172,7 +172,7 @@ func (r *RuleRouterImpl) FailedInitCount() int64 {
 }
 
 // TODO : unit tests
-func (r *RuleRouterImpl) Reload(_ string) error {
+func (r *RuleRouterImpl) Reload() error {
 	/*
 			* Reload config changes:
 			* While reloading router config we need
@@ -187,7 +187,7 @@ func (r *RuleRouterImpl) Reload(_ string) error {
 		}
 	}
 
-	err := config.ReloadAll()
+	err := config.RereadAllConfigs()
 	if err != nil {
 		return err
 	}
