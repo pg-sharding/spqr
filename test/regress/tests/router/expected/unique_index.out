@@ -421,6 +421,12 @@ NOTICE: send query to shard(s) : sh1
 (0 rows)
 
 \c spqr-console
+DROP UNIQUE index ui;
+ id 
+----
+ ui
+(1 row)
+
 DROP UNIQUE index ui1;
  id  
 -----

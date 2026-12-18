@@ -164,6 +164,7 @@ DROP TABLE ch3;
 
 /* __spqr__execute_on: sh1 */ SELECT * FROM spqr_metadata.spqr_distributed_relations;
 \c spqr-console
+DROP UNIQUE index ui;
 DROP UNIQUE index ui1;
 DROP UNIQUE index ui2;
 DROP UNIQUE index ui3;
