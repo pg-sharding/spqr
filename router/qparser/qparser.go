@@ -61,7 +61,7 @@ func (qp *QParser) Parse(query string) ([]lyx.Node, []string, error) {
 		}
 
 		comments = append(comments, query[i+2:j])
-		i = j + 3
+		i = j + 2
 	}
 
 	spqrlog.Zero.Debug().Str("query", query).Msg("parsing client query")

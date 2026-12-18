@@ -36,6 +36,11 @@ func TestQParser(t *testing.T) {
 			exp:    []string{" __spqr__engine_v2: false  ", " __spqr__execute_on: sh3 "},
 			err:    nil,
 		},
+		{
+			sample: "select 1/* __spqr__engine_v2: false *//* __spqr__execute_on: sh3 */",
+			exp:    []string{" __spqr__engine_v2: false ", " __spqr__execute_on: sh3 "},
+			err:    nil,
+		},
 	} {
 
 		qp := &qparser.QParser{}
