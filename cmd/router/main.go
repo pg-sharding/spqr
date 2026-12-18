@@ -186,10 +186,6 @@ var runCmd = &cobra.Command{
 			log.Println("Running roles config:", rolesCfgStr)
 		}
 
-		if err := apply(config.RouterConfig()); err != nil {
-			return err
-		}
-
 		lcfgStr, err := config.LoadLoggerCfg(lcfgPath)
 		if err != nil {
 			return err
@@ -296,10 +292,6 @@ var runCmd = &cobra.Command{
 
 		sigs := make(chan os.Signal, 1)
 		signal.Notify(sigs, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGUSR1, syscall.SIGUSR2)
-
-		/* will change on reload */
-		config.RouterConfig().PgprotoDebug = config.RouterConfig().PgprotoDebug || pgprotoDebug
-		config.RouterConfig().ShowNoticeMessages = config.RouterConfig().ShowNoticeMessages || showNoticeMessages
 
 		metricRegistry := setupMetrics()
 		maxTxnBatchSize := getMaxTxnBatchSize(config.RouterConfig(), config.CoordinatorConfig())

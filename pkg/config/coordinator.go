@@ -97,8 +97,10 @@ func (c *Coordinator) PostProcess() error {
 //   - string: JSON-formatted config
 //   - error: An error if any occurred during the loading process.
 func LoadCoordinatorCfg(cfgPath string, overrides ...func(*Coordinator)) (string, error) {
-	return loadRegistered(cfgPath, &cfgCoordinator, func(c *Coordinator) error {
-		keepStartupSettings(c)
+	return loadRegistered(cfgPath, &cfgCoordinator, func(prev, c *Coordinator) error {
+		if prev != nil {
+			keepStartupSettings(prev, c)
+		}
 		for _, apply := range overrides {
 			apply(c)
 		}
@@ -107,8 +109,7 @@ func LoadCoordinatorCfg(cfgPath string, overrides ...func(*Coordinator)) (string
 }
 
 // Settings applied only at startup keep their values: the QDB lock is held under the startup address.
-func keepStartupSettings(loaded *Coordinator) {
-	prev := cfgCoordinator.Load()
+func keepStartupSettings(prev, loaded *Coordinator) {
 	loaded.Host = prev.Host
 	loaded.CoordinatorPort = prev.CoordinatorPort
 	loaded.GrpcAPIPort = prev.GrpcAPIPort

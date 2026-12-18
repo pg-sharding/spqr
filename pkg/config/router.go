@@ -286,8 +286,10 @@ func ValueOrDefaultDuration(value time.Duration, def time.Duration) time.Duratio
 // Returns:
 //   - error: An error if any occurred during the loading process.
 func LoadRouterCfg(cfgPath string, overrides ...func(*Router) error) (string, error) {
-	return loadRegistered(cfgPath, &cfgRouter, func(r *Router) error {
-		r.RolesFile = RouterConfig().RolesFile
+	return loadRegistered(cfgPath, &cfgRouter, func(prev, r *Router) error {
+		if prev != nil && prev.RolesFile != "" {
+			r.RolesFile = prev.RolesFile
+		}
 		for _, apply := range overrides {
 			if err := apply(r); err != nil {
 				return err

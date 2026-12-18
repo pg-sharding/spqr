@@ -20,7 +20,7 @@ import (
 type loadedConfig struct {
 	path    string
 	current func() Config
-	reload  func(apply bool) (Config, error)
+	reload  func() (Config, error)
 	store   func(Config)
 }
 
@@ -135,9 +135,23 @@ type configPointer[T any] interface {
 	Config
 }
 
-func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[T], onReread func(*T) error) (string, error) {
-	cfg := P(new(T))
-	str, err := LoadConfig(path, cfg)
+func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[T], onReread func(prev, next *T) error) (string, error) {
+	read := func(prev, next *T) error {
+		if err := readConfig(path, P(next)); err != nil {
+			return err
+		}
+		if onReread != nil {
+			return onReread(prev, next)
+		}
+		return nil
+	}
+
+	cfg := new(T)
+	if err := read(nil, cfg); err != nil {
+		return "", err
+	}
+
+	configBytes, err := MarshalRedactedJSONIndent(P(cfg), "", "  ")
 	if err != nil {
 		return "", err
 	}
@@ -149,18 +163,15 @@ func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[
 		path:    path,
 		current: func() Config { return P(dst.Load()) },
 		store:   func(c Config) { dst.Store(c.(P)) },
-		reload: func(apply bool) (Config, error) {
-			next := P(new(T))
-			if err := readConfig(path, next); err != nil {
+		reload: func() (Config, error) {
+			next := new(T)
+			if err := read(dst.Load(), next); err != nil {
 				return nil, err
 			}
-			if apply && onReread != nil {
-				return next, onReread(next)
-			}
-			return next, nil
+			return P(next), nil
 		},
 	}
-	return str, nil
+	return string(configBytes), nil
 }
 
 func RereadAllConfigs() error {
@@ -168,7 +179,7 @@ func RereadAllConfigs() error {
 	defer mu.Unlock()
 	pending := make(map[any]Config, len(loadedConfigs))
 	for dst, entry := range loadedConfigs {
-		cfg, err := entry.reload(true)
+		cfg, err := entry.reload()
 		if err != nil {
 			return fmt.Errorf("reload %s: %w", entry.path, err)
 		}
@@ -186,7 +197,7 @@ func ConfigChanges() ([]ConfigFieldState, error) {
 	changes := make([]ConfigFieldState, 0)
 
 	for _, d := range loadedConfigs {
-		c, err := d.reload(false)
+		c, err := d.reload()
 		if err != nil {
 			return nil, err
 		}

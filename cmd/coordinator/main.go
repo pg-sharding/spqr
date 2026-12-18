@@ -59,7 +59,6 @@ func loadCoordinatorConfig(cmd *cobra.Command) error {
 	}
 	log.Println("Running config:", cfgStr)
 
-	apply(config.CoordinatorConfig())
 	return nil
 }
 
