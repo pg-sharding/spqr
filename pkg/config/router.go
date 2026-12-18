@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
@@ -40,7 +41,11 @@ const (
 	CommitStrategy2pc        = "2pc"
 )
 
-var cfgRouter Router
+var cfgRouter atomic.Pointer[Router]
+
+func init() {
+	cfgRouter.Store(&Router{})
+}
 
 type Router struct {
 	Include       []string `json:"include" toml:"include" yaml:"include"`
@@ -180,7 +185,6 @@ func (r *Router) GrpcListenHost() string {
 
 func (r *Router) PostProcess() error {
 	if err := validateRouterConfig(r); err != nil {
-		cfgRouter = *r
 		return err
 	}
 
@@ -281,16 +285,18 @@ func ValueOrDefaultDuration(value time.Duration, def time.Duration) time.Duratio
 //
 // Returns:
 //   - error: An error if any occurred during the loading process.
-func LoadRouterCfg(cfgPath string) (string, error) {
-	r := &Router{}
-	configStr, err := LoadConfig(cfgPath, r)
-	if err != nil {
-		return "", err
-	}
-
-	// log.Println("Running config:", string(configBytes))
-	cfgRouter = *r
-	return configStr, nil
+func LoadRouterCfg(cfgPath string, overrides ...func(*Router) error) (string, error) {
+	return loadRegistered(cfgPath, &cfgRouter, func(prev, r *Router) error {
+		if prev != nil && prev.RolesFile != "" {
+			r.RolesFile = prev.RolesFile
+		}
+		for _, apply := range overrides {
+			if err := apply(r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // validateRouterConfig checks the validity of the router configuration.
@@ -359,7 +365,7 @@ func validateRouterConfig(cfg *Router) error {
 // Returns:
 // - *Router: a pointer to the router configuration struct.
 func RouterConfig() *Router {
-	return &cfgRouter
+	return cfgRouter.Load()
 }
 
 func GetHostOrHostname(host string) (string, error) {

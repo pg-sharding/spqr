@@ -1,14 +1,17 @@
 package config
 
 import (
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 )
 
-var loggerCfgMu = sync.Mutex{}
-var cfgLogger Logger
+var cfgLogger atomic.Pointer[Logger]
+
+func init() {
+	cfgLogger.Store(&Logger{})
+}
 
 type Logger struct {
 	DiodeSize    int           `json:"diode_size" toml:"diode_size" yaml:"diode_size"`
@@ -38,27 +41,17 @@ func (c *Logger) PostProcess() error {
 //   - string: JSON-formatted config
 //   - error: An error if any occurred during the loading process.
 func LoadLoggerCfg(cfgPath string) (string, error) {
-	c := &Logger{}
-	configStr := ""
-	if cfgPath == "" {
-		c.ApplyDefaults()
-		configBytes, err := MarshalRedactedJSONIndent(c, "", "  ")
-		if err != nil {
-			return "", err
-		}
-		configStr = string(configBytes)
-	} else {
-		var err error
-		configStr, err = LoadConfig(cfgPath, c)
-		if err != nil {
-			return "", err
-		}
+	if cfgPath != "" {
+		return loadRegistered(cfgPath, &cfgLogger, nil)
 	}
-
-	loggerCfgMu.Lock()
-	defer loggerCfgMu.Unlock()
-	cfgLogger = *c
-	return configStr, nil
+	c := &Logger{}
+	c.ApplyDefaults()
+	configBytes, err := MarshalRedactedJSONIndent(c, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	cfgLogger.Store(c)
+	return string(configBytes), nil
 }
 
 // CoordinatorConfig returns a pointer to the Coordinator configuration.
@@ -66,5 +59,5 @@ func LoadLoggerCfg(cfgPath string) (string, error) {
 // Returns:
 //   - *Coordinator: a pointer to the Coordinator configuration.
 func LoggerConfig() *Logger {
-	return &cfgLogger
+	return cfgLogger.Load()
 }

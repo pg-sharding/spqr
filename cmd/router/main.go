@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"runtime/pprof"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	coordApp "github.com/pg-sharding/spqr/coordinator/app"
@@ -165,7 +166,9 @@ var runCmd = &cobra.Command{
 	Use:   "run",
 	Short: "run router",
 	RunE: func(_ *cobra.Command, args []string) error {
-		_, err := config.LoadRouterCfg(rcfgPath)
+		startupOverrides = collectOverrides(rootCmd)
+		apply := func(cfg *config.Router) error { return ApplyOverrides(cfg, startupOverrides, qdbImpl) }
+		_, err := config.LoadRouterCfg(rcfgPath, apply)
 		if err != nil {
 			return err
 		}
@@ -181,12 +184,6 @@ var runCmd = &cobra.Command{
 				return err
 			}
 			log.Println("Running roles config:", rolesCfgStr)
-		}
-
-		startupOverrides = collectOverrides(rootCmd)
-
-		if err := ApplyOverrides(config.RouterConfig(), startupOverrides, qdbImpl); err != nil {
-			return err
 		}
 
 		lcfgStr, err := config.LoadLoggerCfg(lcfgPath)
@@ -296,10 +293,6 @@ var runCmd = &cobra.Command{
 		sigs := make(chan os.Signal, 1)
 		signal.Notify(sigs, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGUSR1, syscall.SIGUSR2)
 
-		/* will change on reload */
-		config.RouterConfig().PgprotoDebug = config.RouterConfig().PgprotoDebug || pgprotoDebug
-		config.RouterConfig().ShowNoticeMessages = config.RouterConfig().ShowNoticeMessages || showNoticeMessages
-
 		metricRegistry := setupMetrics()
 		maxTxnBatchSize := getMaxTxnBatchSize(config.RouterConfig(), config.CoordinatorConfig())
 		router, err := instance.NewRouter(ctx, os.Getenv("NOTIFY_SOCKET"), maxTxnBatchSize, metricRegistry)
@@ -317,6 +310,7 @@ var runCmd = &cobra.Command{
 				return err
 			}
 		}
+		var coordinator atomic.Pointer[coord.ClusteredCoordinator]
 		if config.RouterConfig().WithCoordinator {
 			go func() {
 				if err := func() error {
@@ -330,12 +324,13 @@ var runCmd = &cobra.Command{
 						return fmt.Errorf("init frontend TLS: %w", err)
 					}
 
-					coordinator, err := coord.NewClusteredCoordinator(frTLS, db, maxTxnBatchSize)
+					coord, err := coord.NewClusteredCoordinator(frTLS, db, maxTxnBatchSize)
 					if err != nil {
 						return err
 					}
+					coordinator.Store(coord)
 
-					app, err := coordApp.NewApp(coordinator)
+					app, err := coordApp.NewApp(coord)
 					if err != nil {
 						return err
 					}
@@ -378,13 +373,21 @@ var runCmd = &cobra.Command{
 					return
 				case syscall.SIGHUP:
 					// reread config file
-					err := router.RuleRouter.Reload(rcfgPath)
+					err := config.RereadAllConfigs()
 					if err != nil {
-						spqrlog.Zero.Error().Err(err).Msg("")
+						spqrlog.Zero.Error().Err(err).Msg("failed to reread configs")
+						continue
 					}
-
-					if err := ApplyOverrides(config.RouterConfig(), startupOverrides, qdbImpl); err != nil {
-						spqrlog.Zero.Error().Err(err).Msg("failed to re-apply CLI overrides on SIGHUP")
+					err = router.RuleRouter.Reload()
+					if err != nil {
+						spqrlog.Zero.Error().Err(err).Msg("failed to reload configs")
+						continue
+					}
+					if coord := coordinator.Load(); config.RouterConfig().WithCoordinator && coord != nil {
+						if err := coord.Reload(); err != nil {
+							spqrlog.Zero.Error().Err(err).Msg("failed to reload coordinator")
+							continue
+						}
 					}
 
 					session.InitGUCs()
