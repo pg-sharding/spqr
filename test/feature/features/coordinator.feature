@@ -395,7 +395,6 @@ Feature: Coordinator test
   Scenario: Unite in reverse order works
     When I run SQL on host "coordinator"
     """
-    DROP KEY RANGE krid3;
     CREATE KEY RANGE krid3 FROM 31 ROUTE TO sh1 FOR DISTRIBUTION ds1;
     UNITE KEY RANGE krid3 WITH krid1
     """
