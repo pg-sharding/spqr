@@ -1417,9 +1417,6 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 	}
 
 	tranMngr := meta.NewTranEntityManager(lc)
-	// if err := tranMngr.DropKeyRange(ctx, krAppendage.ID); err != nil {
-	// 	return err
-	// }
 
 	if krLeft.ID != krBase.ID {
 		krBase.LowerBound = krAppendage.LowerBound
