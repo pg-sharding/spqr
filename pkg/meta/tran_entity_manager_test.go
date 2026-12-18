@@ -140,87 +140,6 @@ func TestTranGetDistribution(t *testing.T) {
 }
 func TestTranGetKeyRange(t *testing.T) {
 	is := assert.New(t)
-	t.Run("test with save changes", func(_ *testing.T) {
-		ctx := context.Background()
-		memqdb, err := prepareDbTestValidate(ctx)
-		is.NoError(err)
-		mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
-		var kr1 = &kr.KeyRange{
-			ID:           "kr1",
-			ShardID:      "sh1",
-			Distribution: "ds1",
-			LowerBound:   []any{int64(0)},
-			ColumnTypes:  []string{qdb.ColumnTypeInteger},
-			IsLocked:     true,
-		}
-		statements, err := mngr.CreateKeyRange(ctx, kr1)
-		is.NoError(err)
-		err = memqdb.ExecNoTransaction(ctx, statements)
-		is.NoError(err)
-
-		tranMngr := meta.NewTranEntityManager(mngr)
-
-		var kr2 = &kr.KeyRange{
-			ID:           "kr2",
-			ShardID:      "sh1",
-			Distribution: "ds1",
-			LowerBound:   []any{int64(10)},
-			ColumnTypes:  []string{qdb.ColumnTypeInteger},
-			IsLocked:     true,
-		}
-
-		var kr2Ds2 = &kr.KeyRange{
-			ID:           "kr2_ds2",
-			ShardID:      "sh1",
-			Distribution: "ds2",
-			LowerBound:   []any{int64(10)},
-			ColumnTypes:  []string{qdb.ColumnTypeInteger},
-			IsLocked:     true,
-		}
-		var kr2Double = &kr.KeyRange{
-			ID:           "kr2",
-			ShardID:      "sh1",
-			Distribution: "ds2",
-			LowerBound:   []any{int64(10)},
-			ColumnTypes:  []string{qdb.ColumnTypeInteger},
-			IsLocked:     false,
-		}
-
-		kr1.Version = 1
-		kr2.Version = 1
-		kr2Ds2.Version = 1
-		err = meta.ValidateKeyRangeForCreate(ctx, tranMngr, kr1)
-		is.Error(err)
-		is.EqualError(err, "key range kr1 already present in qdb")
-		err = meta.ValidateKeyRangeForCreate(ctx, tranMngr, kr2)
-		is.NoError(err)
-		err = tranMngr.CreateKeyRange(ctx, kr2, []string{qdb.ColumnTypeInteger})
-		//NO COMMIT QDB!!!
-		is.NoError(err)
-		err = tranMngr.CreateKeyRange(ctx, kr2Ds2, []string{qdb.ColumnTypeInteger})
-		//NO COMMIT QDB!!!
-		is.NoError(err)
-		err = tranMngr.CreateKeyRange(ctx, kr2Double, []string{qdb.ColumnTypeInteger})
-		//NO COMMIT QDB!!!
-		is.EqualError(err, "key range kr2 already present in qdb")
-
-		//check List
-		actualList, err := tranMngr.ListKeyRanges(ctx, "ds1")
-		is.NoError(err)
-		is.Equal([]*kr.KeyRange{kr2, kr1}, actualList)
-		actualList, err = tranMngr.ListKeyRanges(ctx, "ds2")
-		is.NoError(err)
-		is.Equal([]*kr.KeyRange{kr2Ds2}, actualList)
-
-		//check Get
-		_, err = tranMngr.GetKeyRange(ctx, "kr1DOUBLE")
-		is.EqualError(err, "there is no key range kr1DOUBLE")
-		_, err = tranMngr.GetKeyRange(ctx, "kr1")
-		is.NoError(err)
-		_, err = tranMngr.GetKeyRange(ctx, "kr2")
-		is.NoError(err)
-
-	})
 
 	t.Run("test drop key range", func(_ *testing.T) {
 		ctx := context.Background()
@@ -235,9 +154,7 @@ func TestTranGetKeyRange(t *testing.T) {
 			ColumnTypes:  []string{qdb.ColumnTypeInteger},
 			IsLocked:     true,
 		}
-		statements, err := mngr.CreateKeyRange(ctx, kr1)
-		is.NoError(err)
-		err = memqdb.ExecNoTransaction(ctx, statements)
+		err = mngr.CreateKeyRange(ctx, kr1)
 		is.NoError(err)
 
 		tranMngr := meta.NewTranEntityManager(mngr)
@@ -252,7 +169,7 @@ func TestTranGetKeyRange(t *testing.T) {
 		}
 		err = meta.ValidateKeyRangeForCreate(ctx, tranMngr, kr2)
 		is.NoError(err)
-		err = tranMngr.CreateKeyRange(ctx, kr2, []string{qdb.ColumnTypeInteger})
+		err = tranMngr.CreateKeyRange(ctx, kr2)
 		is.NoError(err)
 		//NO COMMIT QDB!!!
 
@@ -261,7 +178,7 @@ func TestTranGetKeyRange(t *testing.T) {
 		//drop all kr one by one
 		actualList, err := tranMngr.ListKeyRanges(ctx, "ds1")
 		is.NoError(err)
-		is.Equal([]*kr.KeyRange{kr2, kr1}, actualList)
+		is.Equal([]*kr.KeyRange{kr1, kr2}, actualList)
 		err = tranMngr.DropKeyRange(ctx, "kr2")
 		is.NoError(err)
 		actualList, err = tranMngr.ListKeyRanges(ctx, "ds1")

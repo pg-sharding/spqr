@@ -51,19 +51,19 @@ func TestTransactionFromProto(t *testing.T) {
 func TestCheckCommandPart(t *testing.T) {
 	t.Run("pass through ERROR", func(t *testing.T) {
 		is := assert.New(t)
-		actual := checkCommandPart(nil, GRError, GRCreateKeyRange)
+		actual := checkCommandPart(nil, GRError, GRCreateSequence)
 		is.Equal(actual, GRError)
 		data := &proto.CreateDistributionGossip{}
 		actual = checkCommandPart(data, GRError, GRUnknown)
 		is.Equal(actual, GRError)
 		var data1 *proto.CreateDistributionGossip
-		actual = checkCommandPart(data1, GRError, GRCreateKeyRange)
+		actual = checkCommandPart(data1, GRError, GRCreateSequence)
 		is.Equal(actual, GRError)
 	})
 	t.Run("nil passed no changes", func(t *testing.T) {
 		is := assert.New(t)
-		actual := checkCommandPart(nil, GRCreateKeyRange, GRCreateKeyRange)
-		is.Equal(actual, GRCreateKeyRange)
+		actual := checkCommandPart(nil, GRCreateSequence, GRCreateSequence)
+		is.Equal(actual, GRCreateSequence)
 		actual = checkCommandPart(nil, GRUnknown, GRUnknown)
 		is.Equal(actual, GRUnknown)
 	})
@@ -101,16 +101,16 @@ func TestGetGossipRequestType(t *testing.T) {
 	})
 	t.Run("happy path proto.CreateDistributionGossip", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateKeyRange: &proto.CreateKeyRangeGossip{},
+			CreateDistribution: &proto.CreateDistributionGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
 		is.True(ok)
-		is.Equal(GRCreateKeyRange, actual)
+		is.Equal(GRCreateDistributionRequest, actual)
 	})
 
 	t.Run("failed algebraic type parsing", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateKeyRange:     &proto.CreateKeyRangeGossip{},
+			DropKeyRange:       &proto.DropKeyRangeGossip{},
 			CreateDistribution: &proto.CreateDistributionGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
@@ -128,8 +128,8 @@ func TestGetGossipRequestType(t *testing.T) {
 	})
 	t.Run("failed algebraic type parsing, case 2", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateKeyRange: &proto.CreateKeyRangeGossip{},
-			DropKeyRange:   &proto.DropKeyRangeGossip{},
+			CreateDistribution: &proto.CreateDistributionGossip{},
+			DropKeyRange:       &proto.DropKeyRangeGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
 		is.False(ok)
@@ -161,8 +161,8 @@ func TestGetGossipRequestType(t *testing.T) {
 	})
 	t.Run("fail proto.CreateSequenceGossip", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateSequence: &proto.CreateSequenceGossip{},
-			CreateKeyRange: &proto.CreateKeyRangeGossip{},
+			CreateSequence:     &proto.CreateSequenceGossip{},
+			CreateDistribution: &proto.CreateDistributionGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
 		is.False(ok)
