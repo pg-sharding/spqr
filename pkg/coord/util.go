@@ -8,13 +8,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/datatransfers"
+	"github.com/pg-sharding/spqr/pkg/meta"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
 	proto "github.com/pg-sharding/spqr/pkg/protos"
 	"github.com/pg-sharding/spqr/qdb"
 )
 
-func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransactionGossipCommand) error {
+func UpdateKeyRangeMeta(ctx context.Context, mgr meta.EntityMgr, gossipRequests []*proto.MetaTransactionGossipCommand) error {
 	if !config.CoordinatorConfig().UseSPQRGuard {
 		return nil
 	}
@@ -23,12 +24,12 @@ func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransac
 		reqType, _ := mtran.GetGossipRequestType(gossipRequest)
 		switch reqType {
 		case mtran.GRCreateKeyRange:
-			if err := updateKeyRangeMetaOnShard(ctx, gossipRequest.CreateKeyRange.KeyRangeInfo.ShardId, datatransfers.InsertKeyRangeMeta, gossipRequest.CreateKeyRange.KeyRangeInfo.Krid); err != nil {
+			if err := updateKeyRangeMetaOnShard(ctx, mgr, gossipRequest.CreateKeyRange.KeyRangeInfo.ShardId, datatransfers.InsertKeyRangeMeta, gossipRequest.CreateKeyRange.KeyRangeInfo.Krid); err != nil {
 				return err
 			}
 		case mtran.GRDropKeyRange:
 			for _, id := range gossipRequest.DropKeyRange.Id {
-				if err := updateKeyRangeMetaOnShard(ctx, "", datatransfers.DeleteKeyRangeMeta, id); err != nil {
+				if err := updateKeyRangeMetaOnShard(ctx, mgr, "", datatransfers.DeleteKeyRangeMeta, id); err != nil {
 					return err
 				}
 			}
@@ -37,21 +38,21 @@ func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransac
 	return nil
 }
 
-func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string, args ...any) error {
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
+func updateKeyRangeMetaOnShard(ctx context.Context, mgr meta.EntityMgr, shardId string, query string, args ...any) error {
+	conns, err := datatransfers.GetShardsData(ctx, mgr)
 	if err != nil {
 		return err
 	}
 
 	shardDataArr := make([]*config.ShardConnect, 0)
 	if shardId != "" {
-		shardData, ok := conns.ShardsData[shardId]
+		shardData, ok := conns[shardId]
 		if !ok {
 			return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("could not update key range on shard: shard \"%s\" does not exist in shard data config", shardId))
 		}
 		shardDataArr = append(shardDataArr, shardData)
 	} else {
-		for _, shardData := range conns.ShardsData {
+		for _, shardData := range conns {
 			shardDataArr = append(shardDataArr, shardData)
 		}
 	}

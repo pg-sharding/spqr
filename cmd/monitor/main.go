@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	clustered_coord "github.com/pg-sharding/spqr/coordinator/pkg"
 	"github.com/pg-sharding/spqr/pkg"
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/coord"
@@ -66,28 +67,34 @@ var (
 				_, _ = fmt.Printf("2;corruption found, check \"%s\" file\n", stateFilePath)
 				return
 			}
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
-			if err != nil {
-				_, _ = fmt.Println("0;no shard data file found, skipping...")
-				return
-			}
-			for id, shardConf := range shardData.ShardsData {
-				if shardConf.User == "" && routerUser == "" {
-					_, _ = fmt.Printf("0;no credentials found for shard \"%s\" in shard data file, skipping...\n", id)
-					return
-				}
-			}
+			ctx := context.Background()
 			db, err := qdb.NewEtcdQDB(qdbAddrs, 0)
 			if err != nil {
 				_, _ = fmt.Println("2;could not connect to QDB")
 				return
+			}
+			c, err := clustered_coord.NewClusteredCoordinator(nil, db, 128)
+			if err != nil {
+				_, _ = fmt.Println("2;could not create coordinator")
+				return
+			}
+			shardData, err := datatransfers.GetShardsData(ctx, c)
+			if len(shardData) == 0 {
+				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
+				return
+			}
+			for id, shardConf := range shardData {
+				if shardConf.User == "" && routerUser == "" {
+					_, _ = fmt.Printf("0;no credentials found for shard \"%s\" in shard data file, skipping...\n", id)
+					return
+				}
 			}
 			keyRangeByShardMap, dsMap, err := getQDBData(context.Background(), db, shardData)
 			if err != nil {
 				_, _ = fmt.Println("2;error getting data from QDB")
 				return
 			}
-			for id, shardConf := range shardData.ShardsData {
+			for id, shardConf := range shardData {
 				keyRangeMap, ok := keyRangeByShardMap[id]
 				if !ok {
 					continue
@@ -121,9 +128,19 @@ var (
 			if preparedTxMaxAge < 0 {
 				return fmt.Errorf("--max-age must not be negative")
 			}
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			ctx := context.TODO()
+			db, err := qdb.NewEtcdQDB(qdbAddrs, 0)
 			if err != nil {
-				return fmt.Errorf("could not load shard data: %w", err)
+				return fmt.Errorf("could not connect to QDB: %w", err)
+			}
+			c, err := clustered_coord.NewClusteredCoordinator(nil, db, 128)
+			if err != nil {
+				return err
+			}
+			shardData, err := datatransfers.GetShardsData(ctx, c)
+			if len(shardData) == 0 {
+				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
+				return err
 			}
 
 			stuckTxs, err := findStuckPreparedTxs(context.Background(), shardData, preparedTxMaxAge)
@@ -147,16 +164,20 @@ var (
 		Use:   "recover --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database`... [--dry-run]",
 		Short: "run locked key range recovery iteration",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
-			if err != nil {
-				_, _ = fmt.Println("no shard data file found, skipping...")
-				return nil
-			}
+			ctx := context.TODO()
 			db, err := qdb.NewEtcdQDB(qdbAddrs, 0)
 			if err != nil {
 				return fmt.Errorf("could not connect to QDB: %w", err)
 			}
-			ctx := context.TODO()
+			c, err := clustered_coord.NewClusteredCoordinator(nil, db, 128)
+			if err != nil {
+				return err
+			}
+			shardData, err := datatransfers.GetShardsData(ctx, c)
+			if len(shardData) == 0 {
+				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
+				return err
+			}
 			failedTaskGroups, err := getFailedTaskGroups(ctx, db)
 			if err != nil {
 				return fmt.Errorf("could not get failed task groups: %w", err)
@@ -210,17 +231,19 @@ var (
 		Short:        "verify key range for unlock",
 		SilenceUsage: true,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
-			if err != nil {
-				_, _ = fmt.Println("no shard data file found, skipping...")
-				return nil
-			}
+			ctx := context.Background()
 			db, err := qdb.NewEtcdQDB(qdbAddrs, 0)
 			if err != nil {
 				return fmt.Errorf("could not connect to QDB: %w", err)
 			}
-			ctx := context.Background()
-			c := coord.NewCoordinator(db, nil, qdb.DefaultMaxTxnSize)
+			c, err := clustered_coord.NewClusteredCoordinator(nil, db, 128)
+			if err != nil {
+				return err
+			}
+			shardData, err := datatransfers.GetShardsData(ctx, c)
+			if len(shardData) == 0 {
+				return err
+			}
 			keyRange, err := c.GetKeyRange(ctx, keyRangeId)
 			if err != nil {
 				return err
@@ -243,11 +266,11 @@ var (
 						return err
 					}
 					var ok bool
-					shardFromConn, ok = shardData.ShardsData[keyRange.ShardID]
+					shardFromConn, ok = shardData[keyRange.ShardID]
 					if !ok {
 						return fmt.Errorf("source key range \"%s\" not found in shard_data config", taskGroup.KridFrom)
 					}
-					shardToConn, ok = shardData.ShardsData[taskGroup.ShardToID]
+					shardToConn, ok = shardData[taskGroup.ShardToID]
 					if !ok {
 						return fmt.Errorf("destination key range \"%s\" not found in shard_data config", taskGroup.KridFrom)
 					}
@@ -273,19 +296,22 @@ var (
 				_, _ = fmt.Printf("2;schema diverges on shards, check \"%s\" file\n", stateFilePath)
 				return
 			}
-
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
-			if err != nil {
-				_, _ = fmt.Println("0;no shard data file found, skipping...")
-				return
-			}
+			ctx := context.Background()
 			db, err := qdb.NewEtcdQDB(qdbAddrs, 0)
 			if err != nil {
 				_, _ = fmt.Printf("2;could not connect to QDB: %v", err)
 				return
 			}
-			ctx := context.Background()
-			c := coord.NewCoordinator(db, nil, qdb.DefaultMaxTxnSize)
+			c, err := clustered_coord.NewClusteredCoordinator(nil, db, 128)
+			if err != nil {
+				_, _ = fmt.Println("2;could not create coordinator")
+				return
+			}
+			shardData, err := datatransfers.GetShardsData(ctx, c)
+			if len(shardData) == 0 {
+				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
+				return
+			}
 
 			dss, err := c.ListDistributions(ctx)
 			if err != nil {
@@ -311,8 +337,8 @@ var (
 						AND NOT a.attisdropped`
 
 			shardColumns := map[string]map[string]map[string]struct{}{}
-			shardIDs := make([]string, 0, len(shardData.ShardsData))
-			for id, shardConf := range shardData.ShardsData {
+			shardIDs := make([]string, 0, len(shardData))
+			for id, shardConf := range shardData {
 				shardIDs = append(shardIDs, id)
 
 				if err := func() error {
@@ -376,7 +402,7 @@ var (
 
 				setCounts := map[string]int{}
 				sets := map[string]map[string]struct{}{}
-				for shardId := range shardData.ShardsData {
+				for shardId := range shardData {
 					cols, ok := shardColumns[shardId][relationKey]
 					if !ok {
 						continue
@@ -415,7 +441,7 @@ var (
 			}
 
 			var f *os.File
-			ids := slices.Sorted(maps.Keys(shardData.ShardsData))
+			ids := slices.Sorted(maps.Keys(shardData))
 
 			for _, id := range ids {
 				msgs, ok := issues[id]
@@ -448,22 +474,7 @@ var (
 		Use:   "check-ref --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database`... --coordinator-config  `path to coordinator config` [--host localhost --port 6432 --user `username` --database `dbname` --password `password`]",
 		Short: "run check iteration on reference relations",
 		Run: func(_ *cobra.Command, _ []string) {
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
-			if err != nil {
-				_, _ = fmt.Println("0;no shard data file found, skipping...")
-				return
-			}
-			if len(shardData.ShardsData) == 0 {
-				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
-				return
-			}
-			for id, shardConf := range shardData.ShardsData {
-				if shardConf.User == "" && routerUser == "" {
-					_, _ = fmt.Printf("0;no credentials found for shard \"%s\" in shard data file, skipping...\n", id)
-					return
-				}
-			}
-			if _, err = config.LoadCoordinatorCfg(coordinatorCfgPath); err != nil {
+			if _, err := config.LoadCoordinatorCfg(coordinatorCfgPath); err != nil {
 				_, _ = fmt.Printf("2;error loading coordinator config: %s", err)
 				return
 			}
@@ -471,6 +482,22 @@ var (
 			if err != nil {
 				_, _ = fmt.Println("2;could not connect to QDB")
 				return
+			}
+			coord, err := clustered_coord.NewClusteredCoordinator(nil, db, 128)
+			if err != nil {
+				_, _ = fmt.Println("2;could not create coordinator")
+				return
+			}
+			shardData, err := datatransfers.GetShardsData(context.TODO(), coord)
+			if len(shardData) == 0 {
+				_, _ = fmt.Printf("0;no shards in shard data, exiting...\n")
+				return
+			}
+			for id, shardConf := range shardData {
+				if shardConf.User == "" && routerUser == "" {
+					_, _ = fmt.Printf("0;no credentials found for shard \"%s\" in shard data file, skipping...\n", id)
+					return
+				}
 			}
 			relsDB, err := db.ListReferenceRelations(context.Background())
 			if err != nil {
@@ -481,8 +508,8 @@ var (
 			for i := range relsDB {
 				rels[i] = rrelation.RefRelationFromDB(relsDB[i])
 			}
-			baseShardId := slices.Sorted(maps.Keys(shardData.ShardsData))[0]
-			for id := range shardData.ShardsData {
+			baseShardId := slices.Sorted(maps.Keys(shardData))[0]
+			for id := range shardData {
 				if id == baseShardId {
 					continue
 				}
@@ -560,7 +587,7 @@ type keyRangeExt struct {
 	UpperBound kr.KeyRangeBound
 }
 
-func getQDBData(ctx context.Context, db *qdb.EtcdQDB, shardData *config.DatatransferConnections) (keyRangesMap map[string]map[string][]*keyRangeExt, distributionsMap map[string]*distributions.Distribution, err error) {
+func getQDBData(ctx context.Context, db *qdb.EtcdQDB, shardData map[string]*config.ShardConnect) (keyRangesMap map[string]map[string][]*keyRangeExt, distributionsMap map[string]*distributions.Distribution, err error) {
 	keyRangesMap = make(map[string]map[string][]*keyRangeExt)
 	distributionsMap = make(map[string]*distributions.Distribution)
 	dss, err := db.ListDistributions(ctx)
@@ -569,7 +596,7 @@ func getQDBData(ctx context.Context, db *qdb.EtcdQDB, shardData *config.Datatran
 	}
 	for _, ds := range dss {
 		distributionsMap[ds.ID] = distributions.DistributionFromDB(ds)
-		for id := range shardData.ShardsData {
+		for id := range shardData {
 			if _, ok := keyRangesMap[id]; !ok {
 				keyRangesMap[id] = map[string][]*keyRangeExt{}
 			}
@@ -580,7 +607,7 @@ func getQDBData(ctx context.Context, db *qdb.EtcdQDB, shardData *config.Datatran
 			return nil, nil, fmt.Errorf("could not list key ranges: %w", err)
 		}
 		if len(krs) == 0 {
-			for id := range shardData.ShardsData {
+			for id := range shardData {
 				delete(keyRangesMap[id], ds.ID)
 			}
 			continue
@@ -696,8 +723,8 @@ func checkShard(ctx context.Context, shardId string, shardConn *config.ShardConn
 	return nil, "", nil
 }
 
-func checkRefOnShard(ctx context.Context, shardId string, shardData *config.DatatransferConnections, rels []*rrelation.ReferenceRelation, baseShardId string) error {
-	shardConn, ok := shardData.ShardsData[shardId]
+func checkRefOnShard(ctx context.Context, shardId string, shardData map[string]*config.ShardConnect, rels []*rrelation.ReferenceRelation, baseShardId string) error {
+	shardConn, ok := shardData[shardId]
 	if !ok {
 		return fmt.Errorf("shard \"%s\" not found in shard data", shardId)
 	}
@@ -717,7 +744,7 @@ func checkRefOnShard(ctx context.Context, shardId string, shardData *config.Data
 	}
 	schemaMap := make(map[string]struct{})
 	schemaMap[rels[0].RelationName.GetSchema()] = struct{}{}
-	serverName, err := datatransfers.SetupFDW(ctx, conn, baseShardId, shardId, schemaMap, shardData)
+	serverName, err := datatransfers.SetupFDW(ctx, nil, conn, baseShardId, shardId, schemaMap, shardData)
 	if err != nil {
 		return err
 	}
@@ -876,16 +903,16 @@ type stuckPreparedTx struct {
 	age      time.Duration
 }
 
-func findStuckPreparedTxs(ctx context.Context, shardData *config.DatatransferConnections, maxAge time.Duration) ([]stuckPreparedTx, error) {
-	shardIDs := make([]string, 0, len(shardData.ShardsData))
-	for id := range shardData.ShardsData {
+func findStuckPreparedTxs(ctx context.Context, shardData map[string]*config.ShardConnect, maxAge time.Duration) ([]stuckPreparedTx, error) {
+	shardIDs := make([]string, 0, len(shardData))
+	for id := range shardData {
 		shardIDs = append(shardIDs, id)
 	}
 	sort.Strings(shardIDs)
 
 	stuckTxs := make([]stuckPreparedTx, 0)
 	for _, shardID := range shardIDs {
-		shardConf := shardData.ShardsData[shardID]
+		shardConf := shardData[shardID]
 		if err := func() error {
 			var conn *pgx.Conn
 			var err error
@@ -1043,7 +1070,7 @@ func getEntriesCountByRelation(ctx context.Context, keyRange *kr.KeyRange, nextB
 	return relToCount, nil
 }
 
-func processKeyRange(ctx context.Context, db *qdb.EtcdQDB, keyRangeService protos.KeyRangeServiceClient, taskGroupId string, keyRange *kr.KeyRange, shardData *config.DatatransferConnections, dsMap map[string]*distributions.Distribution, dryRun bool) error {
+func processKeyRange(ctx context.Context, db *qdb.EtcdQDB, keyRangeService protos.KeyRangeServiceClient, taskGroupId string, keyRange *kr.KeyRange, shardData map[string]*config.ShardConnect, dsMap map[string]*distributions.Distribution, dryRun bool) error {
 	// 1. Lock task group
 	// 2. Check & unlock key range
 	// 3. Delete/move task group & respective redistribute task
@@ -1052,11 +1079,11 @@ func processKeyRange(ctx context.Context, db *qdb.EtcdQDB, keyRangeService proto
 	if err != nil {
 		return err
 	}
-	fromConnCfg, ok := shardData.ShardsData[keyRange.ShardID]
+	fromConnCfg, ok := shardData[keyRange.ShardID]
 	if !ok {
 		return fmt.Errorf("source key range \"%s\" not found in shard_data config", taskGroup.KrIdFrom)
 	}
-	toConnCfg, ok := shardData.ShardsData[taskGroup.ShardToId]
+	toConnCfg, ok := shardData[taskGroup.ShardToId]
 	if !ok {
 		return fmt.Errorf("destination key range \"%s\" not found in shard_data config", taskGroup.KrIdFrom)
 	}
