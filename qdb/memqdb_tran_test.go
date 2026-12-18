@@ -56,7 +56,7 @@ func TestPackMemqdbConditions(t *testing.T) {
 
 	put := QdbStatement{Cmd: QdbCmd{Type: CmdPut, Key: "r1", Value: "ds1"}, Extension: MapRelationDistribution}
 	_, conditions, err := q.packMemqdbCommands([]QdbStatement{
-		put.WithCondition(ConditionKeyAbsent, "r1", nil).WithCondition(ConditionKeyPresent, "r2", nil),
+		put.WithCondition(ConditionKeyAbsent, "r1", nil, "test").WithCondition(ConditionKeyPresent, "r2", nil, "test2"),
 	})
 	is.NoError(err)
 	if !is.Len(conditions, 2) {

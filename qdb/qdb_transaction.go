@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 )
 
 const (
@@ -28,6 +29,19 @@ type QdbCondition struct {
 	Key   string
 	Value any
 	Type  int32
+
+	Subject string
+}
+
+func (cond QdbCondition) failureError() error {
+	switch cond.Type {
+	case ConditionKeyAbsent:
+		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "%s already exists", cond.Subject)
+	case ConditionKeyPresent:
+		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "%s not found", cond.Subject)
+	default:
+		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d for key %q", cond.Type, cond.Key)
+	}
 }
 
 type QdbStatement struct {
@@ -37,8 +51,8 @@ type QdbStatement struct {
 	Extension string
 }
 
-func (stmt QdbStatement) WithCondition(condType int32, key string, value any) QdbStatement {
-	stmt.Conditions = append(stmt.Conditions, QdbCondition{Type: condType, Key: key, Value: value})
+func (stmt QdbStatement) WithCondition(condType int32, key string, value any, subject string) QdbStatement {
+	stmt.Conditions = append(stmt.Conditions, QdbCondition{Type: condType, Key: key, Value: value, Subject: subject})
 	return stmt
 }
 

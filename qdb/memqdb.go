@@ -313,7 +313,8 @@ func (q *MemQDB) DeleteKeyRangeMove(_ context.Context, _ string, _ bool) error {
 
 func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
 	commands := []QdbStatement{
-		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs).
+			WithCondition(ConditionKeyAbsent, keyRange.KeyRangeID, "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapLocks),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapFreq),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions),
@@ -323,7 +324,7 @@ func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 
 func (q *MemQDB) dropKeyRangeQdbStatements(keyRangeId string) ([]QdbStatement, error) {
 	commands := []QdbStatement{
-		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrs).WithCondition(ConditionKeyPresent, keyRangeId, ""),
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrs).WithCondition(ConditionKeyPresent, keyRangeId, "", fmt.Sprintf("key range \"%s\"", keyRangeId)),
 		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapLocks),
 		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapFreq),
 	}
@@ -1648,7 +1649,8 @@ func (q *MemQDB) GetAllTaskGroupStatuses(_ context.Context) (map[string]*TaskGro
 // ==============================================================================
 
 func (q *MemQDB) createSequenceQdbStatements(seqName string, initialValue int64) ([]QdbStatement, error) {
-	cmd1 := NewQdbStatementExt(CmdPut, seqName, true, MapSequences).WithCondition(ConditionKeyAbsent, seqName, true)
+	cmd1 := NewQdbStatementExt(CmdPut, seqName, true, MapSequences).
+		WithCondition(ConditionKeyAbsent, seqName, true, fmt.Sprintf("sequence \"%s\"", seqName))
 	cmd2 := NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues)
 	return []QdbStatement{cmd1, cmd2}, nil
 }
@@ -1897,14 +1899,14 @@ func checkMemqdbCondition(cond QdbCondition, ext memqdbExtension) (memqdbConditi
 	case ConditionKeyAbsent:
 		return func() error {
 			if _, exists := ext.lookup(cond.Key); exists {
-				return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "key %q already exists", cond.Key)
+				return cond.failureError()
 			}
 			return nil
 		}, nil
 	case ConditionKeyPresent:
 		return func() error {
 			if _, exists := ext.lookup(cond.Key); !exists {
-				return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "key %q not found", cond.Key)
+				return cond.failureError()
 			}
 			return nil
 		}, nil

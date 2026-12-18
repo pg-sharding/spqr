@@ -258,7 +258,8 @@ func (q *EtcdQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSt
 	}
 
 	respKR := make([]QdbStatement, 2, 3)
-	respKR[0] = NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
+	respKR[0] = NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)).
+		WithCondition(ConditionKeyAbsent, keyRangeNodePath(keyRange.KeyRangeID), "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID))
 	respKR[1] = NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta))
 
 	if keyRange.Locked {
@@ -362,7 +363,7 @@ func (q *EtcdQDB) DropKeyRange(_ context.Context, id string) ([]QdbStatement, er
 		Msg("etcdqdb: drop key range")
 
 	resp := []QdbStatement{
-		NewQdbStatement(CmdDelete, keyRangeNodePath(id), "").WithCondition(ConditionKeyPresent, keyRangeNodePath(id), ""),
+		NewQdbStatement(CmdDelete, keyRangeNodePath(id), "").WithCondition(ConditionKeyPresent, keyRangeNodePath(id), "", fmt.Sprintf("key range \"%s\"", id)),
 		NewQdbStatement(CmdDelete, keyRangeMetaNodePath(id), ""), // TODO: update to INT_MAX instead of deleting
 		NewQdbStatement(CmdDelete, LockPath(keyRangeNodePath(id)), ""),
 	}
@@ -717,18 +718,51 @@ func (q *EtcdQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) erro
 	if err != nil {
 		return err
 	}
+	conditions = append(conditions, clientv3util.KeyMissing(keyRangeNodePath(krIdNew)))
+	etcdCommands = append(etcdCommands,
+		clientv3.OpDelete(keyRangeNodePath(krId)),
+		clientv3.OpDelete(LockPath(keyRangeNodePath(krId))),
+		clientv3.OpDelete(keyRangeMetaNodePath(krId)),
+	)
 
-	resp, err := q.cli.Txn(ctx).If(
-		append(conditions, clientv3util.KeyMissing(keyRangeNodePath(krIdNew)))...,
-	).Then(append([]clientv3.Op{clientv3.OpDelete(keyRangeNodePath(krId)), clientv3.OpDelete(LockPath(keyRangeNodePath(krId))), clientv3.OpDelete(keyRangeMetaNodePath(krId))}, etcdCommands...)...).Commit()
-	if err != nil {
+	if err := execute(createStatements, q.cli.Txn(ctx), conditions, etcdCommands); err != nil {
 		return err
-	}
-	if !resp.Succeeded {
-		return fmt.Errorf("failed to rename key range: key range \"%s\" already exists", krIdNew)
 	}
 	statistics.RecordQDBOperation("RenameKeyRange", time.Since(t))
 	return err
+}
+
+func execute(statements []QdbStatement, tx clientv3.Txn, conditions []clientv3.Cmp, etcdCommands []clientv3.Op) error {
+	elseChecks := make([]clientv3.Op, 0, len(conditions))
+	for _, cond := range conditions {
+		elseChecks = append(elseChecks, clientv3.OpTxn([]clientv3.Cmp{cond}, nil, nil))
+	}
+
+	resp, err := tx.If(conditions...).Then(etcdCommands...).Else(elseChecks...).Commit()
+	if err != nil {
+		return err
+	}
+	if resp.Succeeded {
+		return nil
+	}
+
+	for i, r := range resp.Responses {
+		check := r.GetResponseTxn()
+		if check == nil {
+			return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid response for condition %d", i)
+		}
+		if check.Succeeded {
+			continue
+		}
+		for _, stmt := range statements {
+			if i < len(stmt.Conditions) {
+				return stmt.Conditions[i].failureError()
+			}
+			i -= len(stmt.Conditions)
+		}
+		break
+	}
+	return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "could not commit transaction: comparison failed")
 }
 
 // ==============================================================================
@@ -2795,7 +2829,7 @@ func (q *EtcdQDB) CreateSequence(_ context.Context, seqName string, initialValue
 	key := sequenceNodePath(seqName)
 	return []QdbStatement{
 		NewQdbStatement(CmdPut, key, fmt.Sprintf("%d", initialValue)).
-			WithCondition(ConditionKeyAbsent, key, ""),
+			WithCondition(ConditionKeyAbsent, key, "", fmt.Sprintf("sequence \"%s\"", seqName)),
 	}, nil
 }
 
@@ -2967,14 +3001,8 @@ func (q *EtcdQDB) ExecNoTransaction(ctx context.Context, operations []QdbStateme
 	if err != nil {
 		return err
 	}
-	resp, err := q.cli.Txn(ctx).If(conditions...).Then(ops...).Commit()
-	if err != nil {
-		return err
-	}
-	if !resp.Succeeded {
-		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "could not commit transaction: comparison value not equal")
-	}
-	return nil
+
+	return execute(operations, q.cli.Txn(ctx), conditions, ops)
 }
 
 func (q *EtcdQDB) CommitTransaction(ctx context.Context, transaction *QdbTransaction) error {
@@ -2989,20 +3017,8 @@ func (q *EtcdQDB) CommitTransaction(ctx context.Context, transaction *QdbTransac
 		return err
 	}
 	ops = append(ops, clientv3.OpDelete(transactionRequest))
-	resp, err := q.cli.Txn(ctx).
-		If(
-			append(conditions, clientv3.Compare(clientv3.Value(transactionRequest), "=", transaction.transactionId.String()))...,
-		).
-		Then(ops...).
-		Commit()
 
-	if err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "failed to commit transaction %s: %w", transaction.Id(), err)
-	}
-	if !resp.Succeeded {
-		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "transaction '%s' can't be committed", transaction.Id())
-	}
-	return nil
+	return execute(transaction.commands, q.cli.Txn(ctx), conditions, ops)
 }
 
 func (q *EtcdQDB) BeginTransaction(ctx context.Context, transaction *QdbTransaction) error {
