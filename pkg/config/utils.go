@@ -135,7 +135,7 @@ type configPointer[T any] interface {
 	Config
 }
 
-func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[T], onReload func(*T) error) (string, error) {
+func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[T], onReread func(*T) error) (string, error) {
 	cfg := P(new(T))
 	str, err := LoadConfig(path, cfg)
 	if err != nil {
@@ -154,8 +154,8 @@ func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[
 			if err := readConfig(path, next); err != nil {
 				return nil, err
 			}
-			if apply && onReload != nil {
-				return next, onReload(next)
+			if apply && onReread != nil {
+				return next, onReread(next)
 			}
 			return next, nil
 		},
