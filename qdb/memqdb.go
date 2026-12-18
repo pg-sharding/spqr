@@ -324,7 +324,8 @@ func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 
 func (q *MemQDB) dropKeyRangeQdbStatements(keyRangeId string) ([]QdbStatement, error) {
 	commands := []QdbStatement{
-		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrs).WithCondition(ConditionKeyPresent, keyRangeId, "", fmt.Sprintf("key range \"%s\"", keyRangeId)),
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrs).
+			WithCondition(ConditionKeyPresent, keyRangeId, "", fmt.Sprintf("key range \"%s\"", keyRangeId)),
 		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapLocks),
 		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapFreq),
 	}
@@ -333,7 +334,8 @@ func (q *MemQDB) dropKeyRangeQdbStatements(keyRangeId string) ([]QdbStatement, e
 
 func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
 	commands := []QdbStatement{
-		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs).
+			WithCondition(ConditionKeyPresent, keyRange.KeyRangeID, "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Version+1, MapKrVersions),
 	}
 	return commands, nil

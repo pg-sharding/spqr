@@ -329,7 +329,8 @@ func (q *EtcdQDB) UpdateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSt
 		return nil, fmt.Errorf("failed to update key range: failed to marshal metadata: %s", err)
 	}
 	respKR := []QdbStatement{
-		NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)),
+		NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)).
+			WithCondition(ConditionKeyPresent, keyRangeNodePath(keyRange.KeyRangeID), "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
 		NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta)),
 	}
 	spqrlog.Zero.Debug().
@@ -363,7 +364,8 @@ func (q *EtcdQDB) DropKeyRange(_ context.Context, id string) ([]QdbStatement, er
 		Msg("etcdqdb: drop key range")
 
 	resp := []QdbStatement{
-		NewQdbStatement(CmdDelete, keyRangeNodePath(id), "").WithCondition(ConditionKeyPresent, keyRangeNodePath(id), "", fmt.Sprintf("key range \"%s\"", id)),
+		NewQdbStatement(CmdDelete, keyRangeNodePath(id), "").
+			WithCondition(ConditionKeyPresent, keyRangeNodePath(id), "", fmt.Sprintf("key range \"%s\"", id)),
 		NewQdbStatement(CmdDelete, keyRangeMetaNodePath(id), ""), // TODO: update to INT_MAX instead of deleting
 		NewQdbStatement(CmdDelete, LockPath(keyRangeNodePath(id)), ""),
 	}
@@ -1926,7 +1928,8 @@ func (q *EtcdQDB) CreateUniqueIndex(ctx context.Context, idx *UniqueIndex) error
 	}
 
 	if err = tx.Append([]QdbStatement{
-		NewQdbStatement(CmdPut, uniqueIndexNodePath(idx.ID), string(idxJson)),
+		NewQdbStatement(CmdPut, uniqueIndexNodePath(idx.ID), string(idxJson)).
+			WithCondition(ConditionKeyAbsent, uniqueIndexNodePath(idx.ID), "", fmt.Sprintf("unique index \"%s\"", idx.ID)),
 		NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson)),
 	}); err != nil {
 		return err
@@ -1986,7 +1989,8 @@ func (q *EtcdQDB) DropUniqueIndex(ctx context.Context, id string) error {
 	}
 
 	if err := tx.Append([]QdbStatement{
-		NewQdbStatement(CmdDelete, uniqueIndexNodePath(idx.ID), ""),
+		NewQdbStatement(CmdDelete, uniqueIndexNodePath(idx.ID), "").
+			WithCondition(ConditionKeyPresent, uniqueIndexNodePath(idx.ID), "", fmt.Sprintf("unique index \"%s\"", idx.ID)),
 		NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson)),
 	}); err != nil {
 		return err
