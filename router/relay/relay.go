@@ -389,7 +389,11 @@ func (rst *RelayStateImpl) CreateSlicedPlan(
 	}
 
 	if queryPlan.Opts().AutoLinearize && rGuc.Get(rst.Client()) {
-		_ = rst.Client().ReplyNotice("auto-linearize query dispatch because of hazard upsert")
+		if rm.HasRowLocks() {
+			_ = rst.Client().ReplyNotice("auto-linearize query dispatch because of row locks")
+		} else {
+			_ = rst.Client().ReplyNotice("auto-linearize query dispatch because of hazard upsert")
+		}
 	}
 
 	switch v := queryPlan.(type) {

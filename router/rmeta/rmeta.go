@@ -291,6 +291,15 @@ func (rm *RoutingMetadataContext) HasOnlyReferenceRels() bool {
 	return len(rm.Rels) != 0 && len(rm.Rels) == len(rm.RefRels)
 }
 
+func (rm *RoutingMetadataContext) HasRowLocks() bool {
+	stmt, ok := rm.Stmt.(*lyx.Select)
+	return ok && len(stmt.LockingClause) != 0
+}
+
+func (rm *RoutingMetadataContext) LocksReferenceRelation() bool {
+	return rm.HasRowLocks() && !rm.HasWriteTargets && rm.HasOnlyReferenceRels() && len(rm.RefRels) == 1
+}
+
 // TODO : unit tests
 func (rm *RoutingMetadataContext) RecordConstExpr(resolvedRelation *rfqn.RelationFQN, colname string, expr any) error {
 	rm.Rels[*resolvedRelation] = struct{}{}
@@ -495,9 +504,9 @@ func (rm *RoutingMetadataContext) ResolveRouteHint(ctx context.Context) (plan.Pl
 		return nil, err
 	}
 	if guc.Get(rm.SPH) {
-		return &plan.ScatterPlan{
-			Forced: true,
-		}, nil
+		p := &plan.ScatterPlan{Forced: true}
+		p.Opts().AutoLinearize = rm.HasRowLocks()
+		return p, nil
 	}
 	shardingGuc, err := rm.SPH.FindStrGUC(session.SPQR_SHARDING_KEY)
 	if err != nil {
