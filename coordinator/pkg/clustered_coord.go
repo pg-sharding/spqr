@@ -2553,7 +2553,7 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 	for _, shard := range shards {
 		count, err := qc.getKeyCountOnShard(ctx, shard, ds, keyRanges)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", err)
+			return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", shard.ID, err)
 		}
 		const threshold = 0.1 // TODO: move to dedicated place + add adjustments
 		if (float64(count) / float64(targetKeyCount)) >= 1+threshold {
