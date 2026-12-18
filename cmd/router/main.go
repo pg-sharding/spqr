@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"runtime/pprof"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	coordApp "github.com/pg-sharding/spqr/coordinator/app"
@@ -317,7 +318,7 @@ var runCmd = &cobra.Command{
 				return err
 			}
 		}
-		var coordinator *coord.ClusteredCoordinator
+		var coordinator atomic.Pointer[coord.ClusteredCoordinator]
 		if config.RouterConfig().WithCoordinator {
 			go func() {
 				if err := func() error {
@@ -331,12 +332,13 @@ var runCmd = &cobra.Command{
 						return fmt.Errorf("init frontend TLS: %w", err)
 					}
 
-					coordinator, err = coord.NewClusteredCoordinator(frTLS, db, maxTxnBatchSize)
+					coord, err := coord.NewClusteredCoordinator(frTLS, db, maxTxnBatchSize)
 					if err != nil {
 						return err
 					}
+					coordinator.Store(coord)
 
-					app, err := coordApp.NewApp(coordinator)
+					app, err := coordApp.NewApp(coord)
 					if err != nil {
 						return err
 					}
@@ -389,8 +391,8 @@ var runCmd = &cobra.Command{
 						spqrlog.Zero.Error().Err(err).Msg("failed to reload configs")
 						continue
 					}
-					if config.RouterConfig().WithCoordinator {
-						if err := coordinator.Reload(); err != nil {
+					if coord := coordinator.Load(); config.RouterConfig().WithCoordinator && coord != nil {
+						if err := coord.Reload(); err != nil {
 							spqrlog.Zero.Error().Err(err).Msg("failed to reload coordinator")
 							continue
 						}
