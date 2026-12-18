@@ -56,7 +56,7 @@ func TestPackMemqdbConditions(t *testing.T) {
 
 	put := QdbStatement{Cmd: QdbCmd{Type: CmdPut, Key: "r1", Value: "ds1"}, Extension: MapRelationDistribution}
 	_, conditions, err := q.packMemqdbCommands([]QdbStatement{
-		put.WithCondition(ConditionKeyAbsent, "r1", nil).WithCondition(ConditionKeyPresent, "r2", nil),
+		put.WithCondition(ConditionKeyAbsent, "r1", nil, "test").WithCondition(ConditionKeyPresent, "r2", nil, "test2"),
 	})
 	is.NoError(err)
 	if !is.Len(conditions, 2) {
@@ -212,8 +212,9 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
-				Extension: "Krs",
+				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
+				Extension:  "Krs",
 			},
 			{
 				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: false},
@@ -245,8 +246,9 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
-				Extension: "Krs",
+				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
+				Extension:  "Krs",
 			},
 			{
 				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: false},
@@ -280,8 +282,9 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		expected := []QdbStatement{
 			{
 
-				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
-				Extension: "Krs",
+				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
+				Extension:  "Krs",
 			},
 			{
 				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: true},
@@ -309,8 +312,9 @@ func TestDropKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				Cmd:       QdbCmd{Type: CmdDelete, Key: "testKr", Value: ""},
-				Extension: "Krs",
+				Cmd:        QdbCmd{Type: CmdDelete, Key: "testKr", Value: ""},
+				Conditions: []QdbCondition{{Key: "testKr", Value: "", Type: ConditionKeyPresent, Subject: "key range \"testKr\""}},
+				Extension:  "Krs",
 			},
 			{
 				Cmd:       QdbCmd{Type: CmdDelete, Key: "testKr", Value: ""},
