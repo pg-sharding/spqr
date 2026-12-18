@@ -15,6 +15,7 @@ const (
 const (
 	ConditionKeyAbsent = iota
 	ConditionKeyPresent
+	ConditionKeyEqual
 )
 
 const DefaultMaxTxnSize uint16 = 128 // like ETCD max-txn-ops default value
@@ -39,6 +40,8 @@ func (cond QdbCondition) failureError() error {
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "%s already exists", cond.Subject)
 	case ConditionKeyPresent:
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "%s not found", cond.Subject)
+	case ConditionKeyEqual:
+		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "%s not equal to \"%s\"", cond.Subject, cond.Value)
 	default:
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d for key %q", cond.Type, cond.Key)
 	}

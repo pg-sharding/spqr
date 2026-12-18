@@ -286,7 +286,7 @@ func TestTransactions(t *testing.T) {
 			is.NoError(err)
 
 			err = db.CommitTransaction(ctx, tran1)
-			is.EqualError(err, fmt.Sprintf("transaction '%s' can't be committed", tran1.Id()))
+			is.EqualError(err, fmt.Sprintf("transaction id not equal to \"%s\"", tran1.Id()))
 		})
 		t.Run("suddenly there was a boxwood", func(_ *testing.T) {
 			tran1, err := qdb.NewTransaction()
@@ -302,7 +302,7 @@ func TestTransactions(t *testing.T) {
 			is.NoError(err)
 
 			err = db.CommitTransaction(ctx, tran1)
-			is.EqualError(err, fmt.Sprintf("transaction '%s' can't be committed", tran1.Id()))
+			is.EqualError(err, fmt.Sprintf("transaction id not equal to \"%s\"", tran1.Id()))
 		})
 
 		t.Run("fails invalid tran", func(_ *testing.T) {

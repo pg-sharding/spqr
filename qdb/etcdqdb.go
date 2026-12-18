@@ -2995,6 +2995,12 @@ func qdbConditionToEtcd(cond QdbCondition) (clientv3.Cmp, error) {
 		return clientv3util.KeyMissing(cond.Key), nil
 	case ConditionKeyPresent:
 		return clientv3util.KeyExists(cond.Key), nil
+	case ConditionKeyEqual:
+		val, ok := cond.Value.(string)
+		if !ok {
+			return clientv3.Cmp{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "incorrect value type %T for CONDITION_KEY_EQUAL, string is expected", cond.Value)
+		}
+		return clientv3.Compare(clientv3.Value(transactionRequest), "=", val), nil
 	default:
 		return clientv3.Cmp{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d", cond.Type)
 	}
@@ -3016,13 +3022,17 @@ func (q *EtcdQDB) CommitTransaction(ctx context.Context, transaction *QdbTransac
 	if err := transaction.Validate(); err != nil {
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid transaction %s: %w", transaction.Id(), err)
 	}
-	ops, conditions, err := packEtcdCommands(transaction.commands)
+	cmds := transaction.commands
+	cmds = append(cmds,
+		NewQdbStatement(CmdDelete, transactionRequest, "").
+			WithCondition(ConditionKeyEqual, transactionRequest, transaction.transactionId.String(), "transaction id"),
+	)
+	ops, conditions, err := packEtcdCommands(cmds)
 	if err != nil {
 		return err
 	}
-	ops = append(ops, clientv3.OpDelete(transactionRequest))
 
-	return execute(transaction.commands, q.cli.Txn(ctx), conditions, ops)
+	return execute(cmds, q.cli.Txn(ctx), conditions, ops)
 }
 
 func (q *EtcdQDB) BeginTransaction(ctx context.Context, transaction *QdbTransaction) error {
