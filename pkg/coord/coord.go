@@ -99,11 +99,11 @@ func (lc *Coordinator) SyncReferenceRelations(ctx context.Context, relationFQNs 
 			destShards = append(rel.ShardIDs, destShard)
 		}
 
-		if err = datatransfers.SyncReferenceRelationCheck(ctx, fromShard, destShard, rel, lc); err != nil {
+		if err = datatransfers.SyncReferenceRelationCheck(ctx, lc, fromShard, destShard, rel); err != nil {
 			return err
 		}
 
-		if err = datatransfers.SyncReferenceRelation(ctx, fromShard, destShard, rel, lc.qdb); err != nil {
+		if err = datatransfers.SyncReferenceRelation(ctx, fromShard, destShard, rel, lc, lc.qdb); err != nil {
 			return err
 		}
 
@@ -446,7 +446,7 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 		krIDs = append(krIDs, kr.KeyRangeID)
 	}
 
-	return UpdateKeyRangeMeta(ctx, []*proto.MetaTransactionGossipCommand{
+	return UpdateKeyRangeMeta(ctx, lc, []*proto.MetaTransactionGossipCommand{
 		{
 			DropKeyRange: &proto.DropKeyRangeGossip{
 				Id: krIDs,
@@ -665,13 +665,13 @@ func (lc *Coordinator) RenameKeyRange(ctx context.Context, krID string, krIDNew 
 	if !config.CoordinatorConfig().UseSPQRGuard {
 		return lc.qdb.RenameKeyRange(ctx, krID, krIDNew)
 	}
-	if err := updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.InsertKeyRangeMeta, krIDNew); err != nil {
+	if err := updateKeyRangeMetaOnShard(ctx, lc, keyRange.ShardID, datatransfers.InsertKeyRangeMeta, krIDNew); err != nil {
 		return err
 	}
 	if err := lc.qdb.RenameKeyRange(ctx, krID, krIDNew); err != nil {
 		return err
 	}
-	return updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.DeleteKeyRangeMeta, krID)
+	return updateKeyRangeMetaOnShard(ctx, lc, keyRange.ShardID, datatransfers.DeleteKeyRangeMeta, krID)
 }
 
 // RetryMoveTaskGroup implements meta.EntityMgr.
@@ -1594,7 +1594,7 @@ func (lc *Coordinator) ExecNoTran(ctx context.Context, chunk *mtran.MetaTransact
 		return err
 	}
 
-	return UpdateKeyRangeMeta(ctx, chunk.GossipRequests)
+	return UpdateKeyRangeMeta(ctx, lc, chunk.GossipRequests)
 }
 
 func (lc *Coordinator) CommitTran(ctx context.Context, transaction *mtran.MetaTransaction) error {
@@ -1607,7 +1607,7 @@ func (lc *Coordinator) CommitTran(ctx context.Context, transaction *mtran.MetaTr
 		return err
 	}
 
-	return UpdateKeyRangeMeta(ctx, transaction.Operations.GossipRequests)
+	return UpdateKeyRangeMeta(ctx, lc, transaction.Operations.GossipRequests)
 }
 
 func (lc *Coordinator) BeginTran(ctx context.Context) (*mtran.MetaTransaction, error) {

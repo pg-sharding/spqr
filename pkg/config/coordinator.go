@@ -27,6 +27,7 @@ type Coordinator struct {
 	ServerTLS            *GRPCServerTLSConfig `json:"server_tls" yaml:"server_tls" toml:"server_tls"`
 	FrontendRules        []*FrontendRule      `json:"frontend_rules" toml:"frontend_rules" yaml:"frontend_rules"`
 	ShardDataCfg         string               `json:"shard_data" toml:"shard_data" yaml:"shard_data"`
+	ShardsDataInQdb      bool                 `json:"shards_data_in_qdb" toml:"shards_data_in_qdb" yaml:"shards_data_in_qdb"`
 	UseSystemdNotifier   bool                 `json:"use_systemd_notifier" toml:"use_systemd_notifier" yaml:"use_systemd_notifier"`
 	SystemdNotifierDebug bool                 `json:"systemd_notifier_debug" toml:"systemd_notifier_debug" yaml:"systemd_notifier_debug"`
 	IterationTimeout     time.Duration        `json:"iteration_timeout" toml:"iteration_timeout" yaml:"iteration_timeout"`
