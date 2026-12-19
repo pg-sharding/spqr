@@ -112,6 +112,9 @@ func TestCreateDistrWithDefaultShardSuccess(t *testing.T) {
 }
 
 func TestCreateShardValidatesReachableHosts(t *testing.T) {
+	config.RouterConfig().ValidateShardHostsOnAdd = true
+	defer func() { config.RouterConfig().ValidateShardHostsOnAdd = false }()
+
 	ctx := context.Background()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.NoError(t, err)
@@ -137,6 +140,9 @@ func TestCreateShardValidatesReachableHosts(t *testing.T) {
 }
 
 func TestCreateShardRejectsUnreachableHosts(t *testing.T) {
+	config.RouterConfig().ValidateShardHostsOnAdd = true
+	defer func() { config.RouterConfig().ValidateShardHostsOnAdd = false }()
+
 	ctx := context.Background()
 	addr := func() string {
 		const maxAttempts = 10
