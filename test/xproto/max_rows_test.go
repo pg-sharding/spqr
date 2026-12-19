@@ -524,8 +524,8 @@ func TestExecuteMaxRows(t *testing.T) {
 					DestinationPortal: "portal_close",
 				},
 				&pgproto3.Execute{
-					Portal:   "portal_close",
-					MaxRows:  1,
+					Portal:  "portal_close",
+					MaxRows: 1,
 				},
 				&pgproto3.Close{
 					Name:       "portal_close",
@@ -565,8 +565,8 @@ func TestExecuteMaxRows(t *testing.T) {
 					DestinationPortal: "portal_bind",
 				},
 				&pgproto3.Execute{
-					Portal:   "portal_bind",
-					MaxRows:  1,
+					Portal:  "portal_bind",
+					MaxRows: 1,
 				},
 				&pgproto3.Bind{
 					PreparedStatement: "pstmt_bind",
