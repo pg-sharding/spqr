@@ -511,6 +511,141 @@ func TestExecuteMaxRows(t *testing.T) {
 
 		{
 			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Close{
+					Name:       "pstmt_close",
+					ObjectType: 'S',
+				},
+				&pgproto3.Parse{
+					Name:  "pstmt_close",
+					Query: "select * from generate_series(1, 10) /* __spqr__execute_on: sh1 */",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "pstmt_close",
+					DestinationPortal: "portal_close",
+				},
+				&pgproto3.Execute{
+					Portal:  "portal_close",
+					MaxRows: 1,
+				},
+				&pgproto3.Close{
+					Name:       "portal_close",
+					ObjectType: 'P',
+				},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CloseComplete{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{
+					Values: [][]byte{
+						[]byte("1"),
+					},
+				},
+				&pgproto3.PortalSuspended{},
+				&pgproto3.CloseComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Close{
+					Name:       "pstmt_bind",
+					ObjectType: 'S',
+				},
+				&pgproto3.Parse{
+					Name:  "pstmt_bind",
+					Query: "select * from generate_series(1, 10) /* __spqr__execute_on: sh1 */",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "pstmt_bind",
+					DestinationPortal: "portal_bind",
+				},
+				&pgproto3.Execute{
+					Portal:  "portal_bind",
+					MaxRows: 1,
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "pstmt_bind",
+					DestinationPortal: "portal_bind_next",
+				},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CloseComplete{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{
+					Values: [][]byte{
+						[]byte("1"),
+					},
+				},
+				&pgproto3.PortalSuspended{},
+				&pgproto3.BindComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Close{
+					Name:       "pstmt_describe",
+					ObjectType: 'S',
+				},
+				&pgproto3.Parse{
+					Name:  "pstmt_describe",
+					Query: "select * from generate_series(1, 10) /* __spqr__execute_on: sh1 */",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "pstmt_describe",
+					DestinationPortal: "portal_describe",
+				},
+				&pgproto3.Execute{
+					Portal:  "portal_describe",
+					MaxRows: 1,
+				},
+				&pgproto3.Describe{
+					ObjectType: 'S',
+					Name:       "pstmt_describe",
+				},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CloseComplete{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{
+					Values: [][]byte{
+						[]byte("1"),
+					},
+				},
+				&pgproto3.PortalSuspended{},
+				&pgproto3.ParameterDescription{
+					ParameterOIDs: []uint32{},
+				},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("generate_series"),
+							DataTypeOID:  23,
+							DataTypeSize: 4,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
 				&pgproto3.Query{
 					String: "BEGIN;",
 				},
