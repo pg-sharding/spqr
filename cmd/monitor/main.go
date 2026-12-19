@@ -717,7 +717,7 @@ func checkRefOnShard(ctx context.Context, shardId string, shardData *config.Data
 	}
 	schemaMap := make(map[string]struct{})
 	schemaMap[rels[0].RelationName.GetSchema()] = struct{}{}
-	serverName, err := datatransfers.SetupFDW(ctx, conn, baseShardId, shardId, schemaMap, shardData)
+	serverName, err := datatransfers.SetupFDW(ctx, nil, conn, baseShardId, shardId, schemaMap, shardData.ShardsData)
 	if err != nil {
 		return err
 	}
