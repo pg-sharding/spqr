@@ -46,6 +46,7 @@ func TestAutoDistributionSetFail(t *testing.T) {
 	cmngr := mockcmgr.NewMockPoolMgr(ctrl)
 
 	client := mockcl.NewMockRouterClient(ctrl)
+	client.EXPECT().Conn().AnyTimes().Return(nil)
 	client.EXPECT().CleanupStatementSet().AnyTimes()
 
 	client.EXPECT().FindStrGUC(session.SPQR_DISTRIBUTION_KEY).AnyTimes().Return(sessiontest.MustFindStrGUC(session.SPQR_DISTRIBUTION_KEY), nil)
@@ -85,6 +86,7 @@ func TestAutoDistributionSetSuccess(t *testing.T) {
 	cmngr := mockcmgr.NewMockPoolMgr(ctrl)
 
 	client := mockcl.NewMockRouterClient(ctrl)
+	client.EXPECT().Conn().AnyTimes().Return(nil)
 	client.EXPECT().CleanupStatementSet().AnyTimes()
 
 	client.EXPECT().FindStrGUC(session.SPQR_DISTRIBUTION_KEY).AnyTimes().Return(sessiontest.MustFindStrGUC(session.SPQR_DISTRIBUTION_KEY), nil)
@@ -129,6 +131,7 @@ func TestAutoDistributionSetReplicated(t *testing.T) {
 	cmngr := mockcmgr.NewMockPoolMgr(ctrl)
 
 	client := mockcl.NewMockRouterClient(ctrl)
+	client.EXPECT().Conn().AnyTimes().Return(nil)
 	client.EXPECT().CleanupStatementSet().AnyTimes()
 	qr := mockqr.NewMockQueryRouter(ctrl)
 	mmgr := mockmgr.NewMockEntityMgr(ctrl)
