@@ -624,7 +624,7 @@ func (q *MemQDB) ShareKeyRange(id string) error {
 }
 
 // TODO: unit tests
-func (q *MemQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) error {
+func (q *MemQDB) RenameKeyRange(_ context.Context, krId, krIdNew string) error {
 	spqrlog.Zero.Debug().
 		Str("id", krId).
 		Str("new id", krIdNew).

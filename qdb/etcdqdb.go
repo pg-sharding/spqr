@@ -1479,9 +1479,7 @@ func (q *EtcdQDB) putDistribution(_ context.Context, distribution *Distribution,
 		return nil, err
 	}
 	resp := NewQdbStatement(CmdPut, distributionNodePath(distribution.ID), string(distrJson))
-	for _, cond := range conditions {
-		resp.Conditions = append(resp.Conditions, cond)
-	}
+	resp.Conditions = append(resp.Conditions, conditions...)
 	spqrlog.Zero.Trace().
 		Interface("response", resp).
 		Msg("etcdqdb: add distribution")
