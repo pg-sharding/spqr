@@ -543,10 +543,6 @@ func createNonReplicatedDistribution(ctx context.Context,
 	mngr EntityMgr) (*distributions.Distribution, error) {
 	distribution := distributions.NewDistribution(stmt.ID, stmt.ColTypes)
 
-	dds, err := mngr.ListDistributions(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var defaultShard *topology.DataShard
 	if stmt.DefaultShard != "" {
 		if ds, err := mngr.GetShard(ctx, stmt.DefaultShard); err != nil {
@@ -556,12 +552,6 @@ func createNonReplicatedDistribution(ctx context.Context,
 		}
 	}
 
-	for _, ds := range dds {
-		if ds.Id == distribution.Id {
-			spqrlog.Zero.Debug().Msg("Attempt to create existing distribution")
-			return nil, fmt.Errorf("attempt to create existing distribution")
-		}
-	}
 	tranMngr := NewTranEntityManager(mngr)
 	if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
 		return nil, err
