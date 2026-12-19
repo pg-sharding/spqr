@@ -28,15 +28,6 @@ func ValidateKeyRangeForCreate(ctx context.Context, mngr EntityMgrReader, keyRan
 		return err
 	}
 
-	if _, err := mngr.GetKeyRange(ctx, keyRange.ID); err == nil {
-		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range %v already present in qdb", keyRange.ID)
-	}
-
-	_, err := mngr.GetDistribution(ctx, keyRange.Distribution)
-	if err != nil {
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "trying to add key range to a nonexistent distribution")
-	}
-
 	existsKrids, err := mngr.ListKeyRanges(ctx, keyRange.Distribution)
 	if err != nil {
 		return err
@@ -45,6 +36,10 @@ func ValidateKeyRangeForCreate(ctx context.Context, mngr EntityMgrReader, keyRan
 	var nearestKr *kr.KeyRange
 	for _, v := range existsKrids {
 		// TODO: need remove lowlevel checks with qdbKr from QDB layer
+		if v.ID == keyRange.ID {
+			// Let the conditional insert report an ID conflict, not a bound conflict.
+			continue
+		}
 		if kr.CmpRangesLessEqual(v.LowerBound, keyRange.LowerBound, keyRange.ColumnTypes) {
 			if nearestKr == nil || kr.CmpRangesLess(nearestKr.LowerBound, v.LowerBound, nearestKr.ColumnTypes) {
 				nearestKr = v

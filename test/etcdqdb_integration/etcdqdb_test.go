@@ -239,6 +239,23 @@ func TestTransactions(t *testing.T) {
 			is.NoError(err)
 			is.Equal(0, len(result.Kvs))
 		})
+		t.Run("concurrent creates of one key range", func(_ *testing.T) {
+			statements, err := db.CreateKeyRange(ctx, &qdb.KeyRange{KeyRangeID: "krid1", ShardID: "sh1", DistributionId: "ds1"})
+			is.NoError(err)
+			errs := make(chan error, 8)
+			for range cap(errs) {
+				go func() { errs <- db.ExecNoTransaction(ctx, statements) }()
+			}
+			created := 0
+			for range cap(errs) {
+				if err := <-errs; err == nil {
+					created++
+				} else {
+					is.EqualError(err, "key range krid1 already present in qdb")
+				}
+			}
+			is.Equal(1, created)
+		})
 	})
 	t.Run("test commit tran", func(_ *testing.T) {
 		ctx, cancel := context.WithTimeout(context.TODO(), TestTimeout)

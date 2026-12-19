@@ -341,25 +341,15 @@ func (lc *Coordinator) Cache() *cache.SchemaCache {
 
 // CreateReferenceRelation implements meta.EntityMgr.
 func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, entry []*rrelation.AutoIncrementEntry) error {
-	/* XXX: fix this */
-
-	if _, err := lc.qdb.GetReferenceRelation(ctx, r.RelationName); err == nil {
-		return fmt.Errorf("reference relation %+v already exists", r.RelationName)
-	}
-
 	selectedDistribId := distributions.REPLICATED
 
 	if _, err := lc.GetDistribution(ctx, selectedDistribId); err != nil {
-		statements, err := lc.CreateDistribution(ctx, &distributions.Distribution{
-			Id:       distributions.REPLICATED,
-			ColTypes: nil,
-		})
+		statements, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
 		if err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return err
 		}
-		err = lc.qdb.ExecNoTransaction(ctx, statements)
-		if err != nil {
+		if err = lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (exec phase)")
 			return err
 		}
@@ -369,31 +359,27 @@ func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation
 	for _, entry := range entry {
 		/* Ahh... fix this*/
 		ret[entry.Column] = distributions.SequenceName(r.RelationName.RelationName, entry.Column)
-
-		seqName := ret[entry.Column]
-		ok, err := lc.qdb.CheckSequence(ctx, seqName)
-		if err != nil {
-			return err
-		}
-		if ok {
-			return fmt.Errorf("the sequence %s already exists", seqName)
-		}
-		statements, err := lc.qdb.CreateSequence(ctx, seqName, int64(entry.Start))
-		if err != nil {
-			return err
-		}
-		if lc.qdb.ExecNoTransaction(ctx, statements) != nil {
-			return err
-		}
-		if err := lc.qdb.AlterSequenceAttach(ctx, ret[entry.Column], r.RelationName, entry.Column); err != nil {
-			return err
-		}
 	}
 
 	r.ColumnSequenceMapping = ret
 
+	// Claim the relation first: its sequences must not be created or attached for a relation that already exists.
 	if err := lc.qdb.CreateReferenceRelation(ctx, rrelation.RefRelationToDB(r)); err != nil {
 		return err
+	}
+
+	for _, entry := range entry {
+		seqName := ret[entry.Column]
+		statements, err := lc.qdb.CreateSequence(ctx, seqName, int64(entry.Start))
+		if err != nil {
+			return err
+		}
+		if err := lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
+			return err
+		}
+		if err := lc.qdb.AlterSequenceAttach(ctx, seqName, r.RelationName, entry.Column); err != nil {
+			return err
+		}
 	}
 
 	return lc.AlterDistributionAttach(ctx, selectedDistribId, []*distributions.DistributedRelation{
@@ -1138,7 +1124,7 @@ func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions
 			if err != nil {
 				return nil, err
 			}
-			if lc.qdb.ExecNoTransaction(ctx, statements) != nil {
+			if err := lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
 				return nil, err
 			}
 			qualifiedName := rel.QualifiedName()
@@ -1650,9 +1636,6 @@ func (lc *Coordinator) CreateUniqueIndex(ctx context.Context, dsId string, idx *
 	ds, err := lc.GetRelationDistribution(ctx, idx.RelationName)
 	if err != nil {
 		return err
-	}
-	if _, ok := ds.UniqueIndexesByID[idx.ID]; ok {
-		return fmt.Errorf("unique index with ID \"%s\" already exists", idx.ID)
 	}
 	rel, ok := ds.Relations[idx.RelationName.RelationName]
 	if !ok {
