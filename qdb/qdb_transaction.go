@@ -10,6 +10,7 @@ import (
 const (
 	CmdPut = iota
 	CmdDelete
+	CmdNoop
 )
 
 const (
@@ -34,6 +35,10 @@ type QdbCondition struct {
 	Subject string
 }
 
+func NewQdbCondition(condType int32, key string, value any, subject string) QdbCondition {
+	return QdbCondition{Type: condType, Key: key, Value: value, Subject: subject}
+}
+
 func (cond QdbCondition) failureError() error {
 	switch cond.Type {
 	case ConditionKeyAbsent:
@@ -55,7 +60,7 @@ type QdbStatement struct {
 }
 
 func (stmt QdbStatement) WithCondition(condType int32, key string, value any, subject string) QdbStatement {
-	stmt.Conditions = append(stmt.Conditions, QdbCondition{Type: condType, Key: key, Value: value, Subject: subject})
+	stmt.Conditions = append(stmt.Conditions, NewQdbCondition(condType, key, value, subject))
 	return stmt
 }
 

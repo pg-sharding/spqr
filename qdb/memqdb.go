@@ -262,28 +262,6 @@ func (q *MemQDB) Snapshot() XQDB {
 }
 
 // ==============================================================================
-//                               MISC
-// ==============================================================================
-
-func (q *MemQDB) dropKeyRangeCommands(krId string) []Command {
-	return []Command{
-		NewDeleteCommand(q.State.Krs, krId),
-		NewDeleteCommand(q.State.Freq, krId),
-		NewDeleteCommand(q.State.Locks, krId),
-		NewDeleteCommand(q.State.KrVersions, krId),
-	}
-}
-
-func (q *MemQDB) createKeyRangeCommands(keyRange *KeyRange) []Command {
-	return []Command{
-		NewUpdateCommand(q.State.Krs, keyRange.KeyRangeID, keyRangeToInternal(keyRange)),
-		NewUpdateCommand(q.State.Locks, keyRange.KeyRangeID, &sync.RWMutex{}),
-		NewUpdateCommand(q.State.Freq, keyRange.KeyRangeID, keyRange.Locked),
-		NewUpdateCommand(q.State.KrVersions, keyRange.KeyRangeID, 1),
-	}
-}
-
-// ==============================================================================
 //                               KEY RANGE MOVES
 // ==============================================================================
 
@@ -315,6 +293,8 @@ func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 	commands := []QdbStatement{
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs).
 			WithCondition(ConditionKeyAbsent, keyRange.KeyRangeID, "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatementExt(CmdNoop, "", "", MapDistributions).
+			WithCondition(ConditionKeyPresent, keyRange.DistributionId, "", fmt.Sprintf("distribution \"%s\"", keyRange.DistributionId)),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapLocks),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapFreq),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions),
@@ -644,7 +624,7 @@ func (q *MemQDB) ShareKeyRange(id string) error {
 }
 
 // TODO: unit tests
-func (q *MemQDB) RenameKeyRange(_ context.Context, krId, krIdNew string) error {
+func (q *MemQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) error {
 	spqrlog.Zero.Debug().
 		Str("id", krId).
 		Str("new id", krIdNew).
@@ -653,19 +633,29 @@ func (q *MemQDB) RenameKeyRange(_ context.Context, krId, krIdNew string) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	kr, ok := q.State.Krs[krId]
-	if !ok {
-		return spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, fmt.Sprintf("key range '%s' not found", krId))
+	kr, err := q.getKeyrangeInternal(krId)
+	if err != nil {
+		return err
 	}
-	if _, ok = q.State.Krs[krIdNew]; ok {
-		return spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, fmt.Sprintf("key range '%s' already exists", krIdNew))
+	kr.KeyRangeID = krIdNew
+	kr.Locked = false
+
+	stmts, err := q.createKeyRangeQdbStatements(kr)
+	if err != nil {
+		return err
+	}
+	dropStmts, err := q.dropKeyRangeQdbStatements(krId)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, dropStmts...)
+
+	commands, conditions, err := q.packMemqdbCommands(stmts)
+	if err != nil {
+		return err
 	}
 
-	kr.KeyRangeID = krIdNew
-	commands := make([]Command, 0)
-	commands = append(commands, q.dropKeyRangeCommands(krId)...)
-	commands = append(commands, q.createKeyRangeCommands(keyRangeFromInternal(kr, false, 1))...)
-	return ExecuteCommands(q.DumpState, commands...)
+	return ExecuteCommandsWithConditions(q.DumpState, conditions, commands...)
 }
 
 // ==============================================================================
@@ -1908,6 +1898,8 @@ func qdbCmdToMem(cmd QdbCmd, ext memqdbExtension) (Command, error) {
 		return ext.delete(cmd.Key), nil
 	case CmdPut:
 		return ext.put(cmd.Key, cmd.Value)
+	case CmdNoop:
+		return NewCustomCommand(func() error { return nil }, func() error { return nil }), nil
 	default:
 		return nil, fmt.Errorf("unsupported memqdb cmd %d", cmd.Type)
 	}

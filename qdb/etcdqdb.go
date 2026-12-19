@@ -257,10 +257,12 @@ func (q *EtcdQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSt
 		return nil, fmt.Errorf("failed to create key range: failed to marshal metadata: %s", err)
 	}
 
-	respKR := make([]QdbStatement, 2, 3)
-	respKR[0] = NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)).
-		WithCondition(ConditionKeyAbsent, keyRangeNodePath(keyRange.KeyRangeID), "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID))
-	respKR[1] = NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta))
+	respKR := []QdbStatement{
+		NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)).
+			WithCondition(ConditionKeyPresent, distributionNodePath(keyRange.DistributionId), "", fmt.Sprintf("distribution \"%s\"", keyRange.DistributionId)).
+			WithCondition(ConditionKeyAbsent, keyRangeNodePath(keyRange.KeyRangeID), "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta)),
+	}
 
 	if keyRange.Locked {
 		respKR = append(respKR, NewQdbStatement(CmdPut, LockPath(keyRange.KeyRangeID), string(rawKeyRange)))
@@ -539,7 +541,6 @@ func (q *EtcdQDB) LockKeyRange(ctx context.Context, idKeyRange string) (*KeyRang
 		Str("id", idKeyRange).
 		Msg("etcdqdb: lock key range")
 	return q.internalNoWaitLockKeyRange(ctx, idKeyRange)
-
 }
 
 // TODO : unit tests
@@ -712,22 +713,22 @@ func (q *EtcdQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) erro
 	kr.KeyRangeID = krIdNew
 	kr.Locked = false
 
-	createStatements, err := q.CreateKeyRange(ctx, kr)
+	stmts, err := q.CreateKeyRange(ctx, kr)
 	if err != nil {
 		return err
 	}
-	etcdCommands, conditions, err := packEtcdCommands(createStatements)
+	dropStmts, err := q.DropKeyRange(ctx, krId)
 	if err != nil {
 		return err
 	}
-	conditions = append(conditions, clientv3util.KeyMissing(keyRangeNodePath(krIdNew)))
-	etcdCommands = append(etcdCommands,
-		clientv3.OpDelete(keyRangeNodePath(krId)),
-		clientv3.OpDelete(LockPath(keyRangeNodePath(krId))),
-		clientv3.OpDelete(keyRangeMetaNodePath(krId)),
-	)
+	stmts = append(stmts, dropStmts...)
 
-	if err := execute(createStatements, q.cli.Txn(ctx), conditions, etcdCommands); err != nil {
+	etcdCommands, conditions, err := packEtcdCommands(stmts)
+	if err != nil {
+		return err
+	}
+
+	if err := execute(stmts, q.cli.Txn(ctx), conditions, etcdCommands); err != nil {
 		return err
 	}
 	statistics.RecordQDBOperation("RenameKeyRange", time.Since(t))
@@ -1459,14 +1460,16 @@ func (q *EtcdQDB) ListReferenceRelations(ctx context.Context) ([]*ReferenceRelat
 
 // TODO : unit tests
 func (q *EtcdQDB) CreateDistribution(ctx context.Context, distribution *Distribution) ([]QdbStatement, error) {
-	statements, err := q.putDistribution(ctx, distribution)
+	statements, err := q.putDistribution(ctx, distribution,
+		NewQdbCondition(ConditionKeyAbsent, distribution.ID, "", fmt.Sprintf("distribution \"%s\" already presents", distribution.ID)),
+	)
 	if err != nil {
 		return nil, err
 	}
 	return statements, nil
 }
 
-func (q *EtcdQDB) putDistribution(_ context.Context, distribution *Distribution) ([]QdbStatement, error) {
+func (q *EtcdQDB) putDistribution(_ context.Context, distribution *Distribution, conditions ...QdbCondition) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", distribution.ID).
 		Msg("etcdqdb: add distribution")
@@ -1476,6 +1479,9 @@ func (q *EtcdQDB) putDistribution(_ context.Context, distribution *Distribution)
 		return nil, err
 	}
 	resp := NewQdbStatement(CmdPut, distributionNodePath(distribution.ID), string(distrJson))
+	for _, cond := range conditions {
+		resp.Conditions = append(resp.Conditions, cond)
+	}
 	spqrlog.Zero.Trace().
 		Interface("response", resp).
 		Msg("etcdqdb: add distribution")
