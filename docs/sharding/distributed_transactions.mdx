@@ -113,6 +113,31 @@ COMMIT;
 2PC provides atomicity but has performance overhead. Prepared transactions consume resources on shards until committed or rolled back. Monitor prepared transactions with `pg_prepared_xacts` on each shard and configure `max_prepared_transactions` based on your expected concurrent transaction volume.
 </Note>
 
+### Cleaning up transaction metadata
+
+Use `__spqr__clear_2pc_data()` to remove status records for transactions that have completed or been rejected. Transactions that are still planned or committing are retained by default.
+
+```sql
+-- Clear completed and rejected statuses for all transactions.
+SELECT __spqr__clear_2pc_data();
+
+-- Clear completed and rejected statuses for one transaction.
+SELECT __spqr__clear_2pc_data('example_gid', false);
+```
+
+The two-argument form accepts a transaction GID first and a forced-cleanup flag second. Pass `true` to remove the status even when the transaction has not completed or been rejected:
+
+```sql
+SELECT __spqr__clear_2pc_data('example_gid', true);
+SELECT __spqr__clear_2pc_data(true);
+```
+
+With no GID, `true` clears all transaction statuses. The single-argument form `__spqr__clear_2pc_data(false)` behaves like the no-argument form. The legacy single-string form `__spqr__clear_2pc_data('example_gid')` removes the transaction data for that GID.
+
+<Warning>
+Forced cleanup can remove metadata for an unresolved transaction. Confirm that its prepared transactions have been committed, rolled back, or otherwise handled on every shard before using `true`.
+</Warning>
+
 <Warning>
 2PC requires a durable transaction coordinator that issues prepare/commit decisions and can recover them after failures; without a durable coordinator, prepared transactions may become orphaned and require manual intervention. SPQR's router currently acts as the ephemeral coordinator for multi-shard transactions but there is no separate persistent coordinator service implemented yet.
 </Warning>
