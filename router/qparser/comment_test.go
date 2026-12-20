@@ -67,6 +67,21 @@ func TestParseComment(t *testing.T) {
 			err: nil,
 		},
 		{
+			sample: "__spqr__execute_on: à",
+			exp: map[string]string{
+				"__spqr__execute_on": "à",
+			},
+			err: nil,
+		},
+		{
+			sample: "__spqr__execute_on: shard-à, __spqr__engine_v2: true",
+			exp: map[string]string{
+				"__spqr__execute_on": "shard-à",
+				"__spqr__engine_v2":  "true",
+			},
+			err: nil,
+		},
+		{
 			sample: "lol: kek, lol2 : kek2,   lol3:     kek3    , lol4:kek4   ,  lol5 :kek5",
 			exp: map[string]string{
 				"lol":  "kek",

@@ -14,24 +14,28 @@ func ParseComment(comm string) (map[string]string, error) {
 	opts := make(map[string]string)
 
 	for i := 0; i < len(comm); {
-		if unicode.IsSpace(rune(comm[i])) {
-			// skip initial spaces
-			i++
-			continue
+		i = skipCommentSpaces(comm, i)
+		if i == len(comm) {
+			break
 		}
+
 		// opts are in form opt: val, reject all other format
 
 		// now we are looking at *probably* first char of opt name
-		j := i
-		for ; j < len(comm) && comm[j] != ':' && !unicode.IsSpace(rune(comm[j])); j++ {
+		j := len(comm)
+		for offset, r := range comm[i:] {
+			if r == ':' || unicode.IsSpace(r) {
+				j = i + offset
+				break
+			}
 		}
-		optargEnd := j - 1
+		optargEnd := j
 
 		// colon symbol not found
 		if j == len(comm) {
 			return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid comment format")
 		}
-		optargLen := optargEnd - i + 1
+		optargLen := optargEnd - i
 
 		if optargLen == 0 {
 			// empty opt name
@@ -39,8 +43,7 @@ func ParseComment(comm string) (map[string]string, error) {
 		}
 
 		// skip spaces after colon
-		for ; j < len(comm) && unicode.IsSpace(rune(comm[j])); j++ {
-		}
+		j = skipCommentSpaces(comm, j)
 
 		if j == len(comm) || comm[j] != ':' {
 			return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid comment format: expected colon after option name")
@@ -49,8 +52,7 @@ func ParseComment(comm string) (map[string]string, error) {
 		j++
 
 		//skip spaces after colon
-		for ; j < len(comm) && unicode.IsSpace(rune(comm[j])); j++ {
-		}
+		j = skipCommentSpaces(comm, j)
 
 		if j == len(comm) {
 			// empty opt name
@@ -59,31 +61,44 @@ func ParseComment(comm string) (map[string]string, error) {
 
 		// now we are looking at first char of opt value
 		optvalPos := j
-		for j+1 < len(comm) && !unicode.IsSpace(rune(comm[j+1])) && comm[j+1] != ',' {
-			j++
+		optvalEnd := len(comm)
+		firstRune := true
+		for offset, r := range comm[optvalPos:] {
+			if !firstRune && (unicode.IsSpace(r) || r == ',') {
+				optvalEnd = optvalPos + offset
+				break
+			}
+			firstRune = false
 		}
 
-		optvalEnd := j
-
-		optName := comm[i : optargEnd+1]
+		optName := comm[i:optargEnd]
 		if after, ok := strings.CutPrefix(optName, "__spqr__."); ok {
 			optName = "__spqr__" + after
 		}
 
-		opts[optName] = comm[optvalPos : optvalEnd+1]
+		opts[optName] = comm[optvalPos:optvalEnd]
 
-		j++
 		// skip spaces after value
-		for ; j < len(comm) && unicode.IsSpace(rune(comm[j])); j++ {
-		}
+		j = skipCommentSpaces(comm, optvalEnd)
 		if j < len(comm) && comm[j] != ',' {
 			// empty opt name
 			return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid comment format: expected comma after not-last key-value pair")
 		}
 		// skip comma
-		j++
+		if j < len(comm) {
+			j++
+		}
 		i = j
 	}
 
 	return opts, nil
+}
+
+func skipCommentSpaces(comm string, i int) int {
+	for offset, r := range comm[i:] {
+		if !unicode.IsSpace(r) {
+			return i + offset
+		}
+	}
+	return len(comm)
 }
