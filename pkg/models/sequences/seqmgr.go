@@ -2,10 +2,22 @@ package sequences
 
 import (
 	"context"
+	"time"
 
 	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
+
+type RouterSequenceStats struct {
+	SequenceName   string
+	ValuesIssued   uint64
+	RangeFetches   uint64
+	RangeFetchTime time.Duration
+}
+
+type RouterSequenceStatsProvider interface {
+	SequenceStats() []RouterSequenceStats
+}
 
 type SequenceMgr interface {
 	//meta:read

@@ -3,7 +3,9 @@ package planner
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
+	"time"
 
 	"github.com/pg-sharding/spqr/pkg/models/sequences"
 	"github.com/pg-sharding/spqr/qdb"
@@ -16,8 +18,11 @@ type IdentityRouterCache interface {
 }
 
 type CachedIDRange struct {
-	idRange *qdb.SequenceIdRange
-	mu      sync.Mutex
+	idRange        *qdb.SequenceIdRange
+	valuesIssued   uint64
+	rangeFetches   uint64
+	rangeFetchTime time.Duration
+	mu             sync.Mutex
 }
 
 func NewCachedIDRange() CachedIDRange {
@@ -76,16 +81,49 @@ func (irc *IdentityRouterCacheImpl) NextVal(ctx context.Context, sequenceName st
 	rng.mu.Lock()
 	defer rng.mu.Unlock()
 	if nextVal, ok := rng.nextVal(); ok {
+		rng.valuesIssued++
 		return nextVal, nil
 	} else {
+		startedAt := time.Now()
 		if newRange, err := (*irc.mngr).NextRange(ctx, sequenceName, irc.defaultRangeSize); err != nil {
+			rng.rangeFetches++
+			rng.rangeFetchTime += time.Since(startedAt)
 			return 0, err
 		} else {
+			rng.rangeFetches++
+			rng.rangeFetchTime += time.Since(startedAt)
 			rng.idRange = newRange
 			if nextVal, ok := rng.nextVal(); ok {
+				rng.valuesIssued++
 				return nextVal, nil
 			}
 			return 0, fmt.Errorf("can't get next value from fresh id range! sequence='%s'", sequenceName)
 		}
 	}
+}
+
+func (irc *IdentityRouterCacheImpl) SequenceStats() []sequences.RouterSequenceStats {
+	irc.mu.Lock()
+	ranges := make(map[string]*CachedIDRange, len(irc.cachedIdentities))
+	for name, rng := range irc.cachedIdentities {
+		ranges[name] = rng
+	}
+	irc.mu.Unlock()
+
+	stats := make([]sequences.RouterSequenceStats, 0, len(ranges))
+	for name, rng := range ranges {
+		rng.mu.Lock()
+		stats = append(stats, sequences.RouterSequenceStats{
+			SequenceName:   name,
+			ValuesIssued:   rng.valuesIssued,
+			RangeFetches:   rng.rangeFetches,
+			RangeFetchTime: rng.rangeFetchTime,
+		})
+		rng.mu.Unlock()
+	}
+
+	sort.Slice(stats, func(i, j int) bool {
+		return stats[i].SequenceName < stats[j].SequenceName
+	})
+	return stats
 }

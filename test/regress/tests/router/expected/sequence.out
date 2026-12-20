@@ -116,6 +116,16 @@ NOTICE: dispatch prefetching results from shard sh2
 NOTICE: dispatch prefetching results from shard sh3
 NOTICE: dispatch prefetching results from shard sh4
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+\c spqr-console
+SHOW sequence_stats (sequence_name, values_issued, range_fetches) ORDER BY sequence_name;
+ sequence_name | values_issued | range_fetches 
+---------------+---------------+---------------
+ test2_id      | 3             | 3
+ test3_a       | 3             | 3
+ test_id       | 3             | 3
+(3 rows)
+
+\c regress
 SELECT * FROM test3 /* __spqr__execute_on: sh4 */ ORDER BY 1,2,3;
 NOTICE: send query to shard(s) : sh4
   a  |  b   |  c   

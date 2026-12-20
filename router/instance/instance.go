@@ -220,10 +220,10 @@ func NewRouter(_ context.Context, ns string, maxTxnBatchSize uint16, metricRegis
 
 	var seqMngr sequences.SequenceMgr = lc
 	idRangeSize := config.RouterConfig().IdentityRangeSize
-	var identityMgr planner.IdentityRouterCache = planner.NewIdentityRouterCache(idRangeSize, &seqMngr)
+	identityMgr := planner.NewIdentityRouterCache(idRangeSize, &seqMngr)
 
 	stchan := make(chan struct{})
-	localConsole, err := console.NewLocalInstanceConsole(lc, rr, stchan, writ)
+	localConsole, err := console.NewLocalInstanceConsole(lc, rr, stchan, writ, identityMgr)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to initialize router")
 		return nil, err

@@ -568,6 +568,7 @@ const (
 	UnsupportedStr         = "unsupported"
 	QuantilesStr           = "time_quantiles"
 	SequencesStr           = "sequences"
+	SequenceStatsStr       = "sequence_stats"
 	IsReadOnlyStr          = "is_read_only"
 	TransactionReadOnlyStr = "transaction_read_only"
 	MoveStatsStr           = "move_stats"
