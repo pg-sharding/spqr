@@ -3,6 +3,7 @@ package qrouter_test
 import (
 	"context"
 	"fmt"
+	"sort"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -512,6 +513,11 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 
 			assert.NoError(err, "query %s", tt.query)
 
+			if actual, ok := tmp.(*plan.ScatterPlan); ok {
+				sort.Slice(actual.ExecTargets, func(i, j int) bool {
+					return actual.ExecTargets[i].Name < actual.ExecTargets[j].Name
+				})
+			}
 			assert.Equal(tt.exp, tmp, tt.query)
 		}
 	}
@@ -1663,6 +1669,11 @@ func TestCTE(t *testing.T) {
 			assert.Error(err, "query %s", tt.query)
 		}
 
+		if actual, ok := tmp.(*plan.ScatterPlan); ok {
+			sort.Slice(actual.ExecTargets, func(i, j int) bool {
+				return actual.ExecTargets[i].Name < actual.ExecTargets[j].Name
+			})
+		}
 		assert.Equal(tt.exp, tmp, tt.query)
 	}
 }
