@@ -1861,6 +1861,11 @@ func (q *MemQDB) memqdbExtensions() map[string]memqdbExtension {
 type memqdbCondition func() error
 
 func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, []memqdbCondition, error) {
+	operations, err := normalizeStatements(operations)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	extensions := q.extensions
 	memOperations := make([]Command, 0, len(operations))
 	var conditions []memqdbCondition
