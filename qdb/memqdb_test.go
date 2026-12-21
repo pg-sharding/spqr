@@ -25,9 +25,10 @@ var mockShard = &qdb.Shard{
 	RawHosts: []string{"host1", "host2"},
 }
 var mockKeyRange = &qdb.KeyRange{
-	LowerBound: [][]byte{{1, 2}},
-	ShardID:    mockShard.ID,
-	KeyRangeID: "key_range_id",
+	LowerBound:     [][]byte{{1, 2}},
+	ShardID:        mockShard.ID,
+	KeyRangeID:     "key_range_id",
+	DistributionId: "123",
 }
 var mockRouter = &qdb.Router{
 	Address: "address",
@@ -115,9 +116,10 @@ func TestMemqdbRacing(t *testing.T) {
 
 	methods := []func(){
 		func() {
-			if stmts, err := memqdb.CreateDistribution(ctx, mockDistribution); err == nil {
-				_ = memqdb.ExecNoTransaction(ctx, stmts)
-			}
+			stmts, err := memqdb.CreateDistribution(ctx, mockDistribution)
+			assert.NoError(err)
+			err = memqdb.ExecNoTransaction(ctx, stmts)
+			assert.NoError(err)
 		},
 		func() {
 			if stmts, err := memqdb.CreateKeyRange(ctx, mockKeyRange); err == nil {
