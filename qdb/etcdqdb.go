@@ -2955,6 +2955,11 @@ func (q *EtcdQDB) CurrVal(ctx context.Context, seqName string) (int64, error) {
 }
 
 func packEtcdCommands(operations []QdbStatement) ([]clientv3.Op, []clientv3.Cmp, error) {
+	operations, err := normalizeStatements(operations)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	ops := make([]clientv3.Op, 0, len(operations))
 	conditions := make([]clientv3.Cmp, 0)
 	for _, v := range operations {
