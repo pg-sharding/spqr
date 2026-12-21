@@ -308,6 +308,7 @@ func (q *MemQDB) dropKeyRangeQdbStatements(keyRangeId string) ([]QdbStatement, e
 			WithCondition(ConditionKeyPresent, keyRangeId, "", fmt.Sprintf("key range \"%s\"", keyRangeId)),
 		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapLocks),
 		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapFreq),
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrVersions),
 	}
 	return commands, nil
 }
@@ -324,12 +325,6 @@ func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 // TODO : unit tests
 func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
-
-	if len(keyRange.DistributionId) > 0 && keyRange.DistributionId != "default" {
-		if _, ok := q.State.Distributions[keyRange.DistributionId]; !ok {
-			return nil, spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, fmt.Sprintf("no such distribution %s", keyRange.DistributionId))
-		}
-	}
 
 	commands, err := q.createKeyRangeQdbStatements(keyRange)
 	if err != nil {
@@ -947,10 +942,14 @@ func (q *MemQDB) ListReferenceRelations(_ context.Context) ([]*ReferenceRelation
 // TODO : unit tests
 func (q *MemQDB) CreateDistribution(_ context.Context, distribution *Distribution) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Interface("distribution", distribution).Msg("memqdb: add distribution")
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	commands := make([]QdbStatement, 0, len(distribution.Relations)+1)
-	commands = append(commands, NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions))
+	commands = append(commands,
+		NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions).
+			WithCondition(ConditionKeyAbsent, distribution.ID, "", fmt.Sprintf("distribution \"%s\"", distribution.ID)),
+	)
 	for _, r := range distribution.Relations {
-		q.State.RelationDistribution[r.Name] = distribution.ID
 		commands = append(commands, NewQdbStatementExt(CmdPut, r.Name, distribution.ID, MapRelationDistribution))
 	}
 	return commands, nil

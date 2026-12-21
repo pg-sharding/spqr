@@ -1461,7 +1461,7 @@ func (q *EtcdQDB) ListReferenceRelations(ctx context.Context) ([]*ReferenceRelat
 // TODO : unit tests
 func (q *EtcdQDB) CreateDistribution(ctx context.Context, distribution *Distribution) ([]QdbStatement, error) {
 	statements, err := q.putDistribution(ctx, distribution,
-		NewQdbCondition(ConditionKeyAbsent, distribution.ID, "", fmt.Sprintf("distribution \"%s\" already presents", distribution.ID)),
+		NewQdbCondition(ConditionKeyAbsent, distributionNodePath(distribution.ID), "", fmt.Sprintf("distribution \"%s\"", distribution.ID)),
 	)
 	if err != nil {
 		return nil, err
