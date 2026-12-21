@@ -7007,6 +7007,67 @@ func TestSimpleInTheMiddleOfExtended(t *testing.T) {
 	protoTestRunner(t, frontend, tt)
 }
 
+func TestSimpleExecutePreparedStatementXproto(t *testing.T) {
+	frontend, conn, err := bootstrapConnection(t)
+	assert.NoError(t, err, "startup failed")
+
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	response := []pgproto3.BackendMessage{
+		&pgproto3.CloseComplete{},
+		&pgproto3.ParseComplete{},
+	}
+	if !isPurePGTesting() {
+		response = append(response,
+			&pgproto3.BindComplete{},
+			&pgproto3.ParameterDescription{ParameterOIDs: []uint32{}},
+		)
+	}
+	response = append(response,
+		&pgproto3.RowDescription{
+			Fields: []pgproto3.FieldDescription{
+				{
+					Name:                 []byte("?column?"),
+					TableOID:             0,
+					TableAttributeNumber: 0,
+					DataTypeOID:          23,
+					DataTypeSize:         4,
+					TypeModifier:         -1,
+					Format:               0,
+				},
+			},
+		},
+		&pgproto3.DataRow{
+			Values: [][]byte{[]byte("1")},
+		},
+		&pgproto3.CommandComplete{
+			CommandTag: []byte("SELECT 1"),
+		},
+		&pgproto3.ReadyForQuery{
+			TxStatus: byte(txstatus.TXIDLE),
+		},
+	)
+
+	protoTestRunner(t, frontend, []MessageGroup{{
+		Request: []pgproto3.FrontendMessage{
+			&pgproto3.Close{
+				Name:       "p",
+				ObjectType: 'S',
+			},
+			&pgproto3.Parse{
+				Name:  "p",
+				Query: "select 1",
+			},
+			&pgproto3.Query{
+				String: "execute p",
+			},
+		},
+		Response: response,
+	}})
+}
+
 func TestPrepStmtPartialDeploy(t *testing.T) {
 
 	frontend, conn, err := bootstrapConnection(t)
