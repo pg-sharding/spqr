@@ -26,11 +26,11 @@ func TestPackMemqdbCommands(t *testing.T) {
 	distribution2 := NewDistribution("ds2", []string{ColumnTypeInteger})
 	t.Run("test happy path pack commands", func(_ *testing.T) {
 		commands := []QdbStatement{
-			{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
-			{CmdType: CmdPut, Key: relation.Name, Value: distribution1.ID, Extension: MapRelationDistribution},
-			{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
+			{Cmd: QdbCmd{Type: CmdPut, Key: distribution1.ID, Value: distribution1}, Extension: MapDistributions},
+			{Cmd: QdbCmd{Type: CmdPut, Key: relation.Name, Value: distribution1.ID}, Extension: MapRelationDistribution},
+			{Cmd: QdbCmd{Type: CmdPut, Key: distribution2.ID, Value: distribution2}, Extension: MapDistributions},
 		}
-		actual, err := memqdb.packMemqdbCommands(commands)
+		actual, _, err := memqdb.packMemqdbCommands(commands)
 		is.NoError(err)
 		expected := []Command{
 			NewUpdateCommand(memqdb.State.Distributions, distribution1.ID, distribution1),
@@ -41,12 +41,33 @@ func TestPackMemqdbCommands(t *testing.T) {
 	})
 	t.Run("fail: invalid extension", func(_ *testing.T) {
 		commands := []QdbStatement{
-			{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
-			{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: "testMap1"},
+			{Cmd: QdbCmd{Type: CmdPut, Key: distribution1.ID, Value: distribution1}, Extension: MapDistributions},
+			{Cmd: QdbCmd{Type: CmdPut, Key: distribution2.ID, Value: distribution2}, Extension: "testMap1"},
 		}
-		_, err := memqdb.packMemqdbCommands(commands)
+		_, _, err := memqdb.packMemqdbCommands(commands)
 		is.EqualError(err, "not implemented for transaction memqdb part testMap1")
 	})
+}
+
+func TestPackMemqdbConditions(t *testing.T) {
+	is := assert.New(t)
+	q, err := NewMemQDB("")
+	is.NoError(err)
+
+	put := QdbStatement{Cmd: QdbCmd{Type: CmdPut, Key: "r1", Value: "ds1"}, Extension: MapRelationDistribution}
+	_, conditions, err := q.packMemqdbCommands([]QdbStatement{
+		put.WithCondition(ConditionKeyAbsent, "r1", nil, "test").WithCondition(ConditionKeyPresent, "r2", nil, "test2"),
+	})
+	is.NoError(err)
+	if !is.Len(conditions, 2) {
+		return
+	}
+	is.NoError(conditions[0]())
+	is.Error(conditions[1]())
+	q.State.RelationDistribution["r1"] = "ds1"
+	q.State.RelationDistribution["r2"] = "ds1"
+	is.Error(conditions[0]())
+	is.NoError(conditions[1]())
 }
 
 func TestMemQdbTransactions(t *testing.T) {
@@ -87,8 +108,8 @@ func TestMemQdbTransactions(t *testing.T) {
 			memqdb, err := NewMemQDB("")
 			is.NoError(err)
 			commands := []QdbStatement{
-				{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
-				{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution1.ID, Value: distribution1}, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution2.ID, Value: distribution2}, Extension: MapDistributions},
 			}
 			err = memqdb.ExecNoTransaction(ctx, commands)
 			is.NoError(err)
@@ -100,14 +121,14 @@ func TestMemQdbTransactions(t *testing.T) {
 			memqdb, err := NewMemQDB("")
 			is.NoError(err)
 			commands := []QdbStatement{
-				{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
-				{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution1.ID, Value: distribution1}, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution2.ID, Value: distribution2}, Extension: MapDistributions},
 			}
 			err = memqdb.ExecNoTransaction(ctx, commands)
 			is.NoError(err)
 
 			commands = []QdbStatement{
-				{CmdType: CmdPut, Key: distribution3.ID, Value: distribution3, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution3.ID, Value: distribution3}, Extension: MapDistributions},
 			}
 			err = memqdb.ExecNoTransaction(ctx, commands)
 			is.NoError(err)
@@ -126,8 +147,8 @@ func TestMemQdbTransactions(t *testing.T) {
 			err = memqdb.BeginTransaction(ctx, tran)
 			is.NoError(err)
 			commands := []QdbStatement{
-				{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
-				{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution1.ID, Value: distribution1}, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution2.ID, Value: distribution2}, Extension: MapDistributions},
 			}
 			err = tran.Append(commands)
 			is.NoError(err)
@@ -145,8 +166,8 @@ func TestMemQdbTransactions(t *testing.T) {
 			err = memqdb.BeginTransaction(ctx, tran1)
 			is.NoError(err)
 			commands := []QdbStatement{
-				{CmdType: CmdPut, Key: distribution1.ID, Value: distribution1, Extension: MapDistributions},
-				{CmdType: CmdPut, Key: distribution2.ID, Value: distribution2, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution1.ID, Value: distribution1}, Extension: MapDistributions},
+				{Cmd: QdbCmd{Type: CmdPut, Key: distribution2.ID, Value: distribution2}, Extension: MapDistributions},
 			}
 			err = tran1.Append(commands)
 			is.NoError(err)
@@ -191,27 +212,20 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     keyRangeToInternal(keyRange),
-				Extension: "Krs",
+				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
+				Extension:  "Krs",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     false,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: false},
 				Extension: "Locks",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     false,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: false},
 				Extension: "Freq",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     1,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: 1},
 				Extension: MapKrVersions,
 			},
 		}
@@ -232,27 +246,20 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     keyRangeToInternal(keyRange),
-				Extension: "Krs",
+				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
+				Extension:  "Krs",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     false,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: false},
 				Extension: "Locks",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     false,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: false},
 				Extension: "Freq",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     1,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: 1},
 				Extension: MapKrVersions,
 			},
 		}
@@ -274,27 +281,21 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     keyRangeToInternal(keyRange),
-				Extension: "Krs",
+
+				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
+				Extension:  "Krs",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     true,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: true},
 				Extension: "Locks",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     true,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: true},
 				Extension: "Freq",
 			},
 			{
-				CmdType:   CmdPut,
-				Key:       "krid1",
-				Value:     1,
+				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: 1},
 				Extension: MapKrVersions,
 			},
 		}
@@ -311,21 +312,16 @@ func TestDropKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				CmdType:   CmdDelete,
-				Key:       "testKr",
-				Value:     "",
-				Extension: "Krs",
+				Cmd:        QdbCmd{Type: CmdDelete, Key: "testKr", Value: ""},
+				Conditions: []QdbCondition{{Key: "testKr", Value: "", Type: ConditionKeyPresent, Subject: "key range \"testKr\""}},
+				Extension:  "Krs",
 			},
 			{
-				CmdType:   CmdDelete,
-				Key:       "testKr",
-				Value:     "",
+				Cmd:       QdbCmd{Type: CmdDelete, Key: "testKr", Value: ""},
 				Extension: "Locks",
 			},
 			{
-				CmdType:   CmdDelete,
-				Key:       "testKr",
-				Value:     "",
+				Cmd:       QdbCmd{Type: CmdDelete, Key: "testKr", Value: ""},
 				Extension: "Freq",
 			},
 		}

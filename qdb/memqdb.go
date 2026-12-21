@@ -312,59 +312,31 @@ func (q *MemQDB) DeleteKeyRangeMove(_ context.Context, _ string, _ bool) error {
 // ==============================================================================
 
 func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
-	commands := make([]QdbStatement, 4)
-	if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs); err != nil {
-		return nil, err
-	} else {
-		commands[0] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapLocks); err != nil {
-			return nil, err
-		}
-		commands[1] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapFreq); err != nil {
-			return nil, err
-		}
-		commands[2] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions); err != nil {
-			return nil, err
-		}
-		commands[3] = *cmd
+	commands := []QdbStatement{
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs).
+			WithCondition(ConditionKeyAbsent, keyRange.KeyRangeID, "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapLocks),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapFreq),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions),
 	}
 	return commands, nil
 }
 
 func (q *MemQDB) dropKeyRangeQdbStatements(keyRangeId string) ([]QdbStatement, error) {
-	commands := make([]QdbStatement, 3)
-
-	cmd, err := NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrs)
-	if err != nil {
-		return nil, err
+	commands := []QdbStatement{
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrs).
+			WithCondition(ConditionKeyPresent, keyRangeId, "", fmt.Sprintf("key range \"%s\"", keyRangeId)),
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapLocks),
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapFreq),
 	}
-	commands[0] = *cmd
-	cmd, err = NewQdbStatementExt(CmdDelete, keyRangeId, "", MapLocks)
-	if err != nil {
-		return nil, err
-	}
-	commands[1] = *cmd
-	cmd, err = NewQdbStatementExt(CmdDelete, keyRangeId, "", MapFreq)
-	if err != nil {
-		return nil, err
-	}
-	commands[2] = *cmd
 	return commands, nil
 }
 
 func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
-	commands := make([]QdbStatement, 2)
-	if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs); err != nil {
-		return nil, err
-	} else {
-		commands[0] = *cmd
-	}
-	if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Version+1, MapKrVersions); err != nil {
-		return nil, err
-	} else {
-		commands[1] = *cmd
+	commands := []QdbStatement{
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs).
+			WithCondition(ConditionKeyPresent, keyRange.KeyRangeID, "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Version+1, MapKrVersions),
 	}
 	return commands, nil
 }
@@ -973,21 +945,12 @@ func (q *MemQDB) CreateDistribution(_ context.Context, distribution *Distributio
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	commands := make([]QdbStatement, 0, len(distribution.Relations)+1)
+	commands = append(commands, NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions))
 	for _, r := range distribution.Relations {
 		q.State.RelationDistribution[r.Name] = distribution.ID
-		if cmd, err := NewQdbStatementExt(CmdPut, r.Name, distribution.ID, MapRelationDistribution); err != nil {
-			return nil, err
-		} else {
-			commands = append(commands, *cmd)
-		}
+		commands = append(commands, NewQdbStatementExt(CmdPut, r.Name, distribution.ID, MapRelationDistribution))
 	}
-
-	if cmd, err := NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions); err != nil {
-		return nil, err
-	} else {
-		commands = append(commands, *cmd)
-		return commands, nil
-	}
+	return commands, nil
 }
 
 // TODO : unit tests
@@ -1688,15 +1651,10 @@ func (q *MemQDB) GetAllTaskGroupStatuses(_ context.Context) (map[string]*TaskGro
 // ==============================================================================
 
 func (q *MemQDB) createSequenceQdbStatements(seqName string, initialValue int64) ([]QdbStatement, error) {
-	cmd1, err := NewQdbStatementExt(CmdPut, seqName, true, MapSequences)
-	if err != nil {
-		return nil, err
-	}
-	cmd2, err := NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues)
-	if err != nil {
-		return nil, err
-	}
-	return []QdbStatement{*cmd1, *cmd2}, nil
+	cmd1 := NewQdbStatementExt(CmdPut, seqName, true, MapSequences).
+		WithCondition(ConditionKeyAbsent, seqName, true, fmt.Sprintf("sequence \"%s\"", seqName))
+	cmd2 := NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues)
+	return []QdbStatement{cmd1, cmd2}, nil
 }
 
 func (q *MemQDB) CreateSequence(_ context.Context, seqName string, initialValue int64) ([]QdbStatement, error) {
@@ -1835,6 +1793,7 @@ func (q *MemQDB) CurrVal(_ context.Context, seqName string) (int64, error) {
 }
 
 type memqdbExtension interface {
+	lookup(key string) (any, bool)
 	delete(key string) Command
 	put(key string, value any) (Command, error)
 }
@@ -1846,6 +1805,11 @@ type memMap[T any] struct {
 
 func typedMap[T any](m func() map[string]T, decode func(any) (T, error)) memqdbExtension {
 	return memMap[T]{m: m, decode: decode}
+}
+
+func (e memMap[T]) lookup(key string) (any, bool) {
+	value, ok := e.m()[key]
+	return value, ok
 }
 
 func (e memMap[T]) delete(key string) Command {
@@ -1894,38 +1858,73 @@ func (q *MemQDB) memqdbExtensions() map[string]memqdbExtension {
 	}
 }
 
-func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, error) {
+type memqdbCondition func() error
+
+func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, []memqdbCondition, error) {
 	extensions := q.extensions
 	memOperations := make([]Command, 0, len(operations))
+	var conditions []memqdbCondition
 	for _, stmt := range operations {
 		ext, ok := extensions[stmt.Extension]
 		if !ok {
-			return nil, fmt.Errorf("not implemented for transaction memqdb part %s", stmt.Extension)
+			return nil, nil, fmt.Errorf("not implemented for transaction memqdb part %s", stmt.Extension)
 		}
-		switch stmt.CmdType {
-		case CmdDelete:
-			memOperations = append(memOperations, ext.delete(stmt.Key))
-		case CmdPut:
-			cmd, err := ext.put(stmt.Key, stmt.Value)
+		cmd, err := qdbCmdToMem(stmt.Cmd, ext)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, cond := range stmt.Conditions {
+			check, err := checkMemqdbCondition(cond, ext)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			memOperations = append(memOperations, cmd)
-		default:
-			return nil, fmt.Errorf("unsupported memqdb cmd %d", stmt.CmdType)
+			conditions = append(conditions, check)
 		}
+		memOperations = append(memOperations, cmd)
 	}
-	return memOperations, nil
+	return memOperations, conditions, nil
+}
+
+func qdbCmdToMem(cmd QdbCmd, ext memqdbExtension) (Command, error) {
+	switch cmd.Type {
+	case CmdDelete:
+		return ext.delete(cmd.Key), nil
+	case CmdPut:
+		return ext.put(cmd.Key, cmd.Value)
+	default:
+		return nil, fmt.Errorf("unsupported memqdb cmd %d", cmd.Type)
+	}
+}
+
+func checkMemqdbCondition(cond QdbCondition, ext memqdbExtension) (memqdbCondition, error) {
+	switch cond.Type {
+	case ConditionKeyAbsent:
+		return func() error {
+			if _, exists := ext.lookup(cond.Key); exists {
+				return cond.failureError()
+			}
+			return nil
+		}, nil
+	case ConditionKeyPresent:
+		return func() error {
+			if _, exists := ext.lookup(cond.Key); !exists {
+				return cond.failureError()
+			}
+			return nil
+		}, nil
+	default:
+		return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d", cond.Type)
+	}
 }
 
 func (q *MemQDB) ExecNoTransaction(_ context.Context, operations []QdbStatement) error {
 	spqrlog.Zero.Debug().Msg("memqdb: exec chunk commands without transaction")
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if memOperations, err := q.packMemqdbCommands(operations); err != nil {
+	if memOperations, conditions, err := q.packMemqdbCommands(operations); err != nil {
 		return err
 	} else {
-		return ExecuteCommands(q.DumpState, memOperations...)
+		return ExecuteCommandsWithConditions(q.DumpState, conditions, memOperations...)
 	}
 }
 
@@ -1943,11 +1942,11 @@ func (q *MemQDB) CommitTransaction(_ context.Context, transaction *QdbTransactio
 	if transaction.Id() != q.activeTransaction {
 		return fmt.Errorf("transaction '%s' can't be committed", transaction.Id())
 	}
-	if memOperations, err := q.packMemqdbCommands(transaction.commands); err != nil {
+	memOperations, conditions, err := q.packMemqdbCommands(transaction.commands)
+	if err != nil {
 		return err
-	} else {
-		return ExecuteCommands(q.DumpState, memOperations...)
 	}
+	return ExecuteCommandsWithConditions(q.DumpState, conditions, memOperations...)
 }
 
 func (q *MemQDB) BeginTransaction(_ context.Context, transaction *QdbTransaction) error {

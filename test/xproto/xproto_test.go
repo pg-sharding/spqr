@@ -7146,6 +7146,42 @@ func TestPrepStmtPartialDeploy(t *testing.T) {
 	protoTestRunner(t, frontend, tt)
 }
 
+func TestPendingBeginTrailingComment(t *testing.T) {
+	frontend, conn, err := bootstrapConnection(t)
+	require.NoError(t, err, "startup failed")
+	defer func() { _ = conn.Close() }()
+	require.NoError(t, conn.SetDeadline(time.Now().Add(30*time.Second)))
+
+	protoTestRunner(t, frontend, []MessageGroup{
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN -- trailing comment"},
+				&pgproto3.Query{String: "SELECT 42 AS n"},
+				&pgproto3.Query{String: "ROLLBACK"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("n"),
+							DataTypeOID:  catalog.INT4OID,
+							DataTypeSize: 4,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{Values: [][]byte{[]byte("42")}},
+				&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+	})
+}
+
 func TestSimpleBeginWithExtendedQueries(t *testing.T) {
 	frontend, conn, err := bootstrapConnection(t)
 	assert.NoError(t, err, "startup failed")

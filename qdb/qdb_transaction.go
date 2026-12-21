@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 )
 
 const (
@@ -11,30 +12,61 @@ const (
 	CmdDelete
 )
 
+const (
+	ConditionKeyAbsent = iota
+	ConditionKeyPresent
+	ConditionKeyEqual
+)
+
 const DefaultMaxTxnSize uint16 = 128 // like ETCD max-txn-ops default value
 
+type QdbCmd struct {
+	Type  int32
+	Key   string
+	Value any
+}
+
+type QdbCondition struct {
+	Key   string
+	Value any
+	Type  int32
+
+	Subject string
+}
+
+func (cond QdbCondition) failureError() error {
+	switch cond.Type {
+	case ConditionKeyAbsent:
+		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "%s already exists", cond.Subject)
+	case ConditionKeyPresent:
+		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "%s not found", cond.Subject)
+	case ConditionKeyEqual:
+		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "%s not equal to \"%s\"", cond.Subject, cond.Value)
+	default:
+		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d for key %q", cond.Type, cond.Key)
+	}
+}
+
 type QdbStatement struct {
-	CmdType int32
-	Key     string
-	Value   any
+	Cmd        QdbCmd
+	Conditions []QdbCondition
 	// for case when qdb have more than one KV-storage
 	Extension string
 }
 
-func NewQdbStatement(cmdType int32, key string, value any) (*QdbStatement, error) {
-	if cmdType != CmdPut && cmdType != CmdDelete {
-		return nil, fmt.Errorf("unknown type of QdbStatement: %d", cmdType)
-	}
-	return &QdbStatement{CmdType: cmdType, Key: key, Value: value}, nil
+func (stmt QdbStatement) WithCondition(condType int32, key string, value any, subject string) QdbStatement {
+	stmt.Conditions = append(stmt.Conditions, QdbCondition{Type: condType, Key: key, Value: value, Subject: subject})
+	return stmt
 }
 
-func NewQdbStatementExt(cmdType int32, key string, value any, extension string) (*QdbStatement, error) {
-	if stmt, err := NewQdbStatement(cmdType, key, value); err != nil {
-		return nil, err
-	} else {
-		stmt.Extension = extension
-		return stmt, nil
-	}
+func NewQdbStatement(cmdType int32, key string, value any) QdbStatement {
+	return QdbStatement{Cmd: QdbCmd{Type: cmdType, Key: key, Value: value}}
+}
+
+func NewQdbStatementExt(cmdType int32, key string, value any, extension string) QdbStatement {
+	stmt := NewQdbStatement(cmdType, key, value)
+	stmt.Extension = extension
+	return stmt
 }
 
 type QdbTransaction struct {

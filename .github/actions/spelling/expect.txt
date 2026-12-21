@@ -233,6 +233,10 @@ idxs
 IExecute
 ijojooji
 IKill
+indisprimary
+indisunique
+indkey
+indrelid
 inds
 initdb
 initsql
@@ -321,6 +325,7 @@ mempg
 mempgqdb
 memqdb
 metadb
+Minimality
 mintlify
 misrouting
 mmgr
@@ -682,6 +687,7 @@ Volkov
 wal
 walreceiver
 Warningf
+websites
 workloadlog
 workloadreplay
 worldmock

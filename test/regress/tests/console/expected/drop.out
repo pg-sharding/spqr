@@ -115,6 +115,13 @@ DROP KEY RANGE IF EXISTS krid1;
  krid1
 (1 row)
 
+SHOW key_ranges;
+ key_range_id | shard_id | distribution_id | lower_bound | locked 
+--------------+----------+-----------------+-------------+--------
+(0 rows)
+
+DROP KEY RANGE krid1;
+ERROR:  key range "krid1" not found
 ALTER DISTRIBUTION ds1 DETACH RELATION IF EXISTS rel;
     detach relation     
 ------------------------

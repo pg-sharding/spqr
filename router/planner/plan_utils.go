@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/pg-sharding/lyx/lyx"
+	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/meta"
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
@@ -427,6 +428,9 @@ func SelectRandomDispatchPlan(routes []kr.ShardKey) (*plan.ShardDispatchPlan, er
 	}
 
 	r := routes[rand.Int()%len(routes)]
+	if config.RouterConfig().Qr.ExperimentalUnrandomShardDispatch {
+		r = routes[0]
+	}
 	return &plan.ShardDispatchPlan{
 		ExecTarget: r,
 	}, nil
