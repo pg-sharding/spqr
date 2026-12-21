@@ -2327,9 +2327,25 @@ func ProcessShow(ctx context.Context,
 	stmt *spqrparser.Show,
 	mngr EntityMgr,
 	ci connmgr.ConnectionMgr, ro bool) (*tupleslot.TupleTableSlot, error) {
+	return processShow(ctx, stmt, mngr, ci, ro, nil)
+}
+
+func ProcessShowWithSequenceStats(ctx context.Context,
+	stmt *spqrparser.Show,
+	mngr EntityMgr,
+	ci connmgr.ConnectionMgr, ro bool,
+	sequenceStats sequences.RouterSequenceStatsProvider) (*tupleslot.TupleTableSlot, error) {
+	return processShow(ctx, stmt, mngr, ci, ro, sequenceStats)
+}
+
+func processShow(ctx context.Context,
+	stmt *spqrparser.Show,
+	mngr EntityMgr,
+	ci connmgr.ConnectionMgr, ro bool,
+	sequenceStats sequences.RouterSequenceStatsProvider) (*tupleslot.TupleTableSlot, error) {
 	spqrlog.Zero.Trace().Str("cmd", stmt.Cmd).Msg("process virtual show statement")
 
-	tts, err := processShowInner(ctx, stmt, mngr, ci, ro)
+	tts, err := processShowInner(ctx, stmt, mngr, ci, ro, sequenceStats)
 	if err != nil {
 		return nil, err
 	}
@@ -2341,7 +2357,8 @@ func ProcessShow(ctx context.Context,
 func processShowInner(ctx context.Context,
 	stmt *spqrparser.Show,
 	mngr EntityMgr,
-	ci connmgr.ConnectionMgr, ro bool) (*tupleslot.TupleTableSlot, error) {
+	ci connmgr.ConnectionMgr, ro bool,
+	sequenceStats sequences.RouterSequenceStatsProvider) (*tupleslot.TupleTableSlot, error) {
 
 	switch stmt.Cmd {
 	case spqrparser.RoutersStr:
@@ -2493,6 +2510,22 @@ func processShowInner(ctx context.Context,
 			tts.WriteDataRow(seq, fmt.Sprintf("%d", sequenceVals[i]))
 		}
 
+		return tts, nil
+	case spqrparser.SequenceStatsStr:
+		if sequenceStats == nil {
+			return nil, fmt.Errorf("sequence statistics are unavailable")
+		}
+		tts := &tupleslot.TupleTableSlot{
+			Desc: engine.GetVPHeader("sequence_name", "values_issued", "range_fetches", "range_fetch_time_total"),
+		}
+		for _, stats := range sequenceStats.SequenceStats() {
+			tts.WriteDataRow(
+				stats.SequenceName,
+				strconv.FormatUint(stats.ValuesIssued, 10),
+				strconv.FormatUint(stats.RangeFetches, 10),
+				stats.RangeFetchTime.String(),
+			)
+		}
 		return tts, nil
 	case spqrparser.TransactionReadOnlyStr:
 		tts := &tupleslot.TupleTableSlot{

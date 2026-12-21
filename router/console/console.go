@@ -11,6 +11,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/coord"
 	"github.com/pg-sharding/spqr/pkg/meta"
+	"github.com/pg-sharding/spqr/pkg/models/sequences"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/pkg/txstatus"
@@ -41,10 +42,11 @@ type Console interface {
 }
 
 type LocalInstanceConsole struct {
-	entityMgr meta.EntityMgr
-	rrouter   rulerouter.RuleRouter
-	qlogger   qlog.Qlog
-	writer    workloadlog.WorkloadLog
+	entityMgr     meta.EntityMgr
+	rrouter       rulerouter.RuleRouter
+	qlogger       qlog.Qlog
+	writer        workloadlog.WorkloadLog
+	sequenceStats sequences.RouterSequenceStatsProvider
 
 	displayGreeting bool
 
@@ -61,13 +63,15 @@ func NewLocalInstanceConsole(
 	mgr meta.EntityMgr,
 	rrouter rulerouter.RuleRouter,
 	stchan chan struct{},
-	writer workloadlog.WorkloadLog) (Console, error) { // add writer class
+	writer workloadlog.WorkloadLog,
+	sequenceStats sequences.RouterSequenceStatsProvider) (Console, error) {
 	return &LocalInstanceConsole{
 		entityMgr:       mgr,
 		rrouter:         rrouter,
 		qlogger:         qlogprovider.NewLocalQlog(),
 		stchan:          stchan,
 		writer:          writer,
+		sequenceStats:   sequenceStats,
 		displayGreeting: config.RouterConfig().DisplayGreeting,
 	}, nil
 }
@@ -162,6 +166,16 @@ func (l *LocalInstanceConsole) ExecuteMetadataQuery(
 	// when inside a tx
 	if !sess.IsInTx() {
 		sess.SetMgr(mgr)
+	}
+	if stmt, ok := tstmt.(*spqrparser.Show); ok && stmt.Cmd == spqrparser.SequenceStatsStr {
+		if err := gc.CheckGrants(catalog.RoleReader, rc.Rule()); err != nil {
+			return cli.ReportError(err)
+		}
+		tts, err := meta.ProcessShowWithSequenceStats(ctx, stmt, mgr, nil, false, l.sequenceStats)
+		if err != nil {
+			return cli.ReportError(err)
+		}
+		return cli.ReplyTTS(tts)
 	}
 
 	tts, err := meta.ProcMetadataCommand(ctx, tstmt, sess, l.rrouter, rc.Rule(), l.writer, false, rc)
