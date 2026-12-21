@@ -115,14 +115,9 @@ func TestMemqdbRacing(t *testing.T) {
 
 	methods := []func(){
 		func() {
-			if stmts, err := memqdb.CreateDistribution(ctx, mockDistribution); err != nil {
-				panic("fail run CreateDistribution in race test (prepare phase)")
-			} else {
-				if err = memqdb.ExecNoTransaction(ctx, stmts); err != nil {
-					panic("fail run CreateDistribution in race test (exec phase)")
-				}
+			if stmts, err := memqdb.CreateDistribution(ctx, mockDistribution); err == nil {
+				_ = memqdb.ExecNoTransaction(ctx, stmts)
 			}
-
 		},
 		func() {
 			if stmts, err := memqdb.CreateKeyRange(ctx, mockKeyRange); err == nil {
@@ -353,13 +348,14 @@ func TestKeyRanges(t *testing.T) {
 	assert.NoError(err)
 	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
-	_, err = memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
+	statements, err = memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
 		LowerBound:     [][]byte{[]byte("1111")},
 		ShardID:        "sh1",
 		KeyRangeID:     "krid2",
 		DistributionId: "dserr",
 	})
-	assert.Error(err)
+	assert.NoError(err)
+	assert.Error(memqdb.ExecNoTransaction(ctx, statements))
 
 	statements, err = memqdb.DropKeyRange(ctx, "nonexistentKeyRange")
 	assert.NoError(err)

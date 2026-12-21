@@ -308,7 +308,6 @@ func (q *MemQDB) dropKeyRangeQdbStatements(keyRangeId string) ([]QdbStatement, e
 			WithCondition(ConditionKeyPresent, keyRangeId, "", fmt.Sprintf("key range \"%s\"", keyRangeId)),
 		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapLocks),
 		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapFreq),
-		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrVersions),
 	}
 	return commands, nil
 }
