@@ -148,27 +148,12 @@ func sliceDescribePortal(serv server.Server, portalDesc *pgproto3.Describe, bind
 		return nil, err
 	}
 
-	if bind.DestinationPortal == "" {
-		if err := serv.SendShard(portalClose, shkey); err != nil {
-			return nil, err
-		}
-	} else {
-		if err := serv.SendShard(&pgproto3.Close{
-			ObjectType: 'P',
-			Name:       bind.DestinationPortal,
-		}, shkey); err != nil {
-			return nil, err
-		}
-	}
-
-	if err := serv.SendShard(pgsync, shkey); err != nil {
+	if err := serv.SendShard(pgflush, shkey); err != nil {
 		return nil, err
 	}
 
 	rd := &PortalDesc{}
-	var saveCloseComplete *pgproto3.CloseComplete
 
-recvLoop:
 	for {
 		// https://www.postgresql.org/docs/current/protocol-flow.html
 
@@ -179,27 +164,18 @@ recvLoop:
 		switch q := msg.(type) {
 		case *pgproto3.BindComplete:
 			// that's ok
-		case *pgproto3.ReadyForQuery:
-			break recvLoop
 		case *pgproto3.ErrorResponse:
 			return nil, fmt.Errorf("error describing slice portal: \"%s\"", q.Message)
 		case *pgproto3.NoData:
 			rd.nodata = pgNoData
-		case *pgproto3.CloseComplete:
-			saveCloseComplete = q
-
+			return rd, nil
 		case *pgproto3.RowDescription:
 			rd.rd = &pgproto3.RowDescription{
 				Fields: xproto.CopyFieldDescriptions(q.Fields),
 			}
+			return rd, nil
 		default:
 			return nil, fmt.Errorf("received unexpected message type %T", msg)
 		}
 	}
-
-	if saveCloseComplete == nil {
-		return nil, fmt.Errorf("portal was not closed after describe")
-	}
-
-	return rd, nil
 }

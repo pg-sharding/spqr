@@ -569,10 +569,6 @@ var (
 	pgflush  = &pgproto3.Flush{}
 	pgNoData = &pgproto3.NoData{}
 
-	portalClose = &pgproto3.Close{
-		ObjectType: 'P',
-	}
-
 	emptyExecFunc = func(uint32) error {
 		return nil
 	}
