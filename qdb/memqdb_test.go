@@ -118,7 +118,6 @@ func TestMemqdbRacing(t *testing.T) {
 		func() {
 			stmts, err := memqdb.CreateDistribution(ctx, mockDistribution)
 			assert.NoError(err)
-			err = memqdb.ExecNoTransaction(ctx, stmts)
 			if err := memqdb.ExecNoTransaction(ctx, stmts); err != nil {
 				assert.EqualError(err, `distribution "123" already exists`)
 			}
