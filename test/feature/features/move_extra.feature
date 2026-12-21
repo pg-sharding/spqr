@@ -103,6 +103,7 @@ Feature: Move test (customizable)
     Given cluster environment is
     """
     COORDINATOR_CONFIG=/spqr/test/feature/conf/coordinator_qdb_shards.yaml
+    COORDINATOR_CONFIG_2=/spqr/test/feature/conf/coordinator_qdb_shards.yaml
     """
     Given cluster is up and running
     And host "coordinator2" is stopped
@@ -143,9 +144,9 @@ Feature: Move test (customizable)
     SELECT count(*) FROM xMove
     """
     Then command return code should be "0"
-    And SQL result should match regexp
+    And SQL result should match json_exactly
     """
-    0
+    {"count":0}
     """
     When I run SQL on host "shard2"
     """
@@ -154,7 +155,7 @@ Feature: Move test (customizable)
     Then command return code should be "0"
     And SQL result should match regexp
     """
-    1000
+    {"count":1000}
     """
     When I run SQL on host "coordinator"
     """

@@ -101,7 +101,10 @@ func GetShardsData(ctx context.Context, mgr topology.ShardsMgr) (map[string]*con
 			return shards.ShardsData, nil
 		}
 		shards, err = config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
-		return shards.ShardsData, err
+		if err != nil {
+			return nil, err
+		}
+		return shards.ShardsData, nil
 	}
 	mgrShards, err := mgr.ListShards(ctx)
 	if err != nil {
@@ -119,7 +122,7 @@ func GetShardsData(ctx context.Context, mgr topology.ShardsMgr) (map[string]*con
 					return nil, err
 				}
 				sc.Hosts = append(sc.Hosts, host.Address)
-			case "dbname":
+			case "dbname", "db":
 				sc.DB = val
 			case "user":
 				sc.User = val
@@ -241,6 +244,11 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 		return err
 	}
 
+	shardsData, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
+	}
+
 	for tx != nil {
 
 		spqrlog.Zero.Info().Time("time", time.Now()).Str("key range id", krg.ID).Str("tx status", string(tx.Status)).Msg("Move keys iteration")
@@ -269,7 +277,7 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 				return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "cannot copy data because key range \"%s\" is not locked", krg.ID).Hint("possible incorrect move task group recovery")
 			}
 			// copy data of key range to receiving shard
-			if err = copyData(ctx, mgr, from, to, fromId, toId, krg, ds, upperBound, icpCH); err != nil {
+			if err = copyData(ctx, shardsData, from, to, fromId, toId, krg, ds, upperBound, icpCH); err != nil {
 				return err
 			}
 			if config.CoordinatorConfig().EnableICP {
@@ -519,7 +527,7 @@ func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelat
 			}
 		case qdb.AwaitedPIDs:
 			// copy data of key range to receiving shard
-			if err = copyReferenceRelationData(ctx, mgr, from, to, fromId, toId, rel); err != nil {
+			if err = copyReferenceRelationData(ctx, shards, from, to, fromId, toId, rel); err != nil {
 				return err
 			}
 			tx.Status = qdb.DataCopied
@@ -770,14 +778,10 @@ func unlockReferenceRelationOnShard(ctx context.Context, shardConn *pgx.Conn, re
 //
 // Returns:
 // - error: an error if the move fails.
-func copyData(ctx context.Context, mgr meta.EntityMgr, from, to *pgx.Conn, fromShardId, toShardId string, krg *kr.KeyRange, ds *distributions.Distribution, upperBound kr.KeyRangeBound, icpCH icp.ICPContextHolder) error {
+func copyData(ctx context.Context, shardData map[string]*config.ShardConnect, from, to *pgx.Conn, fromShardId, toShardId string, krg *kr.KeyRange, ds *distributions.Distribution, upperBound kr.KeyRangeBound, icpCH icp.ICPContextHolder) error {
 	schemas := make(map[string]struct{})
 	for _, rel := range ds.ListRelations() {
 		schemas[rel.Relation.GetSchema()] = struct{}{}
-	}
-	shardData, err := GetShardsData(ctx, mgr)
-	if err != nil {
-		return err
 	}
 	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas, shardData)
 	if err != nil {
@@ -912,15 +916,11 @@ func copyData(ctx context.Context, mgr meta.EntityMgr, from, to *pgx.Conn, fromS
 	return nil
 }
 
-func copyReferenceRelationData(ctx context.Context, mgr meta.EntityMgr, from, to *pgx.Conn, fromId, toId string, rel *rrelation.ReferenceRelation) error {
+func copyReferenceRelationData(ctx context.Context, shardData map[string]*config.ShardConnect, from, to *pgx.Conn, fromId, toId string, rel *rrelation.ReferenceRelation) error {
 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
 
-	shardData, err := GetShardsData(ctx, mgr)
-	if err != nil {
-		return err
-	}
 	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas, shardData)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")

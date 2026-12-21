@@ -700,7 +700,7 @@ func (qc *ClusteredCoordinator) RunCoordinator(ctx context.Context, initialRoute
 	}
 
 	// sync shards
-	if config.CoordinatorConfig().ShardDataCfg != "" {
+	if config.CoordinatorConfig().ShardDataCfg != "" || config.CoordinatorConfig().ShardsDataInQdb {
 		shards, err := datatransfers.GetShardsData(ctx, qc)
 		if err != nil {
 			spqrlog.Zero.Err(err).Msg("failed to load shards data")
