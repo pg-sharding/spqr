@@ -3,6 +3,7 @@ package rmeta
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	"github.com/pg-sharding/lyx/lyx"
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
@@ -164,9 +165,23 @@ func (rm *RoutingMetadataContext) GetPrePlan(ctx context.Context) (plan.Plan, er
 			shs = r.ListStorageRoutes()
 		}
 
-		p = plan.Combine(p, &plan.RandomDispatchPlan{
-			ExecTargets: shs,
-		})
+		if rm.LocksReferenceRelation() && len(shs) > 0 {
+			// Acquire locks on every replica in a stable order before a broadcast write can proceed.
+			sort.Slice(shs, func(i, j int) bool {
+				return shs[i].Name < shs[j].Name
+			})
+
+			scatter := &plan.ScatterPlan{ExecTargets: shs}
+			scatter.Opts().AutoLinearize = true
+			p = plan.Combine(p, &plan.DataRowCustomProcess{
+				Plan:             scatter,
+				CustomRowProcess: plan.RowFilter(shs[0]),
+			})
+		} else {
+			p = plan.Combine(p, &plan.RandomDispatchPlan{
+				ExecTargets: shs,
+			})
+		}
 	}
 
 	return p, nil

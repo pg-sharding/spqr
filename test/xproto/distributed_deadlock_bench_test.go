@@ -15,7 +15,54 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/stretchr/testify/require"
 )
+
+func TestDistributedSelectForNoKeyUpdate(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
+	first := upsertBenchConnect(t, false)
+	second := upsertBenchConnect(t, false)
+	upsertBenchExec(t, first, "INSERT INTO t2 (id) VALUES (9), (19)")
+	defer upsertBenchExec(t, first, "DELETE FROM t2 WHERE id IN (9, 19)")
+
+	upsertBenchExec(t, first, "BEGIN")
+	upsertBenchExec(t, second, "BEGIN")
+	defer upsertBenchExec(t, second, "ROLLBACK")
+	upsertBenchExec(t, first, "SELECT id FROM t2 WHERE id = 9 FOR NO KEY UPDATE")
+	upsertBenchExec(t, first, "SELECT set_config('lock_timeout', '3s', true) FROM t2 WHERE id = 19")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	lock := func(conn *pgx.Conn, a, b string) *pgconn.Result {
+		return conn.PgConn().ExecParams(ctx,
+			"SELECT id FROM t2 WHERE id IN ($1, $2) ORDER BY id FOR NO KEY UPDATE",
+			[][]byte{[]byte(a), []byte(b)}, nil, nil, nil).Read()
+	}
+	check := func(res *pgconn.Result) {
+		t.Helper()
+		require.NoError(t, res.Err)
+		require.ElementsMatch(t, [][][]byte{{[]byte("9")}, {[]byte("19")}}, res.Rows)
+	}
+
+	done := make(chan *pgconn.Result, 1)
+	go func() { done <- lock(second, "19", "9") }()
+	defer func() {
+		upsertBenchExec(t, first, "ROLLBACK")
+		check(<-done)
+	}()
+
+	// While the second transaction waits on sh1, it must not already hold the row on sh2.
+	require.Eventually(t, func() bool {
+		var blocked bool
+		err := first.QueryRow(ctx, `SELECT EXISTS (
+			SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+		) /* __spqr__execute_on: sh1 */`).Scan(&blocked)
+		return err == nil && blocked
+	}, 5*time.Second, 10*time.Millisecond)
+	check(lock(first, "9", "19"))
+}
 
 // BenchmarkDistributedUpsert runs concurrent extended-protocol upsert queries on four shards.
 func BenchmarkDistributedUpsert(b *testing.B) {
@@ -234,7 +281,7 @@ func BenchmarkReferenceRelationModify(b *testing.B) {
 	}
 }
 
-func upsertBenchConnect(b *testing.B, admin bool) *pgx.Conn {
+func upsertBenchConnect(b testing.TB, admin bool) *pgx.Conn {
 	b.Helper()
 	host, port := os.Getenv("POSTGRES_HOST"), os.Getenv("POSTGRES_PORT")
 	if host == "" {
@@ -271,7 +318,7 @@ func upsertBenchConnect(b *testing.B, admin bool) *pgx.Conn {
 	return conn
 }
 
-func upsertBenchExec(b *testing.B, conn *pgx.Conn, query string) {
+func upsertBenchExec(b testing.TB, conn *pgx.Conn, query string) {
 	b.Helper()
 	if _, err := conn.Exec(context.Background(), query); err != nil {
 		b.Fatalf("%s: %v", query, err)
