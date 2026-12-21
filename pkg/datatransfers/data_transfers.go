@@ -423,7 +423,11 @@ func SyncReferenceRelationCheck(ctx context.Context, mgr meta.EntityMgr, fromId,
 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
-	if _, err := SetupFDW(ctx, mgr, to, fromId, toId, schemas, nil); err != nil {
+	shardData, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
+	}
+	if _, err := SetupFDW(ctx, to, fromId, toId, schemas, shardData); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err
 	}
@@ -570,18 +574,10 @@ func ResolveNextBound(ctx context.Context, krg *kr.KeyRange, cr meta.EntityMgr) 
 
 func SetupFDW(
 	ctx context.Context,
-	mgr meta.EntityMgr,
 	to *pgx.Conn,
 	fromShardId, toShardId string,
 	schemas map[string]struct{},
 	shardData map[string]*config.ShardConnect) (string, error) {
-	if shardData == nil {
-		shards, err := GetShardsData(ctx, mgr)
-		if err != nil {
-			return "", err
-		}
-		shardData = shards
-	}
 	fromShard := shardData[fromShardId]
 	toShard := shardData[toShardId]
 	dbName := fromShard.DB
@@ -779,7 +775,11 @@ func copyData(ctx context.Context, mgr meta.EntityMgr, from, to *pgx.Conn, fromS
 	for _, rel := range ds.ListRelations() {
 		schemas[rel.Relation.GetSchema()] = struct{}{}
 	}
-	serverName, err := SetupFDW(ctx, mgr, to, fromShardId, toShardId, schemas, shards.ShardsData)
+	shardData, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
+	}
+	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas, shardData)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to setup move data FDW: %v", err)
@@ -917,7 +917,11 @@ func copyReferenceRelationData(ctx context.Context, mgr meta.EntityMgr, from, to
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
 
-	serverName, err := SetupFDW(ctx, mgr, to, fromId, toId, schemas, shards.ShardsData)
+	shardData, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
+	}
+	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas, shardData)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err
@@ -1017,12 +1021,8 @@ func GetTableColumns(ctx context.Context, db Queryable, relationFQN *rfqn.Relati
 	return cols, nil
 }
 
-func AwaitPIDs(ctx context.Context, shardId string, executorId string) error {
-	connCfg, ok := shards.ShardsData[shardId]
-	if !ok {
-		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", shardId)
-	}
-	conn, err := GetMasterConnection(ctx, connCfg, executorId)
+func AwaitPIDs(ctx context.Context, shardConnCfg *config.ShardConnect, executorId string) error {
+	conn, err := GetMasterConnection(ctx, shardConnCfg, executorId)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("error connecting to source shard")
 		return err

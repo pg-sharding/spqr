@@ -1142,7 +1142,15 @@ func (qc *ClusteredCoordinator) Move(ctx context.Context, req *kr.MoveKeyRange, 
 		switch move.Status {
 		case qdb.MoveKeyRangePlanned:
 			if config.CoordinatorConfig().DataMoveOptimisticPIDAwait {
-				if err := datatransfers.AwaitPIDs(ctx, keyRange.ShardID, "key_range_move_"+move.MoveId); err != nil {
+				shardsData, err := datatransfers.GetShardsData(ctx, qc)
+				if err != nil {
+					return err
+				}
+				connCfg, ok := shardsData[keyRange.ShardID]
+				if !ok {
+					return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", keyRange.ShardID)
+				}
+				if err := datatransfers.AwaitPIDs(ctx, connCfg, "key_range_move_"+move.MoveId); err != nil {
 					spqrlog.Zero.Error().Err(err).Msg("failed to await virtual transactions before move")
 					return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "failed to await virtual transactions to exit before move: %s", err)
 				}
@@ -1450,7 +1458,11 @@ func (qc *ClusteredCoordinator) checkKeyRangeMove(ctx context.Context, req *kr.B
 		}
 	}
 
-	if _, err := datatransfers.SetupFDW(ctx, qc, destConn, keyRange.ShardID, req.ShardID, schemas, nil); err != nil {
+	shardData, err := datatransfers.GetShardsData(ctx, qc)
+	if err != nil {
+		return err
+	}
+	if _, err := datatransfers.SetupFDW(ctx, destConn, keyRange.ShardID, req.ShardID, schemas, shardData); err != nil {
 		spqrlog.Zero.Error().Str("shard-id", req.ShardID).Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "failed to setup move data FDW: %v", err).Detail("setup failed on destination shard")
 	}
