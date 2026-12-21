@@ -262,28 +262,6 @@ func (q *MemQDB) Snapshot() XQDB {
 }
 
 // ==============================================================================
-//                               MISC
-// ==============================================================================
-
-func (q *MemQDB) dropKeyRangeCommands(krId string) []Command {
-	return []Command{
-		NewDeleteCommand(q.State.Krs, krId),
-		NewDeleteCommand(q.State.Freq, krId),
-		NewDeleteCommand(q.State.Locks, krId),
-		NewDeleteCommand(q.State.KrVersions, krId),
-	}
-}
-
-func (q *MemQDB) createKeyRangeCommands(keyRange *KeyRange) []Command {
-	return []Command{
-		NewUpdateCommand(q.State.Krs, keyRange.KeyRangeID, keyRangeToInternal(keyRange)),
-		NewUpdateCommand(q.State.Locks, keyRange.KeyRangeID, &sync.RWMutex{}),
-		NewUpdateCommand(q.State.Freq, keyRange.KeyRangeID, keyRange.Locked),
-		NewUpdateCommand(q.State.KrVersions, keyRange.KeyRangeID, 1),
-	}
-}
-
-// ==============================================================================
 //                               KEY RANGE MOVES
 // ==============================================================================
 
@@ -315,6 +293,8 @@ func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 	commands := []QdbStatement{
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs).
 			WithCondition(ConditionKeyAbsent, keyRange.KeyRangeID, "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatementExt(CmdNoop, "", "", MapDistributions).
+			WithCondition(ConditionKeyPresent, keyRange.DistributionId, "", fmt.Sprintf("distribution \"%s\"", keyRange.DistributionId)),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapLocks),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapFreq),
 		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions),
@@ -345,13 +325,11 @@ func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
 
-	if len(keyRange.DistributionId) > 0 && keyRange.DistributionId != "default" {
-		if _, ok := q.State.Distributions[keyRange.DistributionId]; !ok {
-			return nil, spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, fmt.Sprintf("no such distribution %s", keyRange.DistributionId))
-		}
+	commands, err := q.createKeyRangeQdbStatements(keyRange)
+	if err != nil {
+		return nil, err
 	}
-
-	return q.createKeyRangeQdbStatements(keyRange)
+	return commands, nil
 }
 
 func (q *MemQDB) GetKeyRange(_ context.Context, id string) (*KeyRange, error) {
@@ -649,19 +627,29 @@ func (q *MemQDB) RenameKeyRange(_ context.Context, krId, krIdNew string) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	kr, ok := q.State.Krs[krId]
-	if !ok {
-		return spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, fmt.Sprintf("key range '%s' not found", krId))
+	kr, err := q.getKeyrangeInternal(krId)
+	if err != nil {
+		return err
 	}
-	if _, ok = q.State.Krs[krIdNew]; ok {
-		return spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, fmt.Sprintf("key range '%s' already exists", krIdNew))
+	kr.KeyRangeID = krIdNew
+	kr.Locked = false
+
+	stmts, err := q.createKeyRangeQdbStatements(kr)
+	if err != nil {
+		return err
+	}
+	dropStmts, err := q.dropKeyRangeQdbStatements(krId)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, dropStmts...)
+
+	commands, conditions, err := q.packMemqdbCommands(stmts)
+	if err != nil {
+		return err
 	}
 
-	kr.KeyRangeID = krIdNew
-	commands := make([]Command, 0)
-	commands = append(commands, q.dropKeyRangeCommands(krId)...)
-	commands = append(commands, q.createKeyRangeCommands(keyRangeFromInternal(kr, false, 1))...)
-	return ExecuteCommands(q.DumpState, commands...)
+	return ExecuteCommandsWithConditions(q.DumpState, conditions, commands...)
 }
 
 // ==============================================================================
@@ -730,6 +718,14 @@ func (q *MemQDB) AddRouter(_ context.Context, r *Router) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	if _, ok := q.State.Routers[r.ID]; ok {
+		return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router id %s already exists", r.ID)
+	}
+	for _, router := range q.State.Routers {
+		if router.Address == r.Address {
+			return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router with address %s already exists", r.Address)
+		}
+	}
 	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Routers, r.ID, r))
 }
 
@@ -876,6 +872,9 @@ func (q *MemQDB) DropShard(_ context.Context, id string) error {
 func (q *MemQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if _, ok := q.State.ReferenceRelations[r.TableName]; ok {
+		return fmt.Errorf("reference relation %s already exists", r.TableName)
+	}
 	q.State.ReferenceRelations[r.TableName] = r
 	return nil
 }
@@ -945,9 +944,11 @@ func (q *MemQDB) CreateDistribution(_ context.Context, distribution *Distributio
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	commands := make([]QdbStatement, 0, len(distribution.Relations)+1)
-	commands = append(commands, NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions))
+	commands = append(commands,
+		NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions).
+			WithCondition(ConditionKeyAbsent, distribution.ID, "", fmt.Sprintf("distribution \"%s\"", distribution.ID)),
+	)
 	for _, r := range distribution.Relations {
-		q.State.RelationDistribution[r.Name] = distribution.ID
 		commands = append(commands, NewQdbStatementExt(CmdPut, r.Name, distribution.ID, MapRelationDistribution))
 	}
 	return commands, nil
@@ -1255,6 +1256,9 @@ func (q *MemQDB) CreateUniqueIndex(_ context.Context, idx *UniqueIndex) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	if _, ok := q.State.UniqueIndexes[idx.ID]; ok {
+		return fmt.Errorf("unique index with ID %q already exists", idx.ID)
+	}
 	ds, ok := q.State.Distributions[idx.DistributionId]
 	if !ok {
 		return fmt.Errorf("cannot create unique index: distribution \"%s\" not found", idx.DistributionId)
@@ -1651,10 +1655,11 @@ func (q *MemQDB) GetAllTaskGroupStatuses(_ context.Context) (map[string]*TaskGro
 // ==============================================================================
 
 func (q *MemQDB) createSequenceQdbStatements(seqName string, initialValue int64) ([]QdbStatement, error) {
-	cmd1 := NewQdbStatementExt(CmdPut, seqName, true, MapSequences).
-		WithCondition(ConditionKeyAbsent, seqName, true, fmt.Sprintf("sequence \"%s\"", seqName))
-	cmd2 := NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues)
-	return []QdbStatement{cmd1, cmd2}, nil
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, seqName, true, MapSequences).
+			WithCondition(ConditionKeyAbsent, seqName, true, fmt.Sprintf("sequence \"%s\"", seqName)),
+		NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues),
+	}, nil
 }
 
 func (q *MemQDB) CreateSequence(_ context.Context, seqName string, initialValue int64) ([]QdbStatement, error) {
@@ -1896,6 +1901,8 @@ func qdbCmdToMem(cmd QdbCmd, ext memqdbExtension) (Command, error) {
 		return ext.delete(cmd.Key), nil
 	case CmdPut:
 		return ext.put(cmd.Key, cmd.Value)
+	case CmdNoop:
+		return NewCustomCommand(func() error { return nil }, func() error { return nil }), nil
 	default:
 		return nil, fmt.Errorf("unsupported memqdb cmd %d", cmd.Type)
 	}

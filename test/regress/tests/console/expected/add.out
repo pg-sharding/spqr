@@ -30,7 +30,7 @@ DROP KEY RANGE krid1;
 (1 row)
 
 CREATE KEY RANGE krid2 FROM 11 ROUTE TO sh2 FOR DISTRIBUTION ds1;
-ERROR:  key range krid2 already present in qdb
+ERROR:  key range "krid2" already exists
 SHOW key_ranges(key_range_id, shard_id, distribution_id, lower_bound, locked);
  key_range_id | shard_id | distribution_id | lower_bound | locked 
 --------------+----------+-----------------+-------------+--------

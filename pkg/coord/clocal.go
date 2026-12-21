@@ -83,13 +83,6 @@ func (lc *LocalInstanceMetadataMgr) AlterDistributedRelation(ctx context.Context
 		return err
 	}
 	for colName, SeqName := range rel.ColumnSequenceMapping {
-		ok, err := lc.qdb.CheckSequence(ctx, SeqName)
-		if err != nil {
-			return err
-		}
-		if ok {
-			return fmt.Errorf("the sequence %s already exists", SeqName)
-		}
 		statements, err := lc.qdb.CreateSequence(ctx, SeqName, 0)
 		if err != nil {
 			return err

@@ -30,7 +30,7 @@ func prepareDB(ctx context.Context) (*qdb.MemQDB, error) {
 		return nil, err
 	}
 	var chunk []qdb.QdbStatement
-	if chunk, err = memqdb.CreateDistribution(ctx, qdb.NewDistribution("ds1", nil)); err != nil {
+	if chunk, err = memqdb.CreateDistribution(ctx, qdb.NewDistribution("ds1", []string{qdb.ColumnTypeInteger})); err != nil {
 		return nil, err
 	}
 	if err = memqdb.ExecNoTransaction(ctx, chunk); err != nil {
@@ -59,8 +59,6 @@ func TestSplitKeyRange(t *testing.T) {
 		tranMngr := meta.NewTranEntityManager(mngr)
 
 		ds1 := distributions.NewDistribution("ds1", []string{"integer"})
-		err = tranMngr.CreateDistribution(ctx, ds1)
-		is.NoError(err)
 		var kr1 = &kr.KeyRange{
 			ID:           "kr1",
 			ShardID:      "sh1",
@@ -99,9 +97,6 @@ func TestSplitKeyRange(t *testing.T) {
 			topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 		tranMngr := meta.NewTranEntityManager(mngr)
 
-		ds1 := distributions.NewDistribution("ds1", []string{"integer"})
-		err = tranMngr.CreateDistribution(ctx, ds1)
-		is.NoError(err)
 		var kr1 = &kr.KeyRange{
 			ID:           "kr1",
 			ShardID:      "sh1",
