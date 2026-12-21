@@ -16,6 +16,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	"github.com/pg-sharding/spqr/pkg/models/rrelation"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
+	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/pkg/shard"
 	"github.com/pg-sharding/spqr/router/rfqn"
 	"github.com/sethvargo/go-retry"
@@ -93,6 +94,50 @@ func createConnString(shardID string) string {
 	return fmt.Sprintf("user=%s host=%s port=%s dbname=%s password=%s", sd.User, host, port, sd.DB, sd.Password)
 }
 
+func GetShardsData(ctx context.Context, mgr topology.ShardsMgr) (map[string]*config.ShardConnect, error) {
+	var err error
+	if !config.CoordinatorConfig().ShardsDataInQdb {
+		if shards != nil {
+			return shards.ShardsData, nil
+		}
+		shards, err = config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
+		if err != nil {
+			return nil, err
+		}
+		return shards.ShardsData, nil
+	}
+	mgrShards, err := mgr.ListShards(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conns := make(map[string]*config.ShardConnect, len(mgrShards))
+	for _, sh := range mgrShards {
+		sc := &config.ShardConnect{}
+		for _, opt := range sh.Options() {
+			val := opt.Arg
+			switch strings.ToLower(opt.Name) {
+			case "host":
+				host, err := topology.ParseSingleHostSpec(val)
+				if err != nil {
+					return nil, err
+				}
+				sc.Hosts = append(sc.Hosts, host.Address)
+			case "dbname", "db":
+				sc.DB = val
+			case "user":
+				sc.User = val
+			case "password":
+				sc.Password = val
+			}
+		}
+		for _, h := range sh.HostsAZ() {
+			sc.Hosts = append(sc.Hosts, h.Address)
+		}
+		conns[sh.ID] = sc
+	}
+	return conns, nil
+}
+
 // LoadConfig loads the configuration from the specified path or the localConfigDir directory.
 //
 // Parameters:
@@ -165,13 +210,11 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 			return err
 		}
 	}
-	if shards == nil {
-		err := LoadConfig(config.CoordinatorConfig().ShardDataCfg)
-		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("error loading config")
-		}
+	shards, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
 	}
-	fromCfg, ok := shards.ShardsData[fromId]
+	fromCfg, ok := shards[fromId]
 	if !ok {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", fromId)
 	}
@@ -183,7 +226,7 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 	defer func() {
 		_ = from.Close(ctx)
 	}()
-	toCfg, ok := shards.ShardsData[toId]
+	toCfg, ok := shards[toId]
 	if !ok {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", toId)
 	}
@@ -197,6 +240,11 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 	}()
 
 	upperBound, err := ResolveNextBound(ctx, krg, mgr)
+	if err != nil {
+		return err
+	}
+
+	shardsData, err := GetShardsData(ctx, mgr)
 	if err != nil {
 		return err
 	}
@@ -229,7 +277,7 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 				return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "cannot copy data because key range \"%s\" is not locked", krg.ID).Hint("possible incorrect move task group recovery")
 			}
 			// copy data of key range to receiving shard
-			if err = copyData(ctx, from, to, fromId, toId, krg, ds, upperBound, icpCH); err != nil {
+			if err = copyData(ctx, shardsData, from, to, fromId, toId, krg, ds, upperBound, icpCH); err != nil {
 				return err
 			}
 			if config.CoordinatorConfig().EnableICP {
@@ -316,14 +364,12 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 	return nil
 }
 
-func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *rrelation.ReferenceRelation, mgr rrelation.ReferenceRelationMgr) error {
-	if shards == nil {
-		err := LoadConfig(config.CoordinatorConfig().ShardDataCfg)
-		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("error loading config")
-		}
+func SyncReferenceRelationCheck(ctx context.Context, mgr meta.EntityMgr, fromId, toId string, rel *rrelation.ReferenceRelation) error {
+	shards, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
 	}
-	fromCfg, ok := shards.ShardsData[fromId]
+	fromCfg, ok := shards[fromId]
 	if !ok {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", fromId)
 	}
@@ -335,7 +381,7 @@ func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *r
 	defer func() {
 		_ = from.Close(ctx)
 	}()
-	toCfg, ok := shards.ShardsData[toId]
+	toCfg, ok := shards[toId]
 	if !ok {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", toId)
 	}
@@ -385,7 +431,11 @@ func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *r
 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
-	if _, err := SetupFDW(ctx, to, fromId, toId, schemas, nil); err != nil {
+	shardData, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
+	}
+	if _, err := SetupFDW(ctx, to, fromId, toId, schemas, shardData); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err
 	}
@@ -393,7 +443,7 @@ func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *r
 	return nil
 }
 
-func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelation.ReferenceRelation, db qdb.XQDB) error {
+func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelation.ReferenceRelation, mgr meta.EntityMgr, db qdb.XQDB) error {
 	tx, err := db.GetTransferTx(ctx, rel.RelationName.String())
 	if err != nil {
 		return err
@@ -412,13 +462,11 @@ func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelat
 			return err
 		}
 	}
-	if shards == nil {
-		err := LoadConfig(config.CoordinatorConfig().ShardDataCfg)
-		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("error loading config")
-		}
+	shards, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
 	}
-	fromCfg, ok := shards.ShardsData[fromId]
+	fromCfg, ok := shards[fromId]
 	if !ok {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", fromId)
 	}
@@ -430,7 +478,7 @@ func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelat
 	defer func() {
 		_ = from.Close(ctx)
 	}()
-	toCfg, ok := shards.ShardsData[toId]
+	toCfg, ok := shards[toId]
 	if !ok {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", toId)
 	}
@@ -479,7 +527,7 @@ func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelat
 			}
 		case qdb.AwaitedPIDs:
 			// copy data of key range to receiving shard
-			if err = copyReferenceRelationData(ctx, from, to, fromId, toId, rel); err != nil {
+			if err = copyReferenceRelationData(ctx, shards, from, to, fromId, toId, rel); err != nil {
 				return err
 			}
 			tx.Status = qdb.DataCopied
@@ -537,20 +585,9 @@ func SetupFDW(
 	to *pgx.Conn,
 	fromShardId, toShardId string,
 	schemas map[string]struct{},
-	shardData *config.DatatransferConnections) (string, error) {
-	if shardData == nil && shards == nil {
-		err := LoadConfig(config.CoordinatorConfig().ShardDataCfg)
-		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("error loading config")
-			return "", err
-		}
-		shardData = shards
-	} else if shardData == nil {
-		shardData = shards
-	}
-
-	fromShard := shardData.ShardsData[fromShardId]
-	toShard := shardData.ShardsData[toShardId]
+	shardData map[string]*config.ShardConnect) (string, error) {
+	fromShard := shardData[fromShardId]
+	toShard := shardData[toShardId]
 	dbName := fromShard.DB
 	fromHost, err := GetMasterHost(ctx, fromShard)
 	if err != nil {
@@ -741,12 +778,12 @@ func unlockReferenceRelationOnShard(ctx context.Context, shardConn *pgx.Conn, re
 //
 // Returns:
 // - error: an error if the move fails.
-func copyData(ctx context.Context, from, to *pgx.Conn, fromShardId, toShardId string, krg *kr.KeyRange, ds *distributions.Distribution, upperBound kr.KeyRangeBound, icpCH icp.ICPContextHolder) error {
+func copyData(ctx context.Context, shardData map[string]*config.ShardConnect, from, to *pgx.Conn, fromShardId, toShardId string, krg *kr.KeyRange, ds *distributions.Distribution, upperBound kr.KeyRangeBound, icpCH icp.ICPContextHolder) error {
 	schemas := make(map[string]struct{})
 	for _, rel := range ds.ListRelations() {
 		schemas[rel.Relation.GetSchema()] = struct{}{}
 	}
-	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas, shards)
+	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas, shardData)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to setup move data FDW: %v", err)
@@ -879,12 +916,12 @@ func copyData(ctx context.Context, from, to *pgx.Conn, fromShardId, toShardId st
 	return nil
 }
 
-func copyReferenceRelationData(ctx context.Context, from, to *pgx.Conn, fromId, toId string, rel *rrelation.ReferenceRelation) error {
+func copyReferenceRelationData(ctx context.Context, shardData map[string]*config.ShardConnect, from, to *pgx.Conn, fromId, toId string, rel *rrelation.ReferenceRelation) error {
 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
 
-	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas, shards)
+	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas, shardData)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err
@@ -984,12 +1021,8 @@ func GetTableColumns(ctx context.Context, db Queryable, relationFQN *rfqn.Relati
 	return cols, nil
 }
 
-func AwaitPIDs(ctx context.Context, shardId string, executorId string) error {
-	connCfg, ok := shards.ShardsData[shardId]
-	if !ok {
-		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "shard with ID \"%s\" not found in config", shardId)
-	}
-	conn, err := GetMasterConnection(ctx, connCfg, executorId)
+func AwaitPIDs(ctx context.Context, shardConnCfg *config.ShardConnect, executorId string) error {
+	conn, err := GetMasterConnection(ctx, shardConnCfg, executorId)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("error connecting to source shard")
 		return err
@@ -1129,14 +1162,12 @@ func GetEntriesCount(ctx context.Context, conn Queryable, relName string, condit
 	return count, nil
 }
 
-func TraverseShards(ctx context.Context, cb func(ctx context.Context, conn *pgx.Conn) error) error {
-	if shards == nil {
-		err := LoadConfig(config.CoordinatorConfig().ShardDataCfg)
-		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("error loading config")
-		}
+func TraverseShards(ctx context.Context, mgr meta.EntityMgr, cb func(ctx context.Context, conn *pgx.Conn) error) error {
+	shards, err := GetShardsData(ctx, mgr)
+	if err != nil {
+		return err
 	}
-	for id, shard := range shards.ShardsData {
+	for id, shard := range shards {
 		conn, err := retry.DoValue(ctx, retry.WithMaxRetries(10, retry.NewConstant(time.Second)), func(ctx context.Context) (*pgx.Conn, error) {
 			return GetMasterConnection(ctx, shard, "traverse_shards")
 		})
