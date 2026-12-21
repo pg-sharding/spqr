@@ -56,8 +56,6 @@ type RuleRouterImpl struct {
 
 	tlsconfig *tls.Config
 
-	rcfg *config.Router
-
 	clmp sync.Map
 
 	notifier *notifier.Notifier
@@ -201,6 +199,10 @@ func (r *RuleRouterImpl) Reload() error {
 	}
 
 	if rcfg.EnableRoleSystem && rcfg.RolesFile != "" {
+		if _, err := config.LoadRolesCfg(rcfg.RolesFile); err != nil {
+			return err
+		}
+
 		err := catalog.Reload(rcfg.EnableRoleSystem, config.RolesConfig().TableGroups)
 		if err != nil {
 			return err
@@ -215,7 +217,6 @@ func (r *RuleRouterImpl) Reload() error {
 func NewRouter(tmgr topology.TopologyMgr, tlsconfig *tls.Config, rcfg *config.Router, notifier *notifier.Notifier) *RuleRouterImpl {
 	return &RuleRouterImpl{
 		RoutePool: NewRouterPoolImpl(tmgr),
-		rcfg:      rcfg,
 		rmgr:      rulemgr.NewMgr(rcfg.FrontendRules, rcfg.BackendRules),
 		tlsconfig: tlsconfig,
 		clmp:      sync.Map{},

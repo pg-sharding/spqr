@@ -219,7 +219,7 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 				return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "cannot copy data because key range \"%s\" is not locked", krg.ID).Hint("possible incorrect move task group recovery")
 			}
 			// copy data of key range to receiving shard
-			if err = copyData(ctx, from, to, fromId, toId, krg, ds, upperBound, icpCH); err != nil {
+			if err = copyData(ctx, shards.ShardsData, from, to, fromId, toId, krg, ds, upperBound, icpCH); err != nil {
 				return err
 			}
 			if config.CoordinatorConfig().EnableICP {
@@ -377,7 +377,7 @@ func SyncReferenceRelationCheck(ctx context.Context, fromId, toId string, rel *r
 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
-	if _, err := SetupFDW(ctx, to, fromId, toId, schemas, nil); err != nil {
+	if _, err := SetupFDW(ctx, to, fromId, toId, schemas, shards.ShardsData); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err
 	}
@@ -448,7 +448,7 @@ func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelat
 		switch tx.Status {
 		case qdb.Planned:
 			// lock reference relation on its current shards
-			if err = lockReferenceRelation(ctx, rel); err != nil {
+			if err = lockReferenceRelation(ctx, rel, shards.ShardsData); err != nil {
 				return err
 			}
 			tx.Status = qdb.Locked
@@ -473,7 +473,7 @@ func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelat
 			}
 		case qdb.AwaitedPIDs:
 			// copy data of key range to receiving shard
-			if err = copyReferenceRelationData(ctx, from, to, fromId, toId, rel); err != nil {
+			if err = copyReferenceRelationData(ctx, shards.ShardsData, from, to, fromId, toId, rel); err != nil {
 				return err
 			}
 			tx.Status = qdb.DataCopied
@@ -483,7 +483,7 @@ func SyncReferenceRelation(ctx context.Context, fromId, toId string, rel *rrelat
 			}
 		case qdb.DataCopied:
 			// unlock reference relation
-			if err = unlockReferenceRelation(ctx, rel); err != nil {
+			if err = unlockReferenceRelation(ctx, rel, shards.ShardsData); err != nil {
 				return err
 			}
 			if err = db.RemoveTransferTx(ctx, transferKey); err != nil {
@@ -531,20 +531,9 @@ func SetupFDW(
 	to *pgx.Conn,
 	fromShardId, toShardId string,
 	schemas map[string]struct{},
-	shardData *config.DatatransferConnections) (string, error) {
-	if shardData == nil && shards.Load() == nil {
-		err := LoadConfig(config.CoordinatorConfig().ShardDataCfg)
-		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("error loading config")
-			return "", err
-		}
-		shardData = shards.Load()
-	} else if shardData == nil {
-		shardData = shards.Load()
-	}
-
-	fromShard := shardData.ShardsData[fromShardId]
-	toShard := shardData.ShardsData[toShardId]
+	shardsData map[string]*config.ShardConnect) (string, error) {
+	fromShard := shardsData[fromShardId]
+	toShard := shardsData[toShardId]
 	dbName := fromShard.DB
 	fromHost, err := GetMasterHost(ctx, fromShard)
 	if err != nil {
@@ -638,9 +627,9 @@ func getForeignServerName(fromShardId, toShardId, dbName, fromHost string, toSha
 
 }
 
-func lockReferenceRelation(ctx context.Context, relation *rrelation.ReferenceRelation) error {
+func lockReferenceRelation(ctx context.Context, relation *rrelation.ReferenceRelation, shardsData map[string]*config.ShardConnect) error {
 	for _, shard := range relation.ShardIDs {
-		connInfo, ok := shards.Load().ShardsData[shard]
+		connInfo, ok := shardsData[shard]
 		if !ok {
 			return fmt.Errorf("no connection info for shard \"%s\", relation \"%s\"", shard, relation.QualifiedName().String())
 		}
@@ -684,9 +673,9 @@ func lockReferenceRelationOnShard(ctx context.Context, shardConn *pgx.Conn, rela
 	return tx.Commit(ctx)
 }
 
-func unlockReferenceRelation(ctx context.Context, relation *rrelation.ReferenceRelation) error {
+func unlockReferenceRelation(ctx context.Context, relation *rrelation.ReferenceRelation, shardsData map[string]*config.ShardConnect) error {
 	for _, shard := range relation.ShardIDs {
-		connInfo, ok := shards.Load().ShardsData[shard]
+		connInfo, ok := shardsData[shard]
 		if !ok {
 			return fmt.Errorf("no connection info for shard \"%s\", relation \"%s\"", shard, relation.QualifiedName().String())
 		}
@@ -735,12 +724,12 @@ func unlockReferenceRelationOnShard(ctx context.Context, shardConn *pgx.Conn, re
 //
 // Returns:
 // - error: an error if the move fails.
-func copyData(ctx context.Context, from, to *pgx.Conn, fromShardId, toShardId string, krg *kr.KeyRange, ds *distributions.Distribution, upperBound kr.KeyRangeBound, icpCH icp.ICPContextHolder) error {
+func copyData(ctx context.Context, shardsData map[string]*config.ShardConnect, from, to *pgx.Conn, fromShardId, toShardId string, krg *kr.KeyRange, ds *distributions.Distribution, upperBound kr.KeyRangeBound, icpCH icp.ICPContextHolder) error {
 	schemas := make(map[string]struct{})
 	for _, rel := range ds.ListRelations() {
 		schemas[rel.Relation.GetSchema()] = struct{}{}
 	}
-	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas, shards.Load())
+	serverName, err := SetupFDW(ctx, to, fromShardId, toShardId, schemas, shardsData)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to setup move data FDW: %v", err)
@@ -873,12 +862,12 @@ func copyData(ctx context.Context, from, to *pgx.Conn, fromShardId, toShardId st
 	return nil
 }
 
-func copyReferenceRelationData(ctx context.Context, from, to *pgx.Conn, fromId, toId string, rel *rrelation.ReferenceRelation) error {
+func copyReferenceRelationData(ctx context.Context, shardsData map[string]*config.ShardConnect, from, to *pgx.Conn, fromId, toId string, rel *rrelation.ReferenceRelation) error {
 
 	schemas := make(map[string]struct{})
 	schemas[rel.QualifiedName().GetSchema()] = struct{}{}
 
-	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas, shards.Load())
+	serverName, err := SetupFDW(ctx, to, fromId, toId, schemas, shardsData)
 	if err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("failed to setup move data FDW")
 		return err

@@ -87,7 +87,7 @@ func reloadConfig(coordinator *coord.ClusteredCoordinator) error {
 		return err
 	}
 
-	return errors.Join(reloadLogger(), coordinator.Reload())
+	return errors.Join(reloadLogger(), coordinator.Reload(), loadRolesConfig())
 }
 
 var rootCmd = &cobra.Command{

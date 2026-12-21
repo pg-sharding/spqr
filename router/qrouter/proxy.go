@@ -33,8 +33,6 @@ type ProxyQrouter struct {
 
 	// shards
 
-	cfg *config.QRouter
-
 	mgr            meta.EntityMgr
 	csm            connmgr.ConnectionMgr
 	schemaCache    *cache.SchemaCache
@@ -181,7 +179,6 @@ var _ planner.QueryPlanner = &ProxyQrouter{}
 func NewProxyRouter(tmgr topology.TopologyMgr,
 	mgr meta.EntityMgr,
 	csm connmgr.ConnectionMgr,
-	qcfg *config.QRouter,
 	cache *cache.SchemaCache,
 	idRangeCache planner.IdentityRouterCache,
 	metricRegistry *metrics.RouterMetricRegistry,
@@ -190,7 +187,6 @@ func NewProxyRouter(tmgr topology.TopologyMgr,
 	proxy := &ProxyQrouter{
 		initialized:    &atomic.Bool{},
 		ready:          &atomic.Bool{},
-		cfg:            qcfg,
 		mgr:            mgr,
 		tmgr:           tmgr,
 		csm:            csm,

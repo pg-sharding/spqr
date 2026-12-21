@@ -233,7 +233,6 @@ func NewRouter(_ context.Context, ns string, maxTxnBatchSize uint16, metricRegis
 		topology.TopMgr, /* TODO: fix */
 		lc,
 		rr,
-		&config.RouterConfig().Qr,
 		cache,
 		identityMgr,
 		metricRegistry,
