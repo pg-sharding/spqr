@@ -36,7 +36,11 @@ func KeyRangeBoundValue(colType string, bound KeyRangeBound) (*big.Int, error) {
 func KeyRangeBoundFromValue(colType string, value *big.Int) (KeyRangeBound, error) {
 	switch colType {
 	case qdb.ColumnTypeUUID:
-		valUUID, err := uuid.FromBytes(value.Bytes())
+		buf := make([]byte, 16)
+		if len(value.Bytes()) > 16 {
+			return nil, fmt.Errorf("malformed uuid: value length %d bytes", len(value.Bytes()))
+		}
+		valUUID, err := uuid.FromBytes(value.FillBytes(buf))
 		if err != nil {
 			return nil, err
 		}
