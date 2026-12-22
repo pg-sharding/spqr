@@ -5,8 +5,6 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"github.com/pg-sharding/spqr/pkg/meta"
-	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/qdb"
@@ -56,9 +54,7 @@ func TestSplitKeyRange(t *testing.T) {
 			nil,
 			nil,
 			topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
-		tranMngr := meta.NewTranEntityManager(mngr)
 
-		ds1 := distributions.NewDistribution("ds1", []string{"integer"})
 		var kr1 = &kr.KeyRange{
 			ID:           "kr1",
 			ShardID:      "sh1",
@@ -67,9 +63,7 @@ func TestSplitKeyRange(t *testing.T) {
 			ColumnTypes:  []string{qdb.ColumnTypeInteger},
 			IsLocked:     false,
 		}
-		err = tranMngr.CreateKeyRange(ctx, kr1, ds1.ColTypes)
-		is.NoError(err)
-		err = tranMngr.ExecNoTran(ctx)
+		err = mngr.CreateKeyRange(ctx, kr1)
 		is.NoError(err)
 		_, err = mngr.LockKeyRange(ctx, kr1.ID)
 		is.NoError(err)
@@ -95,7 +89,6 @@ func TestSplitKeyRange(t *testing.T) {
 			nil,
 			nil,
 			topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
-		tranMngr := meta.NewTranEntityManager(mngr)
 
 		var kr1 = &kr.KeyRange{
 			ID:           "kr1",
@@ -106,9 +99,7 @@ func TestSplitKeyRange(t *testing.T) {
 			IsLocked:     false,
 			Version:      1,
 		}
-		err = tranMngr.CreateKeyRange(ctx, kr1, []string{qdb.ColumnTypeInteger})
-		is.NoError(err)
-		err = tranMngr.ExecNoTran(ctx)
+		err = mngr.CreateKeyRange(ctx, kr1)
 		is.NoError(err)
 
 		buf := make([]byte, binary.MaxVarintLen64)
