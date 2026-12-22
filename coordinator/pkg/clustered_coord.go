@@ -2519,6 +2519,12 @@ func (qc *ClusteredCoordinator) executeRedistributeTask(ctx context.Context, tas
 	}
 }
 
+type keyMove struct {
+	keyCount    *big.Int
+	SourceShard string
+	DestShard   string
+}
+
 func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (*kr.RebalanceDistribuitonReply, error) {
 	if !req.DryRun {
 		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance distribution is supported in CHECK mode only")
@@ -2550,62 +2556,113 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 		}
 		return 1
 	})
-	const thresholdRelative = 0.1 // TODO: move to dedicated place + add adjustments
-	a := big.NewFloat(thresholdRelative + 1)
-	a.Mul(a, big.NewFloat(0).SetInt(totalKeyCount))
-	thresholdAbsInt, _ := a.Int(nil)
-	// filledShards := make(map[string]struct{})
+	shardCountMap := make(map[string]*big.Int)
 	for _, shard := range shards {
 		count, err := qc.getKeyCountOnShard(shard, ds, keyRanges)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", shard.ID, err)
 		}
-		// TODO: process underfilled key ranges as well
-		if count.Cmp(thresholdAbsInt) > 0 {
-			keysToMove := big.NewInt(0).Sub(count, targetKeyCount)
-			for i, keyRange := range keyRanges {
-				if keyRange.ShardID != shard.ID {
-					continue
-				}
-				var upperBound kr.KeyRangeBound
-				if i < len(keyRanges)-1 {
-					upperBound = keyRanges[i+1].LowerBound
-				} else {
-					var err error
-					upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
-					if err != nil {
-						return nil, err
-					}
-				}
-				count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound)
+		shardCountMap[shard.ID] = count
+	}
+	moves := qc.getMoveMap(shardCountMap, targetKeyCount)
+	for moveNum, move := range moves {
+		for i, keyRange := range keyRanges {
+			if keyRange.ShardID != move.SourceShard {
+				continue
+			}
+			var upperBound kr.KeyRangeBound
+			if i < len(keyRanges)-1 {
+				upperBound = keyRanges[i+1].LowerBound
+			} else {
+				var err error
+				upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
 				if err != nil {
 					return nil, err
 				}
-				if keysToMove.Cmp(count) >= 0 {
-					// TODO: get shard to move to
-					moveOps = append(moveOps, kr.DataMoveUnit{
-						LowerBound:       keyRange.LowerBound,
-						UpperBound:       nil,
-						SourceShard:      shard.ID,
-						DestinationShard: "",
-					})
-					// TODO: update key range meta in keyRanges
-					keysToMove.Sub(keysToMove, count)
-					continue
-				}
-				splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, keysToMove)
-				if err != nil {
-					return nil, fmt.Errorf("failed to calculate split bound: %w", err)
-				}
-				moveOps = append(moveOps, kr.DataMoveUnit{
-					LowerBound:       splitBound,
-					UpperBound:       upperBound,
-					SourceShard:      shard.ID,
-					DestinationShard: "",
-				})
 			}
+			keyRangeCount, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound)
+			if err != nil {
+				return nil, err
+			}
+			if move.keyCount.Cmp(keyRangeCount) >= 0 {
+				// move whole key range
+				moveOps = append(moveOps, kr.DataMoveUnit{
+					// TODO: mb add key range id?
+					LowerBound:       keyRange.LowerBound,
+					UpperBound:       nil,
+					SourceShard:      move.SourceShard,
+					DestinationShard: move.DestShard,
+				})
+				move.keyCount.Sub(move.keyCount, keyRangeCount)
+				keyRange.ShardID = move.DestShard
+				continue
+			}
+			splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, move.keyCount)
+			if err != nil {
+				return nil, fmt.Errorf("failed to calculate split bound: %w", err)
+			}
+			moveOps = append(moveOps, kr.DataMoveUnit{
+				LowerBound:       splitBound,
+				UpperBound:       upperBound,
+				SourceShard:      move.SourceShard,
+				DestinationShard: move.DestShard,
+			})
+			keyRanges = slices.Insert(keyRanges, i, &kr.KeyRange{ID: fmt.Sprintf("proposed_kr_move_%d", moveNum), ShardID: move.DestShard, LowerBound: splitBound, ColumnTypes: ds.ColTypes, Distribution: ds.Id})
+			break
+			// TODO: update key ranges metadata
 		}
 	}
+	// for _, shard := range shards {
+	// 	count, err := qc.getKeyCountOnShard(shard, ds, keyRanges)
+	// 	if err != nil {
+	// 		return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", shard.ID, err)
+	// 	}
+	// 	// TODO: process underfilled key ranges as well
+	// 	if count.Cmp(thresholdAbsInt) > 0 {
+	// 		keysToMove := big.NewInt(0).Sub(count, targetKeyCount)
+	// 		for i, keyRange := range keyRanges {
+	// 			if keyRange.ShardID != shard.ID {
+	// 				continue
+	// 			}
+	// 			var upperBound kr.KeyRangeBound
+	// 			if i < len(keyRanges)-1 {
+	// 				upperBound = keyRanges[i+1].LowerBound
+	// 			} else {
+	// 				var err error
+	// 				upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
+	// 				if err != nil {
+	// 					return nil, err
+	// 				}
+	// 			}
+	// 			count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound)
+	// 			if err != nil {
+	// 				return nil, err
+	// 			}
+	// 			if keysToMove.Cmp(count) >= 0 {
+	// 				// TODO: get shard to move to
+	// 				moveOps = append(moveOps, kr.DataMoveUnit{
+	// 					LowerBound:       keyRange.LowerBound,
+	// 					UpperBound:       nil,
+	// 					SourceShard:      shard.ID,
+	// 					DestinationShard: "",
+	// 				})
+	// 				// TODO: update key range meta in keyRanges
+	// 				keysToMove.Sub(keysToMove, count)
+	// 				continue
+	// 			}
+	// 			splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, keysToMove)
+	// 			if err != nil {
+	// 				return nil, fmt.Errorf("failed to calculate split bound: %w", err)
+	// 			}
+	// 			moveOps = append(moveOps, kr.DataMoveUnit{
+	// 				LowerBound:       splitBound,
+	// 				UpperBound:       upperBound,
+	// 				SourceShard:      shard.ID,
+	// 				DestinationShard: "",
+	// 			})
+	// 		}
+	// 	}
+	// }
 	return &kr.RebalanceDistribuitonReply{Moves: moveOps}, nil
 }
 
@@ -2683,6 +2740,53 @@ func (qc *ClusteredCoordinator) getSplitBound(colType string, upperBound kr.KeyR
 		return nil, err
 	}
 	return splitBound, nil
+}
+
+func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, targetKeyCount *big.Int) []*keyMove {
+	availableShards := map[string]struct{}{}
+	res := make([]*keyMove, 0)
+
+	const thresholdRelative = 0.1 // TODO: move to dedicated place + add adjustments
+	a := big.NewFloat(thresholdRelative + 1)
+	a.Mul(a, big.NewFloat(0).SetInt(targetKeyCount))
+	thresholdAbsInt, _ := a.Int(nil)
+
+	for id, count := range shardKeyCount {
+		if count.Cmp(targetKeyCount) < 0 {
+			availableShards[id] = struct{}{}
+		}
+	}
+
+	for id, count := range shardKeyCount {
+		if _, ok := availableShards[id]; ok {
+			continue
+		}
+		for count.Cmp(thresholdAbsInt) > 0 {
+			keysToTransfer := big.NewInt(0).Sub(count, targetKeyCount)
+			for availableShardID := range availableShards {
+				if count.Cmp(targetKeyCount) <= 0 {
+					break
+				}
+				availableShardCount := shardKeyCount[availableShardID]
+				availableSpace := big.NewInt(0).Sub(targetKeyCount, availableShardCount)
+				if keysToTransfer.Cmp(availableSpace) >= 0 {
+					res = append(res, &keyMove{SourceShard: id, DestShard: availableShardID, keyCount: availableSpace})
+					keysToTransfer.Sub(keysToTransfer, availableSpace)
+					count.Sub(count, availableSpace)
+					shardKeyCount[id] = count
+					shardKeyCount[availableShardID] = targetKeyCount
+					delete(availableShards, availableShardID)
+				} else {
+					res = append(res, &keyMove{SourceShard: id, DestShard: availableShardID, keyCount: keysToTransfer})
+					count.Sub(count, keysToTransfer)
+					shardKeyCount[id] = count
+					shardKeyCount[availableShardID] = availableShardCount.Add(availableShardCount, keysToTransfer)
+					break
+				}
+			}
+		}
+	}
+	return res
 }
 
 // TODO : unit tests
