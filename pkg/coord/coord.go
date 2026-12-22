@@ -1549,6 +1549,11 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 			return fmt.Errorf("could not create new key range in right key range split: %s", err)
 		}
 	}
+	if config.CoordinatorConfig().UseSPQRGuard {
+		if err := updateKeyRangeMetaOnShard(ctx, krOld.ShardID, datatransfers.InsertKeyRangeMeta, req.KeyRangeID); err != nil {
+			return err
+		}
+	}
 	if err = tranMngr.ExecNoTran(ctx); err != nil {
 		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to commit a new key range: %s", err)
 	}
