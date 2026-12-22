@@ -336,6 +336,32 @@ jobs:
           name: xproto-odyssey-logs
           path: test-reports/xproto-odyssey/
 
+  proto-regress-userver-libpq-compat:
+    name: proto-userver-libpq-compat
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+      - name: Build SPQR test images
+        run: make build_images
+      - name: Run C++ libpq binary-result check
+        run: |
+          docker compose -f test/xproto/docker-compose.yaml down
+          docker compose -f test/xproto/docker-compose.yaml up --build --abort-on-container-exit --exit-code-from userver-libpq-compat userver-libpq-compat
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p test-reports/userver-libpq-compat
+          docker compose -f test/xproto/docker-compose.yaml logs --no-color >test-reports/userver-libpq-compat/compose.log 2>&1 || true
+          docker compose -f test/xproto/docker-compose.yaml down --remove-orphans || true
+      - name: Upload compatibility logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: userver-libpq-compat-logs
+          path: test-reports/userver-libpq-compat/
+
   proto-regress-xproto-portal-suspect:
     name: proto-extended-portal-suspend
     runs-on: ubuntu-latest

@@ -184,6 +184,20 @@ services:
             qdb01:
                 condition: service_started
 
+    userver-libpq-compat:
+        build:
+            context: ../..
+            dockerfile: test/xproto/userver_compat/Dockerfile
+        networks:
+            xproto_test_net:
+        environment:
+            - PG_DSN=host=regress_router port=6432 user=regress dbname=regress password=12345678
+        depends_on:
+            router:
+                condition: service_healthy
+            qdb01:
+                condition: service_started
+
 networks:
     xproto_test_net:
         driver: bridge
