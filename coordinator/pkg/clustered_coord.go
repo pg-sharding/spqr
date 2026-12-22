@@ -2586,7 +2586,10 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 		}
 		shardCountMap[shard.ID] = count
 	}
-	moves := qc.getMoveMap(shardCountMap, targetKeyCount)
+	moves, err := qc.getMoveMap(shardCountMap, targetKeyCount)
+	if err != nil {
+		return nil, err
+	}
 	for moveNum, move := range moves {
 		for i, keyRange := range keyRanges {
 			if move.keyCount.Cmp(big.NewInt(0)) == 0 {
@@ -2729,7 +2732,7 @@ func (qc *ClusteredCoordinator) getSplitBound(colType string, upperBound kr.KeyR
 	return splitBound, nil
 }
 
-func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, targetKeyCount *big.Int) []*keyMove {
+func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, targetKeyCount *big.Int) ([]*keyMove, error) {
 	availableShards := map[string]struct{}{}
 	res := make([]*keyMove, 0)
 	shardIDs := slices.Sorted(maps.Keys(shardKeyCount))
@@ -2745,9 +2748,13 @@ func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, ta
 		}
 	}
 
-	for id, count := range shardKeyCount {
+	for _, id := range shardIDs {
 		if _, ok := availableShards[id]; ok {
 			continue
+		}
+		count, ok := shardKeyCount[id]
+		if !ok {
+			return nil, fmt.Errorf("shard \"%s\" not found in shardKeyCount", id)
 		}
 		for count.Cmp(thresholdAbsInt) > 0 {
 			keysToTransfer := big.NewInt(0).Sub(count, targetKeyCount)
@@ -2777,7 +2784,7 @@ func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, ta
 			}
 		}
 	}
-	return res
+	return res, nil
 }
 
 // TODO : unit tests
