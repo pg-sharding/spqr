@@ -1489,8 +1489,15 @@ func ProcMetadataCommand(ctx context.Context,
 			Desc: engine.GetVPHeader("lower_bound", "upper_bound", "source_shard", "dest_shard"),
 		}
 		for _, move := range res.Moves {
-			// TODO: include actual data
-			tts.WriteDataRow("", "", move.SourceShard, move.DestinationShard)
+			printBound := func(bound kr.KeyRangeBound) string {
+				if bound == nil {
+					return "-"
+				}
+				krL := kr.KeyRange{ColumnTypes: ds.ColTypes, LowerBound: bound}
+				return krL.SendFunc(0)
+			}
+
+			tts.WriteDataRow(printBound(move.LowerBound), printBound(move.UpperBound), move.SourceShard, move.DestinationShard)
 		}
 		return tts, err
 	case *spqrparser.StopRebalance:
