@@ -38,10 +38,7 @@ func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransac
 }
 
 func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string, args ...any) error {
-	conns, err := config.ReadShardDataConfig(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
-	}
+	conns := config.ShardsDataConfig()
 
 	shardDataArr := make([]*config.ShardConnect, 0)
 	if shardId != "" {

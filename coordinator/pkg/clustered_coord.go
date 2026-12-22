@@ -1303,10 +1303,7 @@ func (qc *ClusteredCoordinator) checkKeyRangeMove(ctx context.Context, req *kr.B
 	if _, err = qc.GetKeyRange(ctx, req.DestKeyRangeID); err == nil {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "key range \"%s\" already exists", req.DestKeyRangeID)
 	}
-	conns, err := config.ReadShardDataConfig(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
-	}
+	conns := config.ShardsDataConfig()
 	destShardConn, ok := conns.ShardsData[req.ShardID]
 	if !ok {
 		return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("destination shard of key range '%s' does not exist in shard data config", keyRange.ID))
@@ -1634,10 +1631,7 @@ func (qc *ClusteredCoordinator) BatchMoveKeyRange(ctx context.Context, req *kr.B
 	}
 
 	// Get connection to source shard's master
-	conns, err := config.ReadShardDataConfig(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
-	}
+	conns := config.ShardsDataConfig()
 	if _, ok := conns.ShardsData[keyRange.ShardID]; !ok {
 		return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("shard of key range '%s' does not exist in shard data config", keyRange.ID))
 	}
@@ -2093,10 +2087,7 @@ func (qc *ClusteredCoordinator) executeMoveTaskGroup(ctx context.Context, taskGr
 		}
 	}
 	// Get connection to source shard's master
-	conns, err := config.ReadShardDataConfig(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
-	}
+	conns := config.ShardsDataConfig()
 	if _, ok := conns.ShardsData[keyRange.ShardID]; !ok {
 		return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("shard of key range '%s' does not exist in shard data config", keyRange.ID))
 	}
