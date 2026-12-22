@@ -85,7 +85,7 @@ func TestKeyRangeBoundFromValue(t *testing.T) {
 		bound, err := kr.KeyRangeBoundFromValue(tt.colType, tt.val)
 		if tt.expErr != nil {
 			assert.EqualError(err, tt.expErr.Error())
-			return
+			continue
 		}
 		assert.NoError(err)
 		assert.Len(bound, 1)
