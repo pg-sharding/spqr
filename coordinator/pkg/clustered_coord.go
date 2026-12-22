@@ -2545,6 +2545,9 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance only supported for single dimension distribution key")
 	}
 	totalKeyCount, err := qc.getTotalKeyCount(ds.ColTypes[0])
+	if err != nil {
+		return nil, err
+	}
 	targetKeyCount := totalKeyCount.Div(totalKeyCount, big.NewInt(int64(len(shards))))
 	moveOps := []kr.DataMoveUnit{}
 	keyRanges, err := qc.ListKeyRanges(ctx, ds.Id)
