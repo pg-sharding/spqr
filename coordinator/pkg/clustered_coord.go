@@ -2530,9 +2530,27 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 	if !req.DryRun {
 		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance distribution is supported in CHECK mode only")
 	}
-	shards, err := qc.ListShards(ctx)
+	if req.DataRange != nil {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "BETWEEN option is currently unsupported in rebalance")
+	}
+	allShards, err := qc.ListShards(ctx)
 	if err != nil {
 		return nil, err
+	}
+	var shards []*topology.DataShard
+	if len(req.Shards) == 1 && req.Shards[0] == "*" {
+		shards = allShards
+	} else {
+		shards = make([]*topology.DataShard, 0, len(req.Shards))
+		shardIdSet := make(map[string]struct{})
+		for _, shardID := range req.Shards {
+			shardIdSet[shardID] = struct{}{}
+		}
+		for _, shard := range allShards {
+			if _, ok := shardIdSet[shard.ID]; ok {
+				shards = append(shards, shard)
+			}
+		}
 	}
 	if len(shards) == 0 {
 		return nil, spqrerror.New(spqrerror.SPQR_TRANSFER_ERROR, "cannot perform rebalance with no shards")
@@ -2578,7 +2596,7 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 				continue
 			}
 			var upperBound kr.KeyRangeBound
-			lastKeyRange := i == len(keyRanges) - 1
+			lastKeyRange := i == len(keyRanges)-1
 			if !lastKeyRange {
 				upperBound = keyRanges[i+1].LowerBound
 			} else {
