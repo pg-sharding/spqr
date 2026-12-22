@@ -385,6 +385,10 @@ var runCmd = &cobra.Command{
 						continue
 					}
 					err = router.RuleRouter.Reload()
+					if err != nil {
+						spqrlog.Zero.Error().Err(err).Msg("failed to reload rule router")
+						continue
+					}
 					if coord := coordinator.Load(); config.RouterConfig().WithCoordinator && coord != nil {
 						if err := coord.Reload(); err != nil {
 							spqrlog.Zero.Error().Err(err).Msg("failed to reload coordinator")
