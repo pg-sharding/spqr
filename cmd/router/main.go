@@ -213,6 +213,12 @@ var runCmd = &cobra.Command{
 				return err
 			}
 			log.Println("Running coordinator config:", cfgStr)
+
+			if config.CoordinatorConfig().ShardDataCfg != "" {
+				if _, err := config.LoadShardDataConfig(config.CoordinatorConfig().ShardDataCfg); err != nil {
+					return err
+				}
+			}
 		}
 
 		if console && daemonize {
