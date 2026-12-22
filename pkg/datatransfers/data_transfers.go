@@ -99,7 +99,7 @@ func LoadConfig(path string) error {
 		p, _ := os.Getwd()
 		path = p + localConfigDir
 	}
-	_, err := config.LoadStartupShardDataCfg(path)
+	_, err := config.LoadShardDataConfig(path)
 	return err
 }
 

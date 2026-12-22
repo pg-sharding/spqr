@@ -701,7 +701,7 @@ func (qc *ClusteredCoordinator) RunCoordinator(ctx context.Context, initialRoute
 
 	// sync shards
 	if config.CoordinatorConfig().ShardDataCfg != "" {
-		shards, err := config.LoadStartupShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
+		shards, err := config.LoadShardDataConfig(config.CoordinatorConfig().ShardDataCfg)
 		if err != nil {
 			spqrlog.Zero.Error().
 				Err(err).
@@ -1303,7 +1303,7 @@ func (qc *ClusteredCoordinator) checkKeyRangeMove(ctx context.Context, req *kr.B
 	if _, err = qc.GetKeyRange(ctx, req.DestKeyRangeID); err == nil {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "key range \"%s\" already exists", req.DestKeyRangeID)
 	}
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
+	conns, err := config.ReadShardDataConfig(config.CoordinatorConfig().ShardDataCfg)
 	if err != nil {
 		return err
 	}
@@ -1634,7 +1634,7 @@ func (qc *ClusteredCoordinator) BatchMoveKeyRange(ctx context.Context, req *kr.B
 	}
 
 	// Get connection to source shard's master
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
+	conns, err := config.ReadShardDataConfig(config.CoordinatorConfig().ShardDataCfg)
 	if err != nil {
 		return err
 	}
@@ -2093,7 +2093,7 @@ func (qc *ClusteredCoordinator) executeMoveTaskGroup(ctx context.Context, taskGr
 		}
 	}
 	// Get connection to source shard's master
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
+	conns, err := config.ReadShardDataConfig(config.CoordinatorConfig().ShardDataCfg)
 	if err != nil {
 		return err
 	}

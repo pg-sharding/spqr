@@ -14,7 +14,7 @@ type DatatransferConnections struct {
 
 var cfgShards atomic.Pointer[DatatransferConnections]
 
-func LoadStartupShardDataCfg(path string) (*DatatransferConnections, error) {
+func LoadShardDataConfig(path string) (*DatatransferConnections, error) {
 	if _, err := loadRegistered(path, &cfgShards, nil); err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ type ShardConnect struct {
 	TLS      *TLSConfig `json:"tls,omitempty" toml:"tls,omitempty" yaml:"tls,omitempty"`
 }
 
-// LoadShardDataCfg loads the shard data configuration from the given file path.
+// ReadShardDataConfig reads the shard data configuration from the given file path.
 //
 // Parameters:
 // - cfgPath (string): The path to the configuration file.
@@ -54,7 +54,7 @@ type ShardConnect struct {
 // Returns:
 // - *DatatransferConnections: A pointer to the loaded DatatransferConnections struct.
 // - error: An error if the file cannot be opened or the configuration cannot be initialized.
-func LoadShardDataCfg(cfgPath string) (*DatatransferConnections, error) {
+func ReadShardDataConfig(cfgPath string) (*DatatransferConnections, error) {
 	s := &DatatransferConnections{}
 	configStr, err := LoadConfig(cfgPath, s)
 	if err != nil {

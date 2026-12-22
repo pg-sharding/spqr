@@ -795,7 +795,7 @@ func (b *BalancerImpl) updateKeyRanges(ctx context.Context) error {
 func loadShardsConfig(path string) (*config.DatatransferConnections, error) {
 	var err error
 
-	shards, err := config.LoadShardDataCfg(path)
+	shards, err := config.ReadShardDataConfig(path)
 	if err != nil {
 		return nil, err
 	}
