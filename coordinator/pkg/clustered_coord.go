@@ -2550,14 +2550,57 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 		}
 		return 1
 	})
+	// filledShards := make(map[string]struct{})
 	for _, shard := range shards {
-		count, err := qc.getKeyCountOnShard(ctx, shard, ds, keyRanges)
+		count, err := qc.getKeyCountOnShard(shard, ds, keyRanges)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", shard.ID, err)
 		}
 		const threshold = 0.1 // TODO: move to dedicated place + add adjustments
-		if (float64(count) / float64(targetKeyCount)) >= 1+threshold {
-			// TODO: calculate move from shard
+		// TODO: process underfilled key ranges as well
+		if (count / targetKeyCount) >= 1+threshold {
+			keysToMove := targetKeyCount - count
+			for i, keyRange := range keyRanges {
+				if keyRange.ShardID != shard.ID {
+					continue
+				}
+				var upperBound kr.KeyRangeBound
+				if i < len(keyRanges)-1 {
+					upperBound = keyRanges[i+1].LowerBound
+				} else {
+					var err error
+					upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
+					if err != nil {
+						return nil, err
+					}
+				}
+				count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound)
+				if err != nil {
+					return nil, err
+				}
+				if keysToMove >= count {
+					// TODO: get shard to move to
+					moveOps = append(moveOps, kr.DataMoveUnit{
+						LowerBound:       keyRange.LowerBound,
+						UpperBound:       nil,
+						SourceShard:      shard.ID,
+						DestinationShard: "",
+					})
+					// TODO: update key range meta in keyRanges
+					keysToMove -= count
+					continue
+				}
+				splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, keysToMove)
+				if err != nil {
+					return nil, fmt.Errorf("failed to calculate split bound: %w", err)
+				}
+				moveOps = append(moveOps, kr.DataMoveUnit{
+					LowerBound: splitBound,
+					UpperBound: upperBound,
+					SourceShard: shard.ID,
+					DestinationShard: "",
+				})
+			}
 			moveOps = append(moveOps, kr.DataMoveUnit{
 				LowerBound:       nil,
 				UpperBound:       nil,
@@ -2593,41 +2636,20 @@ func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBo
 }
 
 func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, upperBound kr.KeyRangeBound) (float64, error) {
-	switch colType {
-	case qdb.ColumnTypeUUID:
-		lBytes := string(kr.EncodeBoundValue(colType, lowerBound[0]))
-		rBytes := string(kr.EncodeBoundValue(colType, upperBound[0]))
-		lUUID, err := uuid.Parse(lBytes)
-		if err != nil {
-			return 0, err
-		}
-		rUUID, err := uuid.Parse(rBytes)
-		if err != nil {
-			return 0, err
-		}
-		l := new(big.Int).SetBytes(lUUID[:])
-		r := new(big.Int).SetBytes(rUUID[:])
-		diff := new(big.Int).Sub(r, l)
-		diffFloat, _ := diff.Float64() // XXX: mb throw error if not exact conversion
-		return diffFloat, nil
-	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
-		lBytes := kr.EncodeBoundValue(colType, lowerBound[0])
-		rBytes := kr.EncodeBoundValue(colType, upperBound[0])
-		l, n := binary.Uvarint(lBytes)
-		if n <= 0 {
-			return 0, fmt.Errorf("cannot decode lower bound %v", lBytes)
-		}
-		r, n := binary.Uvarint(lBytes)
-		if n <= 0 {
-			return 0, fmt.Errorf("cannot decode lower bound %v", rBytes)
-		}
-		return float64(r - l), nil
-	default:
-		return 0, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
+	lVal, err := kr.KeyRangeBoundValue(colType, lowerBound)
+	if err != nil {
+		return 0, err
 	}
+	rVal, err := kr.KeyRangeBoundValue(colType, upperBound)
+	if err != nil {
+		return 0, err
+	}
+	diff := big.NewInt(0).Sub(rVal, lVal)
+	diffFloat, _ := diff.Float64()
+	return diffFloat, nil
 }
 
-func (qc *ClusteredCoordinator) getKeyCountOnShard(ctx context.Context, shard *topology.DataShard, ds *distributions.Distribution, sortedKeyRanges []*kr.KeyRange) (float64, error) {
+func (qc *ClusteredCoordinator) getKeyCountOnShard(shard *topology.DataShard, ds *distributions.Distribution, sortedKeyRanges []*kr.KeyRange) (float64, error) {
 	total := 0.
 	for i, keyRange := range sortedKeyRanges {
 		if keyRange.ShardID != shard.ID {
@@ -2650,6 +2672,20 @@ func (qc *ClusteredCoordinator) getKeyCountOnShard(ctx context.Context, shard *t
 		total += count
 	}
 	return total, nil
+}
+
+func (qc *ClusteredCoordinator) getSplitBound(colType string, upperBound kr.KeyRangeBound, keyCount float64) (kr.KeyRangeBound, error) {
+	countBigInt, _ := big.NewFloat(keyCount).Int(nil)
+	upperBoundVal, err := kr.KeyRangeBoundValue(colType, upperBound)
+	if err != nil {
+		return nil, err
+	}
+	splitBoundVal := big.NewInt(0).Sub(upperBoundVal, countBigInt)
+	splitBound, err := kr.KeyRangeBoundFromValue(colType, splitBoundVal)
+	if err != nil {
+		return nil, err
+	}
+	return splitBound, nil
 }
 
 // TODO : unit tests
