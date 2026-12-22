@@ -2574,7 +2574,8 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 				continue
 			}
 			var upperBound kr.KeyRangeBound
-			if i < len(keyRanges)-1 {
+			lastKeyRange := i == len(keyRanges) - 1
+			if !lastKeyRange {
 				upperBound = keyRanges[i+1].LowerBound
 			} else {
 				var err error
@@ -2589,10 +2590,14 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 			}
 			if move.keyCount.Cmp(keyRangeCount) >= 0 {
 				// move whole key range
+				ub := upperBound
+				if lastKeyRange {
+					ub = nil
+				}
 				moveOps = append(moveOps, kr.DataMoveUnit{
 					// TODO: mb add key range id?
 					LowerBound:       keyRange.LowerBound,
-					UpperBound:       nil,
+					UpperBound:       ub,
 					SourceShard:      move.SourceShard,
 					DestinationShard: move.DestShard,
 				})
@@ -2600,13 +2605,17 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 				keyRange.ShardID = move.DestShard
 				continue
 			}
-			splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, move.keyCount)
+			splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, move.keyCount, lastKeyRange)
 			if err != nil {
 				return nil, fmt.Errorf("failed to calculate split bound: %w", err)
 			}
+			ub := upperBound
+			if lastKeyRange {
+				ub = nil
+			}
 			moveOps = append(moveOps, kr.DataMoveUnit{
 				LowerBound:       splitBound,
-				UpperBound:       upperBound,
+				UpperBound:       ub,
 				SourceShard:      move.SourceShard,
 				DestinationShard: move.DestShard,
 			})
@@ -2680,10 +2689,13 @@ func (qc *ClusteredCoordinator) getKeyCountOnShard(shard *topology.DataShard, ds
 	return total, nil
 }
 
-func (qc *ClusteredCoordinator) getSplitBound(colType string, upperBound kr.KeyRangeBound, keyCount *big.Int) (kr.KeyRangeBound, error) {
+func (qc *ClusteredCoordinator) getSplitBound(colType string, upperBound kr.KeyRangeBound, keyCount *big.Int, inclusive bool) (kr.KeyRangeBound, error) {
 	upperBoundVal, err := kr.KeyRangeBoundValue(colType, upperBound)
 	if err != nil {
 		return nil, err
+	}
+	if inclusive {
+		upperBoundVal.Add(upperBoundVal, big.NewInt(1))
 	}
 	splitBoundVal := big.NewInt(0).Sub(upperBoundVal, keyCount)
 	splitBound, err := kr.KeyRangeBoundFromValue(colType, splitBoundVal)
