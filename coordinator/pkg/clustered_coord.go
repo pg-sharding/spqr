@@ -2567,6 +2567,9 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 	moves := qc.getMoveMap(shardCountMap, targetKeyCount)
 	for moveNum, move := range moves {
 		for i, keyRange := range keyRanges {
+			if move.keyCount.Cmp(big.NewInt(0)) == 0 {
+				break
+			}
 			if keyRange.ShardID != move.SourceShard {
 				continue
 			}
@@ -2607,9 +2610,8 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 				SourceShard:      move.SourceShard,
 				DestinationShard: move.DestShard,
 			})
-			keyRanges = slices.Insert(keyRanges, i, &kr.KeyRange{ID: fmt.Sprintf("proposed_kr_move_%d", moveNum), ShardID: move.DestShard, LowerBound: splitBound, ColumnTypes: ds.ColTypes, Distribution: ds.Id})
+			keyRanges = slices.Insert(keyRanges, i+1, &kr.KeyRange{ID: fmt.Sprintf("proposed_kr_move_%d", moveNum), ShardID: move.DestShard, LowerBound: splitBound, ColumnTypes: ds.ColTypes, Distribution: ds.Id})
 			break
-			// TODO: update key ranges metadata
 		}
 	}
 	// for _, shard := range shards {
