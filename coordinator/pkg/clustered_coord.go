@@ -2655,8 +2655,7 @@ func (qc *ClusteredCoordinator) getTotalKeyCount(colType string) (*big.Int, erro
 		val.SetBit(val, 128, 1)
 		return val, nil
 	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
-		val := big.NewInt(0)
-		val.SetBit(val, 32, 1)
+		val := big.NewInt(0).SetInt64(1 << 32)
 		return val, nil
 	default:
 		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
@@ -2668,7 +2667,7 @@ func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBo
 	case qdb.ColumnTypeUUID:
 		return kr.KeyRangeBound{"ffffffff-ffff-ffff-ffff-ffffffffffff"}, nil
 	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
-		return kr.KeyRangeBound{uint64(1 << 32)}, nil
+		return kr.KeyRangeBound{uint64(1<<32 - 1)}, nil
 	default:
 		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
 	}
