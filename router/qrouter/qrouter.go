@@ -49,6 +49,7 @@ func NewQrouter(qtype config.RouterMode,
 	tmgr topology.TopologyMgr,
 	mgr meta.EntityMgr,
 	csm connmgr.ConnectionMgr,
+	qcfg *config.QRouter,
 	cache *cache.SchemaCache,
 	idRangeCache planner.IdentityRouterCache,
 	metricRegistry *metrics.RouterMetricRegistry,
@@ -57,7 +58,7 @@ func NewQrouter(qtype config.RouterMode,
 	case config.LocalMode:
 		return NewLocalQrouter(tmgr.Snap(), metricRegistry)
 	case config.ProxyMode:
-		return NewProxyRouter(tmgr, mgr, csm, cache, idRangeCache, metricRegistry)
+		return NewProxyRouter(tmgr, mgr, csm, qcfg, cache, idRangeCache, metricRegistry)
 	default:
 		return nil, fmt.Errorf("unknown qrouter type: %v", qtype)
 	}

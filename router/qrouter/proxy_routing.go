@@ -1570,8 +1570,11 @@ func (qr *ProxyQrouter) PlanQueryExtended(
 		return p, nil
 	}
 
-	rcfg := config.RouterConfig().Qr
-	utilityPlan, err := planner.PlanUtility(ctx, rm, rm.Stmt, rcfg.ForbidDirectShardQueries || rcfg.UseSPQRGuard)
+	qcfg := qr.cfg
+	if qcfg == nil {
+		qcfg = &config.RouterConfig().Qr
+	}
+	utilityPlan, err := planner.PlanUtility(ctx, rm, rm.Stmt, qcfg.ForbidDirectShardQueries || qcfg.UseSPQRGuard)
 
 	if err != nil {
 		return nil, err

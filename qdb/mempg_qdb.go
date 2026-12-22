@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"sync/atomic"
 
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
@@ -24,13 +23,13 @@ func NewMemPgQDB(backupPath string) (*MemPgQDB, error) {
 	if err != nil {
 		return nil, err
 	}
-	var shardsCfg atomic.Pointer[config.DatatransferConnections]
-	if err := config.LoadStartupShardDataCfg(config.CoordinatorConfig().ShardDataCfg, &shardsCfg); err != nil {
+	shardsCfg, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
+	if err != nil {
 		return nil, err
 	}
 	return &MemPgQDB{
 		MemQDB:      memQDB,
-		stateKeeper: NewPgQDB(&shardsCfg),
+		stateKeeper: NewPgQDB(shardsCfg),
 	}, nil
 }
 

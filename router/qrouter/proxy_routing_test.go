@@ -105,7 +105,7 @@ func TestMultiShardRouting(t *testing.T) {
 
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -248,9 +248,7 @@ func TestCreateTable(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	qcfg := config.RouterConfig()
-	qcfg.Qr.ForbidDirectShardQueries = true
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{ForbidDirectShardQueries: true}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -390,7 +388,7 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -598,7 +596,7 @@ func TestRoutingByExpression(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -752,7 +750,7 @@ func TestReferenceRelationSequenceRouting(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -848,7 +846,7 @@ func TestReferenceRelationRouting(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -1143,7 +1141,9 @@ func TestComment(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -1307,7 +1307,9 @@ func TestCTE(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -1792,7 +1794,9 @@ func TestSingleShard(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -2109,7 +2113,9 @@ func TestInsertOffsets(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -2283,7 +2289,7 @@ func TestJoins(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -2440,7 +2446,9 @@ func TestUnnest(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -2551,7 +2559,9 @@ func TestCopySingleShard(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -2647,7 +2657,9 @@ func TestCopyMultiShard(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -2735,7 +2747,9 @@ func TestSetStmt(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -2856,7 +2870,9 @@ func TestRouteWithRules_Select(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -3192,7 +3208,9 @@ func TestHashRouting(t *testing.T) {
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	pr, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{
+		DefaultRouteBehaviour: "BLOCK",
+	}, nil, getIdentityMngr(lc), metricRegistry)
 
 	assert.NoError(err)
 
@@ -3287,7 +3305,7 @@ func prepareTestCheckTableIsRoutable(t *testing.T) (*qrouter.ProxyQrouter, error
 	}
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(shardMapping), false, nil, qdb.DefaultMaxTxnSize)
 
-	router, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, nil, getIdentityMngr(lc), metricRegistry)
+	router, err := qrouter.NewProxyRouter(topology.TopMgrFromMap(shardMapping), lc, nil, &config.QRouter{}, nil, getIdentityMngr(lc), metricRegistry)
 
 	return router, err
 }

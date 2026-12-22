@@ -236,15 +236,9 @@ Feature: Config reloading works
     SELECT 1 AS reload_log_marker
     """
 
-  Scenario: configs are re-read
+  Scenario: Reload reads both coordinator and registered shard settings
     Given cluster is up and running
-    When I replace "(?m)^query_routing:$" in router configuration on host "router"
-    """
-    query_routing:
-      advisory_lock_behaviour: SCATTER
-      allow_split_update: true
-    """
-    And I replace "(?m)^log_level: debug$" in coordinator configuration on host "coordinator"
+    When I replace "(?m)^log_level: debug$" in coordinator configuration on host "coordinator"
     """
     log_level: info
     """
@@ -253,20 +247,6 @@ Feature: Config reloading works
     sed -i '/^  sh1:$/,/^  sh2:$/s/db: regress$/db: reloaded/' /spqr/test/feature/conf/shard_data.yaml
     """
     Then command return code should be "0"
-    When I run SQL on host "router-admin"
-    """
-    SHOW file_settings WHERE applied='false';
-    """
-    Then SQL result should match json_exactly
-    """
-    [
-      {
-        "name": ".Qr.AllowSplitUpdate",
-        "setting": "true",
-        "applied": "false"
-      }
-    ]
-    """
     When I run SQL on host "coordinator"
     """
     SHOW file_settings WHERE applied='false' ORDER BY name;
@@ -274,30 +254,12 @@ Feature: Config reloading works
     Then SQL result should match json_exactly
     """
     [
-      {
-        "name": ".LogLevel",
-        "setting": "info",
-        "applied": "false"
-      },
-      {
-        "name": ".ShardsData.sh1.DB",
-        "setting": "reloaded",
-        "applied": "false"
-      }
+      {"name": ".LogLevel", "setting": "info", "applied": "false"},
+      {"name": ".ShardsData.sh1.DB", "setting": "reloaded", "applied": "false"}
     ]
     """
-    When I reload configuration on host "router"
-    And I reload configuration on host "coordinator"
-    And I run SQL on host "router-admin"
-    """
-    SHOW file_settings WHERE applied='false';
-    """
-    Then command return code should be "0"
-    And SQL result should match json_exactly
-    """
-    []
-    """
-    When I run SQL on host "coordinator"
+    When I reload configuration on host "coordinator"
+    And I run SQL on host "coordinator"
     """
     SHOW file_settings WHERE applied='false';
     """

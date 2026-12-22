@@ -12,9 +12,20 @@ type DatatransferConnections struct {
 	ShardsData map[string]*ShardConnect `json:"shards" toml:"shards" yaml:"shards"`
 }
 
-func LoadStartupShardDataCfg(path string, dst *atomic.Pointer[DatatransferConnections]) error {
-	_, err := loadRegistered(path, dst, nil)
-	return err
+var cfgShards atomic.Pointer[DatatransferConnections]
+
+func LoadStartupShardDataCfg(path string) (*DatatransferConnections, error) {
+	if _, err := loadRegistered(path, &cfgShards, nil); err != nil {
+		return nil, err
+	}
+	return cfgShards.Load(), nil
+}
+
+func ShardsDataConfig() *DatatransferConnections {
+	if cfg := cfgShards.Load(); cfg != nil {
+		return cfg
+	}
+	return &DatatransferConnections{}
 }
 
 var _ Config = &DatatransferConnections{}

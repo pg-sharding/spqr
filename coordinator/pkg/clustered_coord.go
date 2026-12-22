@@ -701,7 +701,7 @@ func (qc *ClusteredCoordinator) RunCoordinator(ctx context.Context, initialRoute
 
 	// sync shards
 	if config.CoordinatorConfig().ShardDataCfg != "" {
-		shards, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
+		shards, err := config.LoadStartupShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
 		if err != nil {
 			spqrlog.Zero.Error().
 				Err(err).
@@ -1453,7 +1453,7 @@ func (qc *ClusteredCoordinator) checkKeyRangeMove(ctx context.Context, req *kr.B
 		}
 	}
 
-	if _, err := datatransfers.SetupFDW(ctx, destConn, keyRange.ShardID, req.ShardID, schemas, conns.ShardsData); err != nil {
+	if _, err := datatransfers.SetupFDW(ctx, destConn, keyRange.ShardID, req.ShardID, schemas, conns); err != nil {
 		spqrlog.Zero.Error().Str("shard-id", req.ShardID).Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "failed to setup move data FDW: %v", err).Detail("setup failed on destination shard")
 	}

@@ -83,11 +83,17 @@ func reloadLogger() error {
 }
 
 func reloadConfig(coordinator *coord.ClusteredCoordinator) error {
+	prev := config.CoordinatorConfig()
 	if err := config.RereadAllConfigs(); err != nil {
 		return err
 	}
-
-	return errors.Join(reloadLogger(), coordinator.Reload(), loadRolesConfig())
+	cfg := config.CoordinatorConfig()
+	if !prev.EnableRoleSystem || prev.RolesFile != cfg.RolesFile {
+		if err := loadRolesConfig(); err != nil {
+			return err
+		}
+	}
+	return errors.Join(reloadLogger(), coordinator.Reload())
 }
 
 var rootCmd = &cobra.Command{
