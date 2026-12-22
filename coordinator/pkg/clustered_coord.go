@@ -2668,7 +2668,7 @@ func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBo
 	case qdb.ColumnTypeUUID:
 		return kr.KeyRangeBound{"ffffffff-ffff-ffff-ffff-ffffffffffff"}, nil
 	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
-		return kr.KeyRangeBound{kr.EncodeBoundValue(colType, 1<<32)}, nil
+		return kr.KeyRangeBound{uint64(1<<32)}, nil
 	default:
 		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
 	}
