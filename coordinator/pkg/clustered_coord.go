@@ -2562,7 +2562,7 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 		}
 		// TODO: process underfilled key ranges as well
 		if count.Cmp(thresholdAbsInt) > 0 {
-			keysToMove := big.NewInt(0).Sub(targetKeyCount, count)
+			keysToMove := big.NewInt(0).Sub(count, targetKeyCount)
 			for i, keyRange := range keyRanges {
 				if keyRange.ShardID != shard.ID {
 					continue
@@ -2604,12 +2604,6 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 					DestinationShard: "",
 				})
 			}
-			moveOps = append(moveOps, kr.DataMoveUnit{
-				LowerBound:       nil,
-				UpperBound:       nil,
-				SourceShard:      shard.ID,
-				DestinationShard: "",
-			})
 		}
 	}
 	return &kr.RebalanceDistribuitonReply{Moves: moveOps}, nil
@@ -2635,7 +2629,6 @@ func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBo
 	case qdb.ColumnTypeUUID:
 		return kr.KeyRangeBound{"ffffffff-ffff-ffff-ffff-ffffffffffff"}, nil
 	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
-
 		return kr.KeyRangeBound{kr.EncodeBoundValue(colType, 1<<32)}, nil
 	default:
 		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
