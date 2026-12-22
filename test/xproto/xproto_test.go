@@ -6151,6 +6151,44 @@ func TestXProtoPureVirtual(t *testing.T) {
 				},
 			},
 		},
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Parse{
+					Query: "SELECT pg_is_in_recovery()::bool, current_setting('transaction_read_only')::bool;",
+				},
+				&pgproto3.Bind{
+					ResultFormatCodes: []int16{xproto.FormatCodeBinary},
+				},
+				&pgproto3.Describe{ObjectType: 'P'},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("pg_is_in_recovery"),
+							DataTypeOID:  catalog.BOOLOID,
+							DataTypeSize: 1,
+							TypeModifier: -1,
+							Format:       xproto.FormatCodeBinary,
+						},
+						{
+							Name:         []byte("current_setting"),
+							DataTypeOID:  catalog.BOOLOID,
+							DataTypeSize: 1,
+							TypeModifier: -1,
+							Format:       xproto.FormatCodeBinary,
+						},
+					},
+				},
+				&pgproto3.DataRow{Values: [][]byte{{0}, {0}}},
+				&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
 	}
 
 	protoTestRunner(t, frontend, tt)
