@@ -33,22 +33,62 @@ func TestKeyRangeBoundValue(t *testing.T) {
 func TestKeyRangeBoundFromValue(t *testing.T) {
 	assert := assert.New(t)
 
-	check := func(val *big.Int, exp string, expErr error) {
-		bound, err := kr.KeyRangeBoundFromValue(qdb.ColumnTypeUUID, val)
-		if expErr != nil {
-			assert.EqualError(err, expErr.Error())
+	for _, tt := range []struct {
+		colType string
+		val     *big.Int
+		exp     any
+		expErr  error
+	}{
+		{
+			qdb.ColumnTypeUUID,
+			big.NewInt(0).Sub(big.NewInt(0).Exp(big.NewInt(2), big.NewInt(128), big.NewInt(0)), big.NewInt(1)),
+			"ffffffff-ffff-ffff-ffff-ffffffffffff",
+			nil,
+		},
+		{
+			qdb.ColumnTypeUUID,
+			big.NewInt(0).Exp(big.NewInt(2), big.NewInt(127), big.NewInt(0)),
+			"80000000-0000-0000-0000-000000000000",
+			nil,
+		},
+		{
+			qdb.ColumnTypeUUID,
+			big.NewInt(1),
+			"00000000-0000-0000-0000-000000000001",
+			nil,
+		},
+		{
+			qdb.ColumnTypeUUID,
+			big.NewInt(0).Exp(big.NewInt(2), big.NewInt(128), big.NewInt(0)),
+			"",
+			fmt.Errorf("malformed uuid: value length 17 bytes"),
+		},
+		{
+			qdb.ColumnTypeVarcharHashed,
+			big.NewInt(513),
+			uint64(513),
+			nil,
+		},
+		{
+			qdb.ColumnTypeVarcharHashed,
+			big.NewInt(0),
+			uint64(0),
+			nil,
+		},
+		{
+			qdb.ColumnTypeVarcharHashed,
+			big.NewInt(1<<32 - 1),
+			uint64(1<<32 - 1),
+			nil,
+		},
+	} {
+		bound, err := kr.KeyRangeBoundFromValue(tt.colType, tt.val)
+		if tt.expErr != nil {
+			assert.EqualError(err, tt.expErr.Error())
 			return
 		}
 		assert.NoError(err)
 		assert.Len(bound, 1)
-		uid, ok := bound[0].(string)
-		assert.True(ok, "invalid uid type %T", bound[0])
-		assert.Equal(exp, uid)
+		assert.Equal(tt.exp, bound[0])
 	}
-
-	check(big.NewInt(0).Sub(big.NewInt(0).Exp(big.NewInt(2), big.NewInt(128), big.NewInt(0)), big.NewInt(1)), "ffffffff-ffff-ffff-ffff-ffffffffffff", nil)
-	check(big.NewInt(0).Exp(big.NewInt(2), big.NewInt(127), big.NewInt(0)), "80000000-0000-0000-0000-000000000000", nil)
-	check(big.NewInt(1), "00000000-0000-0000-0000-000000000001", nil)
-	check(big.NewInt(0).Exp(big.NewInt(2), big.NewInt(128), big.NewInt(0)), "", fmt.Errorf("malformed uuid: value length 17 bytes"))
-	
 }
