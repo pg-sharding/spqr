@@ -957,7 +957,7 @@ func (qc *ClusteredCoordinator) UnlockKeyRange(ctx context.Context, keyRangeID s
 // TODO : unit tests
 func (qc *ClusteredCoordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 	if err := qc.SplitWithShardMeta(ctx, req, config.CoordinatorConfig().UseSPQRGuard); err != nil {
-		return fmt.Errorf("failed to split key range in coordinator: %s", err)
+		return spqrerror.Wrap(err, spqrerror.SPQR_UNEXPECTED, "failed to split key range in coordinator: %w", err)
 	}
 
 	if err := qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {

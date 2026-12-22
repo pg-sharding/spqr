@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -1488,7 +1489,10 @@ func (lc *Coordinator) SplitWithShardMeta(ctx context.Context, req *kr.SplitKeyR
 		return err
 	}
 	defer func() {
-		if err := lc.UnlockKeyRangeOps(ctx, req.SourceID); err != nil {
+		// Unlock even if the caller is gone. If etcd doesn't answer in time, the lock expires with its lease.
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*qdb.KeyRangeOpLockLeaseTTL*time.Second)
+		defer cancel()
+		if err := lc.UnlockKeyRangeOps(unlockCtx, req.SourceID); err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("failed to unlock key range in Split")
 		}
 	}()

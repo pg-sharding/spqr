@@ -19,6 +19,7 @@ import (
 
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/qdb"
@@ -185,8 +186,15 @@ func TestClusteredCoordinatorSplitUpdatesShardMetadataFirst(t *testing.T) {
 	require.NoError(t, err)
 
 	req := &kr.SplitKeyRange{Bound: bound(5), SourceID: "kr1", KeyRangeID: "kr2"}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	require.Error(t, qc.Split(cancelled, req))
 	for range 2 {
-		require.ErrorContains(t, qc.Split(ctx, req), `shard "sh1" does not exist in shard data config`)
+		err := qc.Split(ctx, req)
+		var spqrErr *spqrerror.SpqrError
+		require.ErrorAs(t, err, &spqrErr)
+		require.Equal(t, spqrerror.SPQR_METADATA_CORRUPTION, spqrErr.ErrorCode)
+		require.ErrorContains(t, err, `shard "sh1" does not exist in shard data config`)
 		krs, err := qc.ListAllKeyRanges(ctx)
 		require.NoError(t, err)
 		require.Len(t, krs, 1)
