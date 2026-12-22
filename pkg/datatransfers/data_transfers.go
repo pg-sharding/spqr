@@ -514,9 +514,6 @@ func SetupFDW(
 	}
 	fromShard := shardData.ShardsData[fromShardId]
 	toShard := shardData.ShardsData[toShardId]
-	if fromShard == nil || toShard == nil {
-		return "", fmt.Errorf("missing shard connection for %s or %s", fromShardId, toShardId)
-	}
 	dbName := fromShard.DB
 	fromHost, err := GetMasterHost(ctx, fromShard)
 	if err != nil {
