@@ -2606,7 +2606,7 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 					return nil, err
 				}
 			}
-			keyRangeCount, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound)
+			keyRangeCount, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound, lastKeyRange)
 			if err != nil {
 				return nil, err
 			}
@@ -2674,7 +2674,7 @@ func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBo
 	}
 }
 
-func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, upperBound kr.KeyRangeBound) (*big.Int, error) {
+func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, upperBound kr.KeyRangeBound, inclusiveUpperBound bool) (*big.Int, error) {
 	lVal, err := kr.KeyRangeBoundValue(colType, lowerBound)
 	if err != nil {
 		return nil, err
@@ -2682,6 +2682,9 @@ func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, 
 	rVal, err := kr.KeyRangeBoundValue(colType, upperBound)
 	if err != nil {
 		return nil, err
+	}
+	if inclusiveUpperBound {
+		rVal.Add(rVal, big.NewInt(1))
 	}
 	return big.NewInt(0).Sub(rVal, lVal), nil
 }
@@ -2702,7 +2705,7 @@ func (qc *ClusteredCoordinator) getKeyCountOnShard(shard *topology.DataShard, ds
 				return nil, err
 			}
 		}
-		count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound)
+		count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound, i == len(sortedKeyRanges) - 1)
 		if err != nil {
 			return nil, err
 		}
