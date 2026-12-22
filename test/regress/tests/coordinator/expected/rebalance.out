@@ -244,3 +244,9 @@ DROP KEY RANGE ALL;
  kr4
 (4 rows)
 
+DROP DISTRIBUTION ds1;
+ distribution_id 
+-----------------
+ ds1
+(1 row)
+
