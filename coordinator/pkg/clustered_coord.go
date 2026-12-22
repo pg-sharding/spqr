@@ -2614,57 +2614,6 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 			break
 		}
 	}
-	// for _, shard := range shards {
-	// 	count, err := qc.getKeyCountOnShard(shard, ds, keyRanges)
-	// 	if err != nil {
-	// 		return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", shard.ID, err)
-	// 	}
-	// 	// TODO: process underfilled key ranges as well
-	// 	if count.Cmp(thresholdAbsInt) > 0 {
-	// 		keysToMove := big.NewInt(0).Sub(count, targetKeyCount)
-	// 		for i, keyRange := range keyRanges {
-	// 			if keyRange.ShardID != shard.ID {
-	// 				continue
-	// 			}
-	// 			var upperBound kr.KeyRangeBound
-	// 			if i < len(keyRanges)-1 {
-	// 				upperBound = keyRanges[i+1].LowerBound
-	// 			} else {
-	// 				var err error
-	// 				upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
-	// 				if err != nil {
-	// 					return nil, err
-	// 				}
-	// 			}
-	// 			count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound)
-	// 			if err != nil {
-	// 				return nil, err
-	// 			}
-	// 			if keysToMove.Cmp(count) >= 0 {
-	// 				// TODO: get shard to move to
-	// 				moveOps = append(moveOps, kr.DataMoveUnit{
-	// 					LowerBound:       keyRange.LowerBound,
-	// 					UpperBound:       nil,
-	// 					SourceShard:      shard.ID,
-	// 					DestinationShard: "",
-	// 				})
-	// 				// TODO: update key range meta in keyRanges
-	// 				keysToMove.Sub(keysToMove, count)
-	// 				continue
-	// 			}
-	// 			splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, keysToMove)
-	// 			if err != nil {
-	// 				return nil, fmt.Errorf("failed to calculate split bound: %w", err)
-	// 			}
-	// 			moveOps = append(moveOps, kr.DataMoveUnit{
-	// 				LowerBound:       splitBound,
-	// 				UpperBound:       upperBound,
-	// 				SourceShard:      shard.ID,
-	// 				DestinationShard: "",
-	// 			})
-	// 		}
-	// 	}
-	// }
 	return &kr.RebalanceDistribuitonReply{Moves: moveOps}, nil
 }
 
