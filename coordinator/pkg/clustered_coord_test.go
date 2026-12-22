@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/binary"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/pg-sharding/spqr/pkg/config"
+	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/qdb"
@@ -151,6 +153,50 @@ func TestClusteredCoordinatorAddDataShardStoresShardMetadata(t *testing.T) {
 	sh, err := db.GetShard(context.Background(), "sh-bad")
 	assert.NoError(t, err)
 	assert.Equal(t, "sh-bad", sh.ID)
+}
+
+func TestClusteredCoordinatorSplitUpdatesShardMetadataFirst(t *testing.T) {
+	prevCfg := *config.CoordinatorConfig()
+	t.Cleanup(func() { *config.CoordinatorConfig() = prevCfg })
+
+	shardData := filepath.Join(t.TempDir(), "shard_data.yaml")
+	require.NoError(t, os.WriteFile(shardData, []byte("shards: {}\n"), 0o600))
+	config.CoordinatorConfig().UseSPQRGuard = true
+	config.CoordinatorConfig().ShardDataCfg = shardData
+
+	ctx := context.Background()
+	bound := func(v int64) [][]byte {
+		buf := make([]byte, binary.MaxVarintLen64)
+		binary.PutVarint(buf, v)
+		return [][]byte{buf}
+	}
+
+	db, err := qdb.NewMemQDB("")
+	require.NoError(t, err)
+	require.NoError(t, db.AddShard(ctx, &qdb.Shard{ID: "sh1", RawHosts: []string{"host1"}}))
+	stmts, err := db.CreateDistribution(ctx, qdb.NewDistribution("ds1", []string{qdb.ColumnTypeInteger}))
+	require.NoError(t, err)
+	require.NoError(t, db.ExecNoTransaction(ctx, stmts))
+	stmts, err = db.CreateKeyRange(ctx, &qdb.KeyRange{KeyRangeID: "kr1", ShardID: "sh1", DistributionId: "ds1", LowerBound: bound(1)})
+	require.NoError(t, err)
+	require.NoError(t, db.ExecNoTransaction(ctx, stmts))
+
+	qc, err := NewClusteredCoordinator(nil, db, qdb.DefaultMaxTxnSize)
+	require.NoError(t, err)
+
+	req := &kr.SplitKeyRange{Bound: bound(5), SourceID: "kr1", KeyRangeID: "kr2"}
+	for range 2 {
+		require.ErrorContains(t, qc.Split(ctx, req), `shard "sh1" does not exist in shard data config`)
+		krs, err := qc.ListAllKeyRanges(ctx)
+		require.NoError(t, err)
+		require.Len(t, krs, 1)
+	}
+
+	// Routers use the plain coordinator, which must not touch the shards.
+	require.NoError(t, qc.Coordinator.Split(ctx, req))
+	krs, err := qc.ListAllKeyRanges(ctx)
+	require.NoError(t, err)
+	require.Len(t, krs, 2)
 }
 
 func TestAwaitMoveTaskGroupResultUpdatesErrorStatus(t *testing.T) {

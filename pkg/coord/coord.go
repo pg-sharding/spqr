@@ -1434,6 +1434,12 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 // Returns:
 // - error: an error if the split operation encounters any issues.
 func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
+	return lc.SplitWithShardMeta(ctx, req, false)
+}
+
+// SplitWithShardMeta splits a key range. With updateShard set, it adds the new key range
+// to the metadata table on the shard before the split is committed to QDB.
+func (lc *Coordinator) SplitWithShardMeta(ctx context.Context, req *kr.SplitKeyRange, updateShard bool) error {
 	spqrlog.Zero.Debug().
 		Str("krid", req.KeyRangeID).
 		Interface("bound", req.Bound).
@@ -1466,7 +1472,10 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 			}
 		}
 		if kr.CmpRangesEqual(cmpRange.LowerBound, reqRange.LowerBound, ds.ColTypes) {
-			// already split, so no-op
+			// already split, only make sure that the shard knows the key range
+			if updateShard {
+				return CreateKeyRangeMetaOnShard(ctx, kRange.ShardID, req.KeyRangeID)
+			}
 			return nil
 		}
 		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range %v already present in qdb", req.KeyRangeID)
@@ -1535,7 +1544,7 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		return err
 	}
 
-	if config.CoordinatorConfig().UseSPQRGuard {
+	if updateShard {
 		if err := CreateKeyRangeMetaOnShard(ctx, krOld.ShardID, req.KeyRangeID); err != nil {
 			return err
 		}

@@ -3,11 +3,8 @@ package coord
 import (
 	"context"
 	"encoding/binary"
-	"os"
-	"path/filepath"
 	"testing"
 
-	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/qdb"
@@ -134,35 +131,6 @@ func TestSplitKeyRange(t *testing.T) {
 		actual[0].IsLocked = false
 		actual[1].IsLocked = false
 		is.Equal(expected, []kr.KeyRange{*actual[0], *actual[1]})
-	})
-	t.Run("split fail shard metadata update", func(t *testing.T) {
-		is := assert.New(t)
-		ctx := context.Background()
-		memqdb, err := prepareDB(ctx)
-		is.NoError(err)
-		buf := make([]byte, binary.MaxVarintLen64)
-		binary.PutVarint(buf, int64(1))
-		stmts, err := memqdb.CreateKeyRange(ctx, &qdb.KeyRange{KeyRangeID: "kr1", ShardID: "sh1", DistributionId: "ds1", LowerBound: [][]byte{buf}})
-		is.NoError(err)
-		is.NoError(memqdb.ExecNoTransaction(ctx, stmts))
-		mngr := NewLocalInstanceMetadataMgr(memqdb, nil, nil, nil, false, nil, qdb.DefaultMaxTxnSize)
-
-		cfg := config.CoordinatorConfig()
-		prev := *cfg
-		defer func() { *cfg = prev }()
-		cfg.UseSPQRGuard = true
-		cfg.ShardDataCfg = filepath.Join(t.TempDir(), "shard_data.yaml")
-		is.NoError(os.WriteFile(cfg.ShardDataCfg, []byte("shards: {}\n"), 0o600))
-
-		bound := make([]byte, binary.MaxVarintLen64)
-		binary.PutVarint(bound, int64(5))
-		for range 2 {
-			err = mngr.Split(ctx, &kr.SplitKeyRange{Bound: [][]byte{bound}, SourceID: "kr1", KeyRangeID: "kr2"})
-			is.ErrorContains(err, "shard \"sh1\" does not exist in shard data config")
-			krs, err := mngr.ListAllKeyRanges(ctx)
-			is.NoError(err)
-			is.Len(krs, 1)
-		}
 	})
 }
 
