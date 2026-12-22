@@ -2589,7 +2589,7 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 				return nil, err
 			}
 			if move.keyCount.Cmp(keyRangeCount) >= 0 {
-				// move whole key range
+				// move the whole key range
 				ub := upperBound
 				if lastKeyRange {
 					ub = nil
