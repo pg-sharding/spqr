@@ -2526,7 +2526,7 @@ type keyMove struct {
 	DestShard   string
 }
 
-func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (*kr.RebalanceDistribuitonReply, error) {
+func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
 	if !req.DryRun {
 		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance distribution is supported in CHECK mode only")
 	}
@@ -2645,7 +2645,7 @@ func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *
 			break
 		}
 	}
-	return &kr.RebalanceDistribuitonReply{Moves: moveOps}, nil
+	return &kr.RebalanceDistributionReply{Moves: moveOps}, nil
 }
 
 func (qc *ClusteredCoordinator) getTotalKeyCount(colType string) (*big.Int, error) {
@@ -2668,7 +2668,7 @@ func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBo
 	case qdb.ColumnTypeUUID:
 		return kr.KeyRangeBound{"ffffffff-ffff-ffff-ffff-ffffffffffff"}, nil
 	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
-		return kr.KeyRangeBound{uint64(1<<32)}, nil
+		return kr.KeyRangeBound{uint64(1 << 32)}, nil
 	default:
 		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
 	}
@@ -2705,7 +2705,7 @@ func (qc *ClusteredCoordinator) getKeyCountOnShard(shard *topology.DataShard, ds
 				return nil, err
 			}
 		}
-		count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound, i == len(sortedKeyRanges) - 1)
+		count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound, i == len(sortedKeyRanges)-1)
 		if err != nil {
 			return nil, err
 		}

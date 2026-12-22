@@ -164,7 +164,7 @@ DROP KEY RANGE ALL;
  kr4
 (4 rows)
 
--- diff aove threshold
+-- diff above threshold
 CREATE KEY RANGE kr3 FROM "c7000000-0000-0000-0000-000000000000" ROUTE TO sh3;
                   add key range                  
 -------------------------------------------------

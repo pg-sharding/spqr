@@ -64,7 +64,7 @@ type DataMoveUnit struct {
 	DestinationShard string
 }
 
-type RebalanceDistribuitonReply struct {
+type RebalanceDistributionReply struct {
 	Moves []DataMoveUnit
 }
 
@@ -88,7 +88,7 @@ type KeyRangeMgr interface {
 	DropKeyRangeAll(ctx context.Context) error
 	BatchMoveKeyRange(ctx context.Context, req *BatchMoveKeyRange, issuer *tasks.MoveTaskGroupIssuer, ch icp.ICPContextHolder) error
 	RedistributeKeyRange(ctx context.Context, req *RedistributeKeyRange, ch icp.ICPContextHolder) error
-	RebalanceDistribution(ctx context.Context, req *RebalanceDistribution) (*RebalanceDistribuitonReply, error)
+	RebalanceDistribution(ctx context.Context, req *RebalanceDistribution) (*RebalanceDistributionReply, error)
 	//meta:write
 	RenameKeyRange(ctx context.Context, krid, kridNew string) error
 }
