@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/big"
 	"net"
@@ -2708,6 +2709,7 @@ func (qc *ClusteredCoordinator) getSplitBound(colType string, upperBound kr.KeyR
 func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, targetKeyCount *big.Int) []*keyMove {
 	availableShards := map[string]struct{}{}
 	res := make([]*keyMove, 0)
+	shardIDs := slices.Sorted(maps.Keys(shardKeyCount))
 
 	const thresholdRelative = 0.1 // TODO: move to dedicated place + add adjustments
 	a := big.NewFloat(thresholdRelative + 1)
@@ -2726,7 +2728,10 @@ func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, ta
 		}
 		for count.Cmp(thresholdAbsInt) > 0 {
 			keysToTransfer := big.NewInt(0).Sub(count, targetKeyCount)
-			for availableShardID := range availableShards {
+			for _, availableShardID := range shardIDs {
+				if _, ok := availableShards[availableShardID]; !ok {
+					continue
+				}
 				if count.Cmp(targetKeyCount) <= 0 {
 					break
 				}
