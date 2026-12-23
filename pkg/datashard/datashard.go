@@ -3,6 +3,7 @@ package datashard
 import (
 	"fmt"
 	"net"
+	"runtime"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -371,6 +372,10 @@ func (sh *Conn) ID() uint {
 }
 
 func (sh *Conn) IsAlive() *bool {
+	// Outside Linux the pool assumes success without checking the socket.
+	if runtime.GOOS != "linux" {
+		return nil
+	}
 	alive := netutil.TCPCheckAliveness(sh.Instance().Conn())
 	return &alive
 }
