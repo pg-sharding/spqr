@@ -32,6 +32,8 @@ func TestShardPoolConnectionAcquirePut(t *testing.T) {
 	shardconn.EXPECT().Instance().AnyTimes().Return(ins)
 	shardconn.EXPECT().ID().AnyTimes().Return(uint(1234))
 	shardconn.EXPECT().TxStatus().AnyTimes().Return(txstatus.TXIDLE)
+	shardconn.EXPECT().Sync().AnyTimes().Return(int64(0))
+	shardconn.EXPECT().DataPending().AnyTimes().Return(false)
 	shardconn.EXPECT().IsStale().AnyTimes().Return(false)
 
 	shp := pool.NewShardHostPool(func(_ kr.ShardKey, _ config.Host, _ *config.BackendRule) (shard.ShardHostInstance, error) {
@@ -162,6 +164,8 @@ func TestShardSwitchTSA(t *testing.T) {
 	usr1Shardconn.EXPECT().Instance().AnyTimes().Return(ins)
 	usr1Shardconn.EXPECT().ID().AnyTimes().Return(uint(1234))
 	usr1Shardconn.EXPECT().TxStatus().AnyTimes().Return(txstatus.TXIDLE)
+	usr1Shardconn.EXPECT().Sync().AnyTimes().Return(int64(0))
+	usr1Shardconn.EXPECT().DataPending().AnyTimes().Return(false)
 	usr1Shardconn.EXPECT().IsStale().AnyTimes().Return(false)
 	usr1Shardconn.EXPECT().Usr().AnyTimes().Return("usr1")
 	usr1Shardconn.EXPECT().BeRule().AnyTimes().Return(beRuleUsr1)
@@ -218,6 +222,8 @@ func runnerPool(t *testing.T, connLimit, clientCount int) {
 		shardconn.EXPECT().Instance().AnyTimes().Return(ins)
 		shardconn.EXPECT().ID().AnyTimes().Return(uint(1234*100 + i))
 		shardconn.EXPECT().TxStatus().AnyTimes().Return(txstatus.TXIDLE)
+		shardconn.EXPECT().Sync().AnyTimes().Return(int64(0))
+		shardconn.EXPECT().DataPending().AnyTimes().Return(false)
 		shardconn.EXPECT().IsStale().AnyTimes().Return(false)
 
 		conns = append(conns, shardconn)
@@ -309,5 +315,33 @@ func TestShardPoolConnectionAcquireLimit(t *testing.T) {
 		},
 	} {
 		runnerPool(t, tt.connLimit, tt.clients)
+	}
+}
+
+func TestShardPoolDiscardUnsynchronized(t *testing.T) {
+	for _, tc := range []struct {
+		syncCount int64
+		pending   bool
+	}{{-1, false}, {1, false}, {0, true}} {
+		ctrl := gomock.NewController(t)
+		ins := mockinst.NewMockDBInstance(ctrl)
+		ins.EXPECT().Hostname().AnyTimes().Return("h1")
+		ins.EXPECT().ShardName().AnyTimes().Return("sh1")
+		sh := mockshard.NewMockShardHostInstance(ctrl)
+		sh.EXPECT().Instance().AnyTimes().Return(ins)
+		sh.EXPECT().ID().AnyTimes().Return(uint(1))
+		sh.EXPECT().TxStatus().AnyTimes().Return(txstatus.TXIDLE)
+		sh.EXPECT().Sync().AnyTimes().Return(tc.syncCount)
+		sh.EXPECT().DataPending().AnyTimes().Return(tc.pending)
+		sh.EXPECT().Close().Return(nil)
+
+		p := pool.NewShardHostPool(func(_ kr.ShardKey, _ config.Host, _ *config.BackendRule) (shard.ShardHostInstance, error) {
+			return sh, nil
+		}, config.Host{Address: "h1"}, &config.BackendRule{ConnectionLimit: 1})
+		conn, err := p.Connection(1, kr.ShardKey{Name: "sh1"})
+		assert.NoError(t, err)
+		assert.NoError(t, p.Put(conn))
+		assert.Zero(t, p.View().IdleConnections)
+		assert.Equal(t, int64(1), p.View().QueueResidualSize)
 	}
 }
