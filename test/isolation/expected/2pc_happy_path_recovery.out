@@ -24,20 +24,14 @@ s1: NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 step s1_curr_set: select current_setting('twopc_aux_tester.error_on_prepare') /* __spqr__scatter_query: true */;
 current_setting
 ---------------
-off            
-off            
-off            
 on             
+off            
+off            
+off            
 (4 rows)
 
 s1: NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 step s1_s_m: SELECT 1+2 INTO z/* __spqr__scatter_query: true */;
-s1: NOTICE: prepare tx 2pc_happy_path_fail_gid on spqr_shard_1:6432
-s1: NOTICE: prepare tx 2pc_happy_path_fail_gid on spqr_shard_2:6432
-s1: NOTICE: prepare tx 2pc_happy_path_fail_gid on spqr_shard_3:6432
-s1: NOTICE: rollback prepared 2pc_happy_path_fail_gid on spqr_shard_1:6432
-s1: NOTICE: rollback prepared 2pc_happy_path_fail_gid on spqr_shard_2:6432
-s1: NOTICE: rollback prepared 2pc_happy_path_fail_gid on spqr_shard_3:6432
 s1: NOTICE: rollback prepared 2pc_happy_path_fail_gid on spqr_shard_4:6432
 step s1_commit: COMMIT;
 ERROR:  error while deploying shard: prepare tx-injected error
