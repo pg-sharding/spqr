@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -13,6 +14,25 @@ type DatatransferConnections struct {
 }
 
 var cfgShards atomic.Pointer[DatatransferConnections]
+
+func LoadCoordinatorShardDataConfig() error {
+	return loadDependentRegistered(&cfgCoordinator, &cfgShards, func(c *Coordinator) (*DatatransferConnections, error) {
+		next := new(DatatransferConnections)
+		if c.ShardDataCfg != "" {
+			if err := readConfig(c.ShardDataCfg, next); err != nil {
+				return nil, fmt.Errorf("load shard data file %q: %w", c.ShardDataCfg, err)
+			}
+		}
+		// A resumed transfer resolves its endpoints by shard ID using this snapshot.
+		for id, prev := range ShardsDataConfig().ShardsData {
+			shard := next.ShardsData[id]
+			if shard == nil || shard.DB != prev.DB || !slices.Equal(shard.Hosts, prev.Hosts) {
+				return nil, fmt.Errorf("changing or removing the endpoint for shard %q requires a restart", id)
+			}
+		}
+		return next, nil
+	})
+}
 
 func LoadShardDataConfig(path string) (*DatatransferConnections, error) {
 	if _, err := loadRegistered(path, &cfgShards, nil); err != nil {

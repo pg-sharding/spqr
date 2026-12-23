@@ -236,7 +236,7 @@ Feature: Config reloading works
     SELECT 1 AS reload_log_marker
     """
 
-  Scenario: Reload reads both coordinator and registered shard settings
+  Scenario: Reload reads shard data from the new coordinator config
     Given cluster is up and running
     When I replace "(?m)^log_level: debug$" in coordinator configuration on host "coordinator"
     """
@@ -244,9 +244,13 @@ Feature: Config reloading works
     """
     And I run command on host "coordinator"
     """
-    sed -i '/^  sh1:$/,/^  sh2:$/s/db: regress$/db: reloaded/' /spqr/test/feature/conf/shard_data.yaml
+    sed '/^  sh1:$/,/^  sh2:$/s/usr: regress$/usr: reloaded/' /spqr/test/feature/conf/shard_data.yaml > /tmp/reload-shard-data.yaml
     """
     Then command return code should be "0"
+    When I replace "(?m)^shard_data:.*$" in coordinator configuration on host "coordinator"
+    """
+    shard_data: /tmp/reload-shard-data.yaml
+    """
     When I run SQL on host "coordinator"
     """
     SHOW file_settings WHERE applied='false' ORDER BY name;
@@ -255,7 +259,8 @@ Feature: Config reloading works
     """
     [
       {"name": ".LogLevel", "setting": "info", "applied": "false"},
-      {"name": ".ShardsData.sh1.DB", "setting": "reloaded", "applied": "false"}
+      {"name": ".ShardDataCfg", "setting": "/tmp/reload-shard-data.yaml", "applied": "false"},
+      {"name": ".ShardsData.sh1.User", "setting": "reloaded", "applied": "false"}
     ]
     """
     When I reload configuration on host "coordinator"

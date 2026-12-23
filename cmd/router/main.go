@@ -207,10 +207,8 @@ var runCmd = &cobra.Command{
 			}
 			log.Println("Running coordinator config:", cfgStr)
 
-			if config.CoordinatorConfig().ShardDataCfg != "" {
-				if _, err := config.LoadShardDataConfig(config.CoordinatorConfig().ShardDataCfg); err != nil {
-					return err
-				}
+			if err := config.LoadCoordinatorShardDataConfig(); err != nil {
+				return err
 			}
 		}
 
@@ -304,7 +302,7 @@ var runCmd = &cobra.Command{
 			return err
 		}
 
-		if !config.RouterConfig().WithCoordinator && rcfgPath != "" {
+		if !config.RouterConfig().WithCoordinatorConfig() && rcfgPath != "" {
 			if err := datatransfers.LoadConfig(rcfgPath); err != nil {
 				return err
 			}
