@@ -215,6 +215,7 @@ type QRouter struct {
 	AllowPostProcessing bool `json:"allow_postprocessing" toml:"allow_postprocessing" yaml:"allow_postprocessing"`
 
 	AdvisoryLockBehaviour AdvisoryLockBehaviour `json:"advisory_lock_behaviour" toml:"advisory_lock_behaviour" yaml:"advisory_lock_behaviour"`
+	ParallelXactLock      bool                  `json:"parallel_xact_lock" toml:"parallel_xact_lock" yaml:"parallel_xact_lock"`
 
 	/* XXX: for now, supported only for single-shard topology */
 	AutoRouteRoOnStandby bool `json:"auto_route_ro_on_standby" toml:"auto_route_ro_on_standby" yaml:"auto_route_ro_on_standby"`

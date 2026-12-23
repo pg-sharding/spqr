@@ -22,6 +22,9 @@ SELECT pg_advisory_xact_lock(11);
 
 SET __spqr__advisory_lock_behaviour TO SCATTER;
 BEGIN;
+SET LOCAL __spqr__parallel_xact_lock TO on;
+SELECT pg_advisory_xact_lock(11);
+SELECT pg_advisory_xact_lock(11) /* __spqr__linearize_dispatch: true */;
 SELECT pg_advisory_lock(12);
 SELECT pg_advisory_unlock(12);
 ROLLBACK;

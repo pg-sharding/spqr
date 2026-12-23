@@ -1069,6 +1069,33 @@ func ConsoleFunctionCall(
 	}
 }
 
+// The lyx SELECT node omits clauses such as HAVING, which could skip the lock.
+func isSimpleXactLock(rm *rmeta.RoutingMetadataContext) bool {
+	t := lyx.NewStringTokenizer(rm.Query)
+	if t.LexT() != lyx.SELECT || t.LexT() != lyx.IDENT || t.LexT() != lyx.TOPENBR {
+		return false
+	}
+	switch t.LexT() {
+	case lyx.ICONST:
+	case lyx.PARAM:
+		params := rm.SPH.BindParams()
+		if rm.PreparedStatementDefinition == nil || len(params) != 1 || params[0] == nil {
+			return false
+		}
+	case lyx.TMINUS, lyx.TPLUS:
+		if t.LexT() != lyx.ICONST {
+			return false
+		}
+	default:
+		return false
+	}
+	if t.LexT() != lyx.TCLOSEBR {
+		return false
+	}
+	end := t.LexT()
+	return end == 0 || end == lyx.TSEMICOLON && t.LexT() == 0
+}
+
 func MetadataVirtualFunctionCall(ctx context.Context,
 	rm *rmeta.RoutingMetadataContext,
 	plr QueryPlanner,
@@ -1161,7 +1188,15 @@ func MetadataVirtualFunctionCall(ctx context.Context,
 					},
 				}, nil
 			default:
-				return &plan.ScatterPlan{BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true}}}, nil
+				opts := planopts.PlanOpts{AutoLinearize: true}
+				if fname == virtual.PGAdvisoryXactLock {
+					guc, err := rm.SPH.FindBoolGUC(session.SPQR_PARALLEL_XACT_LOCK)
+					if err != nil {
+						return nil, err
+					}
+					opts.ParallelXactLock = guc.Get(rm.SPH) && isSimpleXactLock(rm)
+				}
+				return &plan.ScatterPlan{BasePlan: plan.BasePlan{H: opts}}, nil
 			}
 		default:
 			return nil, spqrerror.NewByCode(spqrerror.SPQR_COMPLEX_QUERY)

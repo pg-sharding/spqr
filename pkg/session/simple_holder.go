@@ -488,6 +488,13 @@ var BoolGUCs = []*BoolGUCimpl{
 		},
 	},
 	{
+		n:         SPQR_PARALLEL_XACT_LOCK,
+		shortName: "parallel advisory transaction lock",
+		initBoot: func() bool {
+			return config.RouterConfig().Qr.ParallelXactLock
+		},
+	},
+	{
 		n:         SPQR_ALLOW_AUTOPROTECT_2PC,
 		shortName: "Allow auto protect 2pc",
 		initBoot: func() bool {

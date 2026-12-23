@@ -8,6 +8,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/plan"
 	"github.com/pg-sharding/spqr/pkg/session"
+	"github.com/pg-sharding/spqr/pkg/txstatus"
 	"github.com/pg-sharding/spqr/router/client"
 	"github.com/pg-sharding/spqr/router/rerrors"
 )
@@ -37,16 +38,20 @@ func DispatchSlice(qd *QueryDesc,
 		}
 	}
 
-	forceLinearize := p.Opts().AutoLinearize
-
 	guc, err := cl.FindBoolGUC(session.SPQR_LINEARIZE_DISPATCH)
 	if err != nil {
 		return err
 	}
 
-	forceLinearize = forceLinearize || guc.Get(cl)
+	// All contenders lock the same first shard in DataShardsRoutes order.
+	// In autocommit that lock would be released before the remaining sends.
+	forced := guc.Get(cl)
+	opts := p.Opts()
+	parallelTail := opts.ParallelXactLock && !forced && len(et) > 1 &&
+		(qd.simple || qd.exec.MaxRows == 0) && serv.TxStatus() == txstatus.TXACT
 
-	for _, targ := range et {
+	for i, targ := range et {
+		forceLinearize := forced || opts.AutoLinearize && (!parallelTail || i == 0)
 
 		if qd.simple {
 
@@ -156,6 +161,19 @@ func DispatchSlice(qd *QueryDesc,
 					return rerrors.NewExecutorSyncLostError().Detail(fmt.Sprintf("non sync of flush query for dispatch: %T", msg))
 				}
 			}
+		}
+	}
+
+	if parallelTail {
+		// Check every reply before forwarding rows so a lock timeout leaves the client in TXERR.
+		var firstErr error
+		for _, targ := range et[1:] {
+			if err := serv.PrefetchResult(targ, 1); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+		if firstErr != nil {
+			return firstErr
 		}
 	}
 

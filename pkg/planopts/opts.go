@@ -1,7 +1,8 @@
 package planopts
 
 type PlanOpts struct {
-	AutoLinearize bool
+	AutoLinearize    bool
+	ParallelXactLock bool
 
 	ResultRelationIsRef bool
 }

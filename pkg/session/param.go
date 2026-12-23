@@ -124,6 +124,7 @@ const (
 	SPQR_ALLOW_POSTPROCESSING = "__spqr__allow_postprocessing"
 
 	SPQR_LINEARIZE_DISPATCH      = "__spqr__linearize_dispatch"
+	SPQR_PARALLEL_XACT_LOCK      = "__spqr__parallel_xact_lock"
 	SPQR_ALLOW_AUTOPROTECT_2PC   = "__spqr__allow_autoprotect_2pc"
 	SPQR_ALLOW_FLUX_ACCESS       = "__spqr__flux_access"
 	SPQR_SESSION_CONNECTIONS_PIN = "__spqr__session_connections_pin"
@@ -153,6 +154,7 @@ var hintRegistry = map[string]HintType{
 	SPQR_ALLOW_SPLIT_UPDATE:           HintTypeBoolean,
 	SPQR_ALLOW_POSTPROCESSING:         HintTypeBoolean,
 	SPQR_LINEARIZE_DISPATCH:           HintTypeBoolean,
+	SPQR_PARALLEL_XACT_LOCK:           HintTypeBoolean,
 	SPQR_ALLOW_AUTOPROTECT_2PC:        HintTypeBoolean,
 	SPQR_ALLOW_FLUX_ACCESS:            HintTypeBoolean,
 	SPQR_SESSION_CONNECTIONS_PIN:      HintTypeBoolean,
