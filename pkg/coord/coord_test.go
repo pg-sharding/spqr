@@ -3,7 +3,10 @@ package coord
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
@@ -132,6 +135,52 @@ func TestSplitKeyRange(t *testing.T) {
 		actual[1].IsLocked = false
 		is.Equal(expected, []kr.KeyRange{*actual[0], *actual[1]})
 	})
+}
+
+type slowUnlockQDB struct {
+	*qdb.MemQDB
+	onRead func() error
+}
+
+func (q *slowUnlockQDB) LockKeyRangeOps(context.Context, string) (*qdb.KeyRange, error) {
+	return &qdb.KeyRange{Locked: true}, nil
+}
+
+func (q *slowUnlockQDB) GetDistribution(context.Context, string) (*qdb.Distribution, error) {
+	return &qdb.Distribution{}, q.onRead()
+}
+
+func (q *slowUnlockQDB) UnlockKeyRangeOps(ctx context.Context, _ string) error {
+	select {
+	case <-time.After(time.Minute):
+	case <-ctx.Done():
+	}
+	return ctx.Err()
+}
+
+func TestSplitUnlock(t *testing.T) {
+	for _, readErr := range []error{nil, assert.AnError} {
+		for leaves, took := range map[bool]time.Duration{false: time.Minute, true: 2 * qdb.KeyRangeOpLockLeaseTTL * time.Second} {
+			t.Run(fmt.Sprintf("read error %v, caller leaves %v", readErr, leaves), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctx, cancel := context.WithCancel(t.Context())
+					defer cancel()
+					memqdb, err := prepareDB(ctx)
+					assert.NoError(t, err)
+					lc := NewCoordinator(&slowUnlockQDB{MemQDB: memqdb, onRead: func() error {
+						if leaves {
+							cancel()
+						}
+						return readErr
+					}}, nil, qdb.DefaultMaxTxnSize)
+
+					start := time.Now()
+					assert.Error(t, lc.Split(ctx, &kr.SplitKeyRange{SourceID: "kr1", KeyRangeID: "kr2"}))
+					assert.Equal(t, took, time.Since(start))
+				})
+			})
+		}
+	}
 }
 
 func TestAlterOptions(t *testing.T) {

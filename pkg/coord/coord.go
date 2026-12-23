@@ -1255,7 +1255,7 @@ func (lc *Coordinator) LockKeyRangeOps(ctx context.Context, keyRangeID string) (
 	}
 	ds, err := lc.qdb.GetDistribution(ctx, keyRangeDB.DistributionId)
 	if err != nil {
-		_ = lc.UnlockKeyRangeOps(ctx, keyRangeID)
+		_ = lc.releaseKeyRangeOps(ctx, keyRangeID)
 		return nil, err
 	}
 
@@ -1294,6 +1294,17 @@ func (lc *Coordinator) UnlockKeyRangeOps(ctx context.Context, keyRangeID string)
 		func(ctx context.Context) error {
 			return lc.qdb.UnlockKeyRangeOps(ctx, keyRangeID)
 		})
+}
+
+// releaseKeyRangeOps unlocks even if the caller is gone, but then doesn't wait forever.
+// Without etcd the lock expires with its lease.
+func (lc *Coordinator) releaseKeyRangeOps(ctx context.Context, keyRangeID string) error {
+	unlockCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	defer context.AfterFunc(ctx, func() {
+		time.AfterFunc(2*qdb.KeyRangeOpLockLeaseTTL*time.Second, cancel)
+	})()
+	return lc.UnlockKeyRangeOps(unlockCtx, keyRangeID)
 }
 
 // TODO : unit tests
@@ -1489,10 +1500,7 @@ func (lc *Coordinator) SplitWithShardMeta(ctx context.Context, req *kr.SplitKeyR
 		return err
 	}
 	defer func() {
-		// Unlock even if the caller is gone. If etcd doesn't answer in time, the lock expires with its lease.
-		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*qdb.KeyRangeOpLockLeaseTTL*time.Second)
-		defer cancel()
-		if err := lc.UnlockKeyRangeOps(unlockCtx, req.SourceID); err != nil {
+		if err := lc.releaseKeyRangeOps(ctx, req.SourceID); err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("failed to unlock key range in Split")
 		}
 	}()
