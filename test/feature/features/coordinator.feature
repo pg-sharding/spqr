@@ -232,7 +232,7 @@ Feature: Coordinator test
     """
     Then SQL error on host "coordinator" should match regexp
     """
-    key range krid1 already present in qdb
+    key range \\"krid1\\" already exists
     """
 
   Scenario: Lock/Unlock key range works

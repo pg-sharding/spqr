@@ -138,7 +138,11 @@ func TestLockUnlock(t *testing.T) {
 				KeyRangeID:     "krid1",
 				DistributionId: "ds1",
 			}
-			statements, err := db.CreateKeyRange(ctx, &keyRange1)
+			ds := qdb.NewDistribution("ds1", []string{"integer"})
+			statements, err := db.CreateDistribution(ctx, ds)
+			is.NoError(err)
+			is.NoError(db.ExecNoTransaction(ctx, statements))
+			statements, err = db.CreateKeyRange(ctx, &keyRange1)
 			is.NoError(err)
 			is.NoError(db.ExecNoTransaction(ctx, statements))
 			_, err = db.LockKeyRange(ctx, keyRange1.KeyRangeID)
@@ -238,6 +242,28 @@ func TestTransactions(t *testing.T) {
 			result, err = db.Client().Get(ctx, "test3")
 			is.NoError(err)
 			is.Equal(0, len(result.Kvs))
+		})
+		t.Run("concurrent creates of one key range", func(_ *testing.T) {
+			ds := qdb.NewDistribution("ds1", []string{"integer"})
+			statements, err := db.CreateDistribution(ctx, ds)
+			is.NoError(err)
+			is.NoError(db.ExecNoTransaction(ctx, statements))
+
+			statements, err = db.CreateKeyRange(ctx, &qdb.KeyRange{KeyRangeID: "krid1", ShardID: "sh1", DistributionId: "ds1"})
+			is.NoError(err)
+			errs := make(chan error, 8)
+			for range cap(errs) {
+				go func() { errs <- db.ExecNoTransaction(ctx, statements) }()
+			}
+			created := 0
+			for range cap(errs) {
+				if err := <-errs; err == nil {
+					created++
+				} else {
+					is.EqualError(err, "key range \"krid1\" already exists")
+				}
+			}
+			is.Equal(1, created)
 		})
 	})
 	t.Run("test commit tran", func(_ *testing.T) {

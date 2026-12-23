@@ -212,9 +212,18 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
-				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
-				Extension:  "Krs",
+				Cmd: QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{
+					{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""},
+				},
+				Extension: "Krs",
+			},
+			{
+				Cmd: QdbCmd{Type: CmdNoop, Key: "", Value: ""},
+				Conditions: []QdbCondition{
+					{Key: "ds1", Value: "", Type: ConditionKeyPresent, Subject: "distribution \"ds1\""},
+				},
+				Extension: MapDistributions,
 			},
 			{
 				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: false},
@@ -246,9 +255,18 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
-				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
-				Extension:  "Krs",
+				Cmd: QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{
+					{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""},
+				},
+				Extension: "Krs",
+			},
+			{
+				Cmd: QdbCmd{Type: CmdNoop, Key: "", Value: ""},
+				Conditions: []QdbCondition{
+					{Key: "ds1", Value: "", Type: ConditionKeyPresent, Subject: "distribution \"ds1\""},
+				},
+				Extension: MapDistributions,
 			},
 			{
 				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: false},
@@ -269,7 +287,6 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is := assert.New(t)
 		memQdb, err := NewMemQDB("")
 		is.NoError(err)
-
 		keyRange := &KeyRange{
 			KeyRangeID:     "krid1",
 			LowerBound:     [][]byte{[]byte("1")},
@@ -281,10 +298,18 @@ func TestCreateKeyRangeQdbStatements(t *testing.T) {
 		is.NoError(err)
 		expected := []QdbStatement{
 			{
-
-				Cmd:        QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
-				Conditions: []QdbCondition{{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""}},
-				Extension:  "Krs",
+				Cmd: QdbCmd{Type: CmdPut, Key: "krid1", Value: keyRangeToInternal(keyRange)},
+				Conditions: []QdbCondition{
+					{Key: "krid1", Value: "", Type: ConditionKeyAbsent, Subject: "key range \"krid1\""},
+				},
+				Extension: "Krs",
+			},
+			{
+				Cmd: QdbCmd{Type: CmdNoop, Key: "", Value: ""},
+				Conditions: []QdbCondition{
+					{Key: "ds1", Value: "", Type: ConditionKeyPresent, Subject: "distribution \"ds1\""},
+				},
+				Extension: MapDistributions,
 			},
 			{
 				Cmd:       QdbCmd{Type: CmdPut, Key: "krid1", Value: true},

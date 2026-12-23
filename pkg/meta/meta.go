@@ -2,7 +2,6 @@ package meta
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -513,8 +512,7 @@ func createReplicatedDistribution(ctx context.Context, mngr EntityMgr) (*distrib
 			ColTypes: nil,
 		}
 		tranMngr := NewTranEntityManager(mngr)
-		err := tranMngr.CreateDistribution(ctx, distribution)
-		if err != nil {
+		if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return nil, err
 		}
@@ -523,9 +521,8 @@ func createReplicatedDistribution(ctx context.Context, mngr EntityMgr) (*distrib
 			return nil, err
 		}
 		return distribution, nil
-	} else {
-		return nil, fmt.Errorf("REPLICATED distribution already exist")
 	}
+	return nil, fmt.Errorf("REPLICATED distribution already exist")
 }
 
 // TODO : unit tests
@@ -545,10 +542,6 @@ func createNonReplicatedDistribution(ctx context.Context,
 	mngr EntityMgr) (*distributions.Distribution, error) {
 	distribution := distributions.NewDistribution(stmt.ID, stmt.ColTypes)
 
-	dds, err := mngr.ListDistributions(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var defaultShard *topology.DataShard
 	if stmt.DefaultShard != "" {
 		if ds, err := mngr.GetShard(ctx, stmt.DefaultShard); err != nil {
@@ -558,18 +551,11 @@ func createNonReplicatedDistribution(ctx context.Context,
 		}
 	}
 
-	for _, ds := range dds {
-		if ds.Id == distribution.Id {
-			spqrlog.Zero.Debug().Msg("Attempt to create existing distribution")
-			return nil, fmt.Errorf("attempt to create existing distribution")
-		}
-	}
 	tranMngr := NewTranEntityManager(mngr)
-	err = tranMngr.CreateDistribution(ctx, distribution)
-	if err != nil {
+	if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
 		return nil, err
 	}
-	if err = tranMngr.ExecNoTran(ctx); err != nil {
+	if err := tranMngr.ExecNoTran(ctx); err != nil {
 		return nil, err
 	}
 	if defaultShard != nil {
@@ -650,7 +636,9 @@ func createReferenceRelation(ctx context.Context, mngr EntityMgr, stmt *spqrpars
 // Returns:
 // - *tupleslot.TupleTableSlot: the result of the query.
 // - error: An error if the creation encounters any issues.
-func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityMgr) (*tupleslot.TupleTableSlot, error) {
+func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, sess *ConsoleSession) (*tupleslot.TupleTableSlot, error) {
+	mngr := sess.EffectiveMgr()
+
 	switch stmt := astmt.(type) {
 	case *spqrparser.ReferenceRelationDefinition:
 		return createReferenceRelation(ctx, mngr, stmt)
@@ -719,8 +707,7 @@ func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityM
 				return nil, err
 			}
 		}
-		tranMngr := NewTranEntityManager(mngr)
-		createdKr, err := createKeyRange(ctx, tranMngr, stmt, true)
+		createdKr, err := createKeyRange(ctx, mngr, stmt)
 		if err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("Error when adding key range")
 			return nil, err
@@ -733,8 +720,7 @@ func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityM
 		}
 		return tts, nil
 	case *spqrparser.KeyRangesForDistributionDefinition:
-		tranMngr := NewTranEntityManager(mngr)
-		createdKrs, err := createKeyRangesForDistribution(ctx, tranMngr, stmt)
+		createdKrs, err := createKeyRangesForDistribution(ctx, sess, stmt)
 		if err != nil {
 			return nil, err
 		}
@@ -1314,7 +1300,7 @@ func ProcMetadataCommand(ctx context.Context,
 	case *spqrparser.Drop:
 		return processDrop(ctx, stmt.Element, stmt.CascadeDelete, stmt.IfExists, mgr)
 	case *spqrparser.Create:
-		return ProcessCreate(ctx, stmt.Element, mgr)
+		return ProcessCreate(ctx, stmt.Element, sess)
 	case *spqrparser.MoveKeyRange:
 		move := &kr.MoveKeyRange{
 			ShardID:    stmt.DestShardID,
@@ -2807,7 +2793,7 @@ func ApplyXRecords(
 
 		arg := reflect.New(argType)
 
-		if err := json.Unmarshal([]byte(raw), arg.Interface()); err != nil {
+		if err := unmarshalXRecordArg([]byte(raw), arg.Elem()); err != nil {
 			return fmt.Errorf(
 				"failed to decode argument %d of %s: %w",
 				i,
@@ -2831,7 +2817,7 @@ func ApplyXRecords(
 func MakeXRecord(method string, args ...any) (*mtran.XRecord, error) {
 	jsonArgs := make([]string, 0, len(args))
 	for _, arg := range args {
-		raw, err := json.Marshal(arg)
+		raw, err := marshalXRecordArg(arg)
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal args: %s", err)
 		}

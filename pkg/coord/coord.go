@@ -341,25 +341,15 @@ func (lc *Coordinator) Cache() *cache.SchemaCache {
 
 // CreateReferenceRelation implements meta.EntityMgr.
 func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, entry []*rrelation.AutoIncrementEntry) error {
-	/* XXX: fix this */
-
-	if _, err := lc.qdb.GetReferenceRelation(ctx, r.RelationName); err == nil {
-		return fmt.Errorf("reference relation %+v already exists", r.RelationName)
-	}
-
 	selectedDistribId := distributions.REPLICATED
 
 	if _, err := lc.GetDistribution(ctx, selectedDistribId); err != nil {
-		statements, err := lc.CreateDistribution(ctx, &distributions.Distribution{
-			Id:       distributions.REPLICATED,
-			ColTypes: nil,
-		})
+		statements, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
 		if err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return err
 		}
-		err = lc.qdb.ExecNoTransaction(ctx, statements)
-		if err != nil {
+		if err = lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (exec phase)")
 			return err
 		}
@@ -369,31 +359,27 @@ func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation
 	for _, entry := range entry {
 		/* Ahh... fix this*/
 		ret[entry.Column] = distributions.SequenceName(r.RelationName.RelationName, entry.Column)
-
-		seqName := ret[entry.Column]
-		ok, err := lc.qdb.CheckSequence(ctx, seqName)
-		if err != nil {
-			return err
-		}
-		if ok {
-			return fmt.Errorf("the sequence %s already exists", seqName)
-		}
-		statements, err := lc.qdb.CreateSequence(ctx, seqName, int64(entry.Start))
-		if err != nil {
-			return err
-		}
-		if lc.qdb.ExecNoTransaction(ctx, statements) != nil {
-			return err
-		}
-		if err := lc.qdb.AlterSequenceAttach(ctx, ret[entry.Column], r.RelationName, entry.Column); err != nil {
-			return err
-		}
 	}
 
 	r.ColumnSequenceMapping = ret
 
+	// Claim the relation first: its sequences must not be created or attached for a relation that already exists.
 	if err := lc.qdb.CreateReferenceRelation(ctx, rrelation.RefRelationToDB(r)); err != nil {
 		return err
+	}
+
+	for _, entry := range entry {
+		seqName := ret[entry.Column]
+		statements, err := lc.qdb.CreateSequence(ctx, seqName, int64(entry.Start))
+		if err != nil {
+			return err
+		}
+		if err := lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
+			return err
+		}
+		if err := lc.qdb.AlterSequenceAttach(ctx, seqName, r.RelationName, entry.Column); err != nil {
+			return err
+		}
 	}
 
 	return lc.AlterDistributionAttach(ctx, selectedDistribId, []*distributions.DistributedRelation{
@@ -1138,7 +1124,7 @@ func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions
 			if err != nil {
 				return nil, err
 			}
-			if lc.qdb.ExecNoTransaction(ctx, statements) != nil {
+			if err := lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
 				return nil, err
 			}
 			qualifiedName := rel.QualifiedName()
@@ -1201,8 +1187,15 @@ func (lc *Coordinator) ShareKeyRange(id string) error {
 // Returns:
 // - []qdb.QdbStatement: qdb statements to apply changes
 // - error: An error if the creation encounters any issues.
-func (lc *Coordinator) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) ([]qdb.QdbStatement, error) {
-	return lc.qdb.CreateKeyRange(ctx, kr.ToDB())
+func (lc *Coordinator) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
+	if err := meta.ValidateKeyRangeForCreate(ctx, lc, kr); err != nil {
+		return err
+	}
+	ops, err := lc.qdb.CreateKeyRange(ctx, kr.ToDB())
+	if err != nil {
+		return err
+	}
+	return lc.qdb.ExecNoTransaction(ctx, ops)
 }
 
 // UpdateKeyRange creates a new key range in the LocalCoordinator.
@@ -1538,9 +1531,7 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		return err
 	}
 
-	tranMngr := meta.NewTranEntityManager(lc)
-
-	if err := meta.ValidateKeyRangeForCreate(ctx, tranMngr, krTemp); err != nil {
+	if err := meta.ValidateKeyRangeForCreate(ctx, lc, krTemp); err != nil {
 		return err
 	}
 
@@ -1548,23 +1539,24 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		krTemp.ID = req.SourceID
 		krOld.ID = req.KeyRangeID
 		krOld.IsLocked = false
-		err = tranMngr.CreateKeyRange(ctx, krOld, ds.ColTypes)
+		createOps, err := lc.qdb.CreateKeyRange(ctx, krOld.ToDB())
 		if err != nil {
-			return fmt.Errorf("could not update source key range in left key range split: %s", err)
+			return err
 		}
-		err = tranMngr.UpdateKeyRange(ctx, krTemp, ds.ColTypes)
+		updateOps, err := lc.qdb.UpdateKeyRange(ctx, krTemp.ToDB())
 		if err != nil {
-			return fmt.Errorf("could not create new key range in left key range split: %s", err)
+			return err
+		}
+
+		if err := lc.qdb.ExecNoTransaction(ctx, append(createOps, updateOps...)); err != nil {
+			return err
 		}
 	} else {
 		krTemp.ID = req.KeyRangeID
-		err = tranMngr.CreateKeyRange(ctx, krTemp, ds.ColTypes)
+		err = lc.CreateKeyRange(ctx, krTemp)
 		if err != nil {
 			return fmt.Errorf("could not create new key range in right key range split: %s", err)
 		}
-	}
-	if err = tranMngr.ExecNoTran(ctx); err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to commit a new key range: %s", err)
 	}
 	return nil
 }
@@ -1650,9 +1642,6 @@ func (lc *Coordinator) CreateUniqueIndex(ctx context.Context, dsId string, idx *
 	ds, err := lc.GetRelationDistribution(ctx, idx.RelationName)
 	if err != nil {
 		return err
-	}
-	if _, ok := ds.UniqueIndexesByID[idx.ID]; ok {
-		return fmt.Errorf("unique index with ID \"%s\" already exists", idx.ID)
 	}
 	rel, ok := ds.Relations[idx.RelationName.RelationName]
 	if !ok {

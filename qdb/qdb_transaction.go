@@ -2,6 +2,7 @@ package qdb
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/google/uuid"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
@@ -10,6 +11,7 @@ import (
 const (
 	CmdPut = iota
 	CmdDelete
+	CmdNoop
 )
 
 const (
@@ -34,6 +36,10 @@ type QdbCondition struct {
 	Subject string
 }
 
+func NewQdbCondition(condType int32, key string, value any, subject string) QdbCondition {
+	return QdbCondition{Type: condType, Key: key, Value: value, Subject: subject}
+}
+
 func (cond QdbCondition) failureError() error {
 	switch cond.Type {
 	case ConditionKeyAbsent:
@@ -55,7 +61,7 @@ type QdbStatement struct {
 }
 
 func (stmt QdbStatement) WithCondition(condType int32, key string, value any, subject string) QdbStatement {
-	stmt.Conditions = append(stmt.Conditions, QdbCondition{Type: condType, Key: key, Value: value, Subject: subject})
+	stmt.Conditions = append(stmt.Conditions, NewQdbCondition(condType, key, value, subject))
 	return stmt
 }
 
@@ -67,6 +73,54 @@ func NewQdbStatementExt(cmdType int32, key string, value any, extension string) 
 	stmt := NewQdbStatement(cmdType, key, value)
 	stmt.Extension = extension
 	return stmt
+}
+
+func normalizeStatements(statements []QdbStatement) ([]QdbStatement, error) {
+	type stateKey struct {
+		extension string
+		key       string
+	}
+	positions := make(map[stateKey]int, len(statements))
+	result := make([]QdbStatement, 0, len(statements))
+	for _, stmt := range statements {
+		var pending []QdbCondition
+		for _, cond := range stmt.Conditions {
+			i, known := positions[stateKey{stmt.Extension, cond.Key}]
+			if !known {
+				pending = append(pending, cond)
+				continue
+			}
+
+			prev := result[i].Cmd
+			switch cond.Type {
+			case ConditionKeyAbsent:
+				if prev.Type == CmdDelete {
+					continue
+				}
+			case ConditionKeyPresent:
+				if prev.Type == CmdPut {
+					continue
+				}
+			case ConditionKeyEqual:
+				if prev.Type == CmdPut && reflect.DeepEqual(prev.Value, cond.Value) {
+					continue
+				}
+			}
+			return nil, cond.failureError()
+		}
+
+		// etcd permits only one write per key, but earlier preconditions still apply.
+		key := stateKey{stmt.Extension, stmt.Cmd.Key}
+		if i, ok := positions[key]; ok {
+			result[i].Cmd = stmt.Cmd
+			result[i].Conditions = append(result[i].Conditions, pending...)
+		} else {
+			positions[key] = len(result)
+			stmt.Conditions = pending
+			result = append(result, stmt)
+		}
+	}
+	return result, nil
 }
 
 type QdbTransaction struct {

@@ -81,7 +81,6 @@ const (
 	GRError = iota - 1
 	GRUnknown
 	GRCreateDistributionRequest
-	GRCreateKeyRange
 	GRDropKeyRange
 	GRUpdateKeyRange
 	GRCreateSequence
@@ -150,7 +149,6 @@ func GetGossipRequestType(request *proto.MetaTransactionGossipCommand) (int, boo
 	if request.CreateDistribution != nil {
 		result = GRCreateDistributionRequest
 	}
-	result = checkCommandPart(request.CreateKeyRange, result, GRCreateKeyRange)
 	result = checkCommandPart(request.DropKeyRange, result, GRDropKeyRange)
 	result = checkCommandPart(request.UpdateKeyRange, result, GRUpdateKeyRange)
 	result = checkCommandPart(request.CreateSequence, result, GRCreateSequence)
