@@ -16,11 +16,11 @@ step s2_show_pg_prep_xacts { select __spqr__ctid('pg_prepared_xacts'); }
 step s2_clear_2pc_data    { SELECT __spqr__clear_2pc_data('2pc_happy_path_fail_gid', true); }
 
 
+# Keep shard 4's backend pinned from setting the test GUCs through PREPARE.
 permutation
     s1_report s1_ev2 s1_commit_strategy
-    s1_set_conf s1_set_conf2
     s1_set_failing_gid
-    s1_begin s1_curr_set
+    s1_begin s1_set_conf s1_set_conf2 s1_curr_set
     s1_s_m
     s1_commit
     s2_show_pg_prep_xacts
