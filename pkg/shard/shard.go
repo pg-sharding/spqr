@@ -75,6 +75,14 @@ type CoordShardinfo interface {
 	Router() string
 }
 
+// BackendAlive returns nil for routers that do not report TCP state.
+func BackendAlive(sh ShardHostCtl) *bool {
+	if backend, ok := sh.(interface{ IsAlive() *bool }); ok {
+		return backend.IsAlive()
+	}
+	return nil
+}
+
 type ClientOwner interface {
 	OwnerClientID() uint64
 }
