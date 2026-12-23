@@ -175,10 +175,6 @@ var runCmd = &cobra.Command{
 
 		topology.InitShardMapping(topology.DataShardMapFromConfig(config.RouterConfig().ShardMapping))
 
-		if err := config.LoadRouterRolesCfg(); err != nil {
-			return err
-		}
-
 		lcfgStr, err := config.LoadLoggerCfg(lcfgPath)
 		if err != nil {
 			return err
@@ -206,10 +202,6 @@ var runCmd = &cobra.Command{
 				return err
 			}
 			log.Println("Running coordinator config:", cfgStr)
-
-			if err := config.LoadCoordinatorShardDataConfig(); err != nil {
-				return err
-			}
 		}
 
 		if console && daemonize {

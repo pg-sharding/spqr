@@ -97,7 +97,7 @@ func (c *Coordinator) PostProcess() error {
 //   - string: JSON-formatted config
 //   - error: An error if any occurred during the loading process.
 func LoadCoordinatorCfg(cfgPath string, overrides ...func(*Coordinator)) (string, error) {
-	return loadRegistered(cfgPath, &cfgCoordinator, func(prev, c *Coordinator) error {
+	cfgStr, err := loadRegistered(cfgPath, &cfgCoordinator, func(prev, c *Coordinator) error {
 		if prev != nil {
 			keepStartupSettings(prev, c)
 		}
@@ -106,6 +106,36 @@ func LoadCoordinatorCfg(cfgPath string, overrides ...func(*Coordinator)) (string
 		}
 		return nil
 	})
+	if err != nil {
+		return "", err
+	}
+
+	// Roles config file may be specified in both router and coordinator configs
+	// Router config should have priority over coordinator's one
+	mu.RLock()
+	_, routerRegistered := loadedConfigs[&cfgRouter]
+	mu.RUnlock()
+	if !routerRegistered {
+		if err := loadDependentRegistered(&cfgCoordinator, &cfgShards, func(c *Coordinator) (*DatatransferConnections, error) {
+			next := new(DatatransferConnections)
+			if c.ShardDataCfg != "" {
+				if err := readConfig(c.ShardDataCfg, next); err != nil {
+					return nil, fmt.Errorf("load shard data file %q: %w", c.ShardDataCfg, err)
+				}
+			}
+			return next, nil
+		}); err != nil {
+			return "", err
+		}
+	}
+
+	if err := loadDependentRegistered(&cfgCoordinator, &cfgRoles, func(c *Coordinator) (*Roles, error) {
+		return readRolesConfig(c.EnableRoleSystem, c.RolesFile)
+	}); err != nil {
+		return "", err
+	}
+
+	return cfgStr, nil
 }
 
 // Settings applied only at startup keep their values: the QDB lock is held under the startup address.

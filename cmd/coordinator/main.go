@@ -88,12 +88,6 @@ var rootCmd = &cobra.Command{
 		if err := loadCoordinatorConfig(cmd); err != nil {
 			return err
 		}
-		if err := config.LoadCoordinatorRolesCfg(); err != nil {
-			return err
-		}
-		if err := config.LoadCoordinatorShardDataConfig(); err != nil {
-			return err
-		}
 
 		lcfgStr, err := config.LoadLoggerCfg(lcfgPath)
 		if err != nil {

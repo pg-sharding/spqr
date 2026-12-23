@@ -286,7 +286,7 @@ func ValueOrDefaultDuration(value time.Duration, def time.Duration) time.Duratio
 // Returns:
 //   - error: An error if any occurred during the loading process.
 func LoadRouterCfg(cfgPath string, overrides ...func(*Router) error) (string, error) {
-	return loadRegistered(cfgPath, &cfgRouter, func(_, r *Router) error {
+	cfgStr, err := loadRegistered(cfgPath, &cfgRouter, func(_, r *Router) error {
 		for _, apply := range overrides {
 			if err := apply(r); err != nil {
 				return err
@@ -294,6 +294,17 @@ func LoadRouterCfg(cfgPath string, overrides ...func(*Router) error) (string, er
 		}
 		return nil
 	})
+	if err != nil {
+		return "", err
+	}
+
+	if err := loadDependentRegistered(&cfgRouter, &cfgRoles, func(c *Router) (*Roles, error) {
+		return readRolesConfig(c.EnableRoleSystem, c.RolesFile)
+	}); err != nil {
+		return "", err
+	}
+
+	return cfgStr, nil
 }
 
 // validateRouterConfig checks the validity of the router configuration.

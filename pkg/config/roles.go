@@ -34,18 +34,6 @@ type TableGroup struct {
 	Admins  []string `json:"admins" toml:"admins" yaml:"admins"`
 }
 
-func LoadRouterRolesCfg() error {
-	return loadDependentRegistered(&cfgRouter, &cfgRoles, func(c *Router) (*Roles, error) {
-		return readRolesConfig(c.EnableRoleSystem, c.RolesFile)
-	})
-}
-
-func LoadCoordinatorRolesCfg() error {
-	return loadDependentRegistered(&cfgCoordinator, &cfgRoles, func(c *Coordinator) (*Roles, error) {
-		return readRolesConfig(c.EnableRoleSystem, c.RolesFile)
-	})
-}
-
 func readRolesConfig(enabled bool, path string) (*Roles, error) {
 	roles := new(Roles)
 	if !enabled {
