@@ -365,7 +365,8 @@ const (
 )
 
 type Invalidate struct {
-	Target InvalidateCacheTarget
+	Target   InvalidateCacheTarget
+	Hostname string
 }
 
 type SyncReferenceTables struct {

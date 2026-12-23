@@ -24,6 +24,10 @@ SHOW backend_connections GROUP BY user, hostname;
 
 SHOW backend_connections GROUP BY user, unknown;
 
+INVALIDATE BACKENDS WHERE hostname = 'spqr_shard_1:6432';
+
+SHOW backend_connections GROUP BY hostname;
+
 \c regress
 
 drop table test;

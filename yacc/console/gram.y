@@ -2334,6 +2334,16 @@ invalidate_stmt:
 		$$ = &Invalidate{
 			Target: BackendConnectionsInvalidateTarget,
 		}
+	} | INVALIDATE BACKENDS WHERE any_id TEQ SCONST
+	{
+		if !strings.EqualFold($4, "hostname") || $6 == "" {
+			yylex.Error("expected hostname = 'host:port'")
+			return 1
+		}
+		$$ = &Invalidate{
+			Target: BackendConnectionsInvalidateTarget,
+			Hostname: $6,
+		}
 	} | INVALIDATE STALE CLIENTS
 	{
 		$$ = &Invalidate{
