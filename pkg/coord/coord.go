@@ -620,8 +620,8 @@ func (lc *Coordinator) RedistributeKeyRange(_ context.Context, _ *kr.Redistribut
 	panic("unimplemented")
 }
 
-func (lc *Coordinator) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) error {
-	return spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution requires a clustered coordinator")
+func (lc *Coordinator) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
+	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution requires a clustered coordinator")
 }
 
 // RegisterRouter implements meta.EntityMgr.
