@@ -46,7 +46,7 @@ func DispatchSlice(qd *QueryDesc,
 
 	forceLinearize = forceLinearize || guc.Get(cl)
 
-	for _, targ := range et {
+	for i, targ := range et {
 
 		if qd.simple {
 
@@ -68,7 +68,7 @@ func DispatchSlice(qd *QueryDesc,
 				}
 			}
 
-			if forceLinearize {
+			if forceLinearize && i == 0 {
 				guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 				if err != nil {
 					return err
@@ -96,7 +96,7 @@ func DispatchSlice(qd *QueryDesc,
 					return err
 				}
 
-				if forceLinearize {
+				if forceLinearize && i == 0 {
 					guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 					if err != nil {
 						return err
@@ -122,7 +122,7 @@ func DispatchSlice(qd *QueryDesc,
 						return err
 					}
 
-					if forceLinearize {
+					if forceLinearize && i == 0 {
 						guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 						if err != nil {
 							return err
