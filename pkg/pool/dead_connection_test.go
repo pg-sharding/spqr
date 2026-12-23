@@ -4,13 +4,16 @@ package pool
 
 import (
 	"crypto/tls"
+	"io"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/pg-sharding/spqr/pkg/config"
 	mockinst "github.com/pg-sharding/spqr/pkg/mock/conn"
 	mockshard "github.com/pg-sharding/spqr/pkg/mock/shard"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
+	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/pkg/shard"
 	"github.com/pg-sharding/spqr/pkg/tsa"
 	"github.com/stretchr/testify/assert"
@@ -92,4 +95,29 @@ func TestDeadTLSCheckoutReacquiresBeforeCallback(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDiscardFailedHostRecheck(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	const host = "h1:5432"
+	ins := mockinst.NewMockDBInstance(ctrl)
+	ins.EXPECT().Hostname().Return(host)
+	sh := mockshard.NewMockShardHostInstance(ctrl)
+	sh.EXPECT().Instance().Return(ins)
+	sh.EXPECT().ID().Return(uint(1))
+	sh.EXPECT().Send(gomock.Any()).Return(io.ErrClosedPipe)
+
+	f := &checkoutFixture{ShardHostsPool: &emptyMultiShardPool{}, queue: []shard.ShardHostInstance{sh}}
+	db := &DBPool{
+		pool: f,
+		tmgr: topology.TopMgrFromMap(map[string]*topology.DataShard{
+			"sh1": topology.DataShardFromConfig("sh1", &config.Shard{RawHosts: []string{host}}),
+		}),
+		checker: tsa.NewCachedTSAChecker(),
+		cache:   NewDbpoolCacheWithCleanup(time.Hour, time.Hour),
+	}
+	defer db.StopCacheWatchdog()
+	db.cache.MarkUnmatched(config.TargetSessionAttrsRW, host, "", false, "connection failed")
+	db.RunRecheckHosts()
+	assert.Equal(t, 1, f.discarded)
 }

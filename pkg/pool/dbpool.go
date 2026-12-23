@@ -202,16 +202,6 @@ func (s *DBPool) recheckSingleHost(tsaKey TsaKey, oldEntry CachedEntry) (HostRec
 		s.cache.MarkUnmatched(tsaKey.Tsa, tsaKey.Host, tsaKey.AZ, false, res.Reason)
 		return res, true
 	}
-	defer func() {
-		if err := s.pool.Put(shardInstance); err != nil {
-			spqrlog.Zero.Warn().
-				Str("host", tsaKey.Host).
-				Str("az", tsaKey.AZ).
-				Err(err).
-				Msg("failed to return connection during cleanup")
-		}
-	}()
-
 	res := HostRecheckResult{
 		Tsa:  tsaKey.Tsa,
 		Host: tsaKey.Host,
@@ -220,6 +210,18 @@ func (s *DBPool) recheckSingleHost(tsaKey TsaKey, oldEntry CachedEntry) (HostRec
 
 	// Perform TSA check using existing checker
 	tcr, err := s.checker.CheckTSA(shardInstance, tsa.DefaultTSATimeout)
+	release := s.Put
+	if err != nil {
+		release = s.Discard
+	}
+	if cleanupErr := release(shardInstance); cleanupErr != nil {
+		spqrlog.Zero.Warn().
+			Str("host", tsaKey.Host).
+			Str("az", tsaKey.AZ).
+			Err(cleanupErr).
+			Msg("failed to return connection during cleanup")
+	}
+
 	if err != nil {
 		spqrlog.Zero.Warn().
 			Str("host", tsaKey.Host).
