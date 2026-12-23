@@ -345,7 +345,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 		if params.HostFilter != "" &&
 			!strings.Contains(host.Address, params.HostFilter) {
 			/* XXX : here we loose client context, so nowhere to report notice to... */
-			spqrlog.Zero.Debug().
+			spqrlog.ClientLogByID(params.Clid).Logger().Debug().
 				Str("host", host.Address).
 				Str("filter", params.HostFilter).
 				Uint("client", params.Clid).
@@ -366,7 +366,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 
 				s.cache.MarkUnmatched(params.Tsa, host.Address, host.AZ, false, err.Error())
 
-				spqrlog.Zero.Debug().
+				spqrlog.ClientLogByID(params.Clid).Logger().Debug().
 					Err(err).
 					Str("host", host.Address).
 					Str("az", host.AZ).
@@ -385,7 +385,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 			if netutil.TCPCheckAliveness(sh.Instance().Conn()) {
 				break
 			} else {
-				spqrlog.Zero.Error().
+				spqrlog.ClientLogByID(params.Clid).Logger().Error().
 					Str("reason", "tcp_not_established").
 					Str("host", host.Address).
 					Str("az", host.AZ).
@@ -534,7 +534,7 @@ func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (sha
 		effectiveTargetSessionAttrs = params.Tsa
 	}
 
-	spqrlog.Zero.Debug().
+	spqrlog.ClientLogByID(params.Clid).Logger().Debug().
 		Uint("client", params.Clid).
 		Str("shard", key.Name).
 		Str("effective tsa", string(effectiveTargetSessionAttrs)).
@@ -703,7 +703,7 @@ func (s *DBPool) Put(sh shard.ShardHostInstance) error {
 		return fmt.Errorf("unable to put malformed connection to pool")
 	}
 	if sh.Sync() != 0 || sh.DataPending() || sh.IsStale() {
-		spqrlog.Zero.Error().
+		spqrlog.ForClient(sh).Error().
 			Uint("shard", spqrlog.GetPointer(sh)).
 			Int64("sync", sh.Sync()).
 			Msg("discarding unsync connection")
@@ -711,7 +711,7 @@ func (s *DBPool) Put(sh shard.ShardHostInstance) error {
 		return s.pool.Discard(sh)
 	}
 	if sh.TxStatus() != txstatus.TXIDLE {
-		spqrlog.Zero.Error().
+		spqrlog.ForClient(sh).Error().
 			Uint("shard", spqrlog.GetPointer(sh)).
 			Str("txstatus", sh.TxStatus().String()).
 			Msg("discarding non-idle connection")

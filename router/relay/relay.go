@@ -247,7 +247,7 @@ func (rst *RelayStateImpl) Cleanup() error {
 	err := poolmgr.UnrouteCommon(rst.QueryExecutor(), rst.Client(), rst.QueryExecutor().ActiveShards())
 
 	if err != nil {
-		spqrlog.Zero.Debug().Err(err).Msg("reset relay server err")
+		spqrlog.ForClient(rst.Cl).Debug().Err(err).Msg("reset relay server err")
 	}
 
 	rst.QueryExecutor().ActiveShardsReset()
@@ -279,7 +279,7 @@ func (rst *RelayStateImpl) initExecutor(p plan.Plan) error {
 	}
 
 	if err := rst.QueryExecutor().InitPlan(p); err != nil {
-		spqrlog.Zero.Error().
+		spqrlog.ForClient(rst.Cl).Error().
 			Err(err).
 			Uint("client", rst.Client().ID()).
 			Msg("client encounter while initialing server connection")
@@ -338,7 +338,7 @@ func (rst *RelayStateImpl) CreateSlicedPlan(
 	}
 	if v := guc.Get(rst.Client()); v != "" {
 
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(rst.Cl).Debug().
 			Str("exec_on", v).
 			Msg("forcing current statement to execute on dedicated shard")
 
@@ -462,7 +462,7 @@ func replyShardMatchesWithHosts(client client.RouterClient, serv server.Server, 
 	shardMatches := strings.Join(shardInfos, ",")
 
 	if config.RouterConfig().LogDispatch {
-		spqrlog.Zero.Info().Uint("client", client.ID()).
+		spqrlog.ForClient(client).Info().Uint("client", client.ID()).
 			Str("shards", shardMatches).Time("time", time.Now()).Msg("dispatched query to shards")
 	}
 
@@ -480,7 +480,7 @@ func (rst *RelayStateImpl) CloseUnnamedPortal() {
 }
 
 func (rst *RelayStateImpl) CompleteRelay() error {
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Uint("client", rst.Client().ID()).
 		Str("txstatus", rst.QueryExecutor().TxStatus().String()).
 		Bool("implicitTx", rst.QueryExecutor().ImplicitTx()).
@@ -488,7 +488,7 @@ func (rst *RelayStateImpl) CompleteRelay() error {
 
 	if rst.QueryExecutor().ImplicitTx() {
 		if err := rst.QueryExecutor().ExecCommit("COMMIT"); err != nil {
-			spqrlog.Zero.Error().
+			spqrlog.ForClient(rst.Cl).Error().
 				Uint("client", rst.Client().ID()).
 				Str("txstatus", rst.qse.TxStatus().String()).
 				Err(err).
@@ -502,7 +502,7 @@ func (rst *RelayStateImpl) CompleteRelay() error {
 	}
 
 	if err := rst.QueryExecutor().CompleteTx(rst.QueryExecutor()); err != nil {
-		spqrlog.Zero.Error().
+		spqrlog.ForClient(rst.Cl).Error().
 			Uint("client", rst.Client().ID()).
 			Str("txstatus", rst.qse.TxStatus().String()).
 			Err(err).
@@ -535,7 +535,7 @@ func (rst *RelayStateImpl) ResetWithError(err error) error {
 
 // TODO : unit tests
 func (rst *RelayStateImpl) AddExtendedProtocMessage(q pgproto3.FrontendMessage) {
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Interface("query", q).
 		Msg("adding extended protocol message")
 	rst.xBuf = append(rst.xBuf, q)
@@ -548,7 +548,7 @@ func (rst *RelayStateImpl) gangDeployPrepStmtByName(qname string) (*prepstatemen
 	hash := rst.Client().PreparedStatementQueryHashByName(qname)
 	name := fmt.Sprintf("%d", hash)
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Str("name", qname).
 		Str("query", def.Query).
 		Uints32("params", def.ParameterOIDs).
@@ -621,6 +621,7 @@ func (rst *RelayStateImpl) relayParsePrepared(
 
 	/* XXX: check that we have reference relation insert here */
 
+	ctx = spqrlog.WithClient(ctx, rst.Cl)
 	rm, err := rst.Qr.AnalyzeQuery(ctx, rst.Client(), rst.Client().Rule(), query, stmt, rst.Cache())
 	if err != nil {
 		return nil, err
@@ -695,7 +696,7 @@ func (rst *RelayStateImpl) relayParsePrepared(
 
 	hash := rst.Client().PreparedStatementQueryHashByName(name)
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Str("name", name).
 		Str("query", query).
 		Uints32("params", parameterOIDs).
@@ -738,7 +739,7 @@ func (rst *RelayStateImpl) relayParsePrepared(
 		}
 	}
 
-	spqrlog.SLogger.ReportStatement(spqrlog.StmtTypeParse, query, time.Since(startTime))
+	spqrlog.SLogger.ReportStatement(rst.Cl, spqrlog.StmtTypeParse, query, time.Since(startTime))
 	return retMsg, nil
 }
 
@@ -807,7 +808,7 @@ func (rst *RelayStateImpl) DescribePrepared(objType byte, name string, dMsg *pgp
 			}
 		}
 
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(rst.Cl).Debug().
 			Uint("client", rst.Client().ID()).
 			Str("last-bind-name", rst.lastBindName).
 			Str("name", name).
@@ -862,7 +863,7 @@ func (rst *RelayStateImpl) DescribePrepared(objType byte, name string, dMsg *pgp
 	} else {
 
 		/* q.ObjectType == 'S' */
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(rst.Cl).Debug().
 			Uint("client", rst.Client().ID()).
 			Str("stmt-name", name).
 			Msg("Describe prep statement")
@@ -955,7 +956,7 @@ func (rst *RelayStateImpl) BindPrepared(
 ) error {
 	startTime := time.Now()
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Str("name", preparedStatement).
 		Str("portal", destinationPortal).
 		Uint("client", rst.Client().ID()).
@@ -1050,7 +1051,7 @@ func (rst *RelayStateImpl) BindPrepared(
 		bnd.ResultFormatCodes = resultFormatCodes
 		bnd.Parameters = parameters
 
-		ctx := context.TODO()
+		ctx := spqrlog.WithClient(context.TODO(), rst.Cl)
 
 		// Do not respond with BindComplete, as the relay step should take care of itself.
 		queryPlan, err := rst.PrepareExecutionSlice(ctx, rm, rst.routingDecisionPlan)
@@ -1119,7 +1120,7 @@ func (rst *RelayStateImpl) BindPrepared(
 			rst.executeMp[destinationPortal] = f
 		}
 
-		spqrlog.SLogger.ReportStatement(spqrlog.StmtTypeBind, def.Query, time.Since(startTime))
+		spqrlog.SLogger.ReportStatement(rst.Cl, spqrlog.StmtTypeBind, def.Query, time.Since(startTime))
 
 		return nil
 
@@ -1132,7 +1133,7 @@ func (rst *RelayStateImpl) BindPrepared(
 	if pd != nil {
 		rst.savedPortalDesc[preparedStatement] = pd
 	}
-	spqrlog.SLogger.ReportStatement(spqrlog.StmtTypeBind, def.Query, time.Since(startTime))
+	spqrlog.SLogger.ReportStatement(rst.Cl, spqrlog.StmtTypeBind, def.Query, time.Since(startTime))
 	return nil
 }
 
@@ -1150,7 +1151,7 @@ func (rst *RelayStateImpl) ExecutePortal(portal string, maxrows uint32) error {
 	if err := rst.checkAbortedTx(stmt); err != nil {
 		return err
 	}
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Uint("client", rst.Client().ID()).
 		Str("portal", portal).
 		Msg("Execute prepared statement, reset saved bind")
@@ -1196,7 +1197,7 @@ func (rst *RelayStateImpl) ExecutePortal(portal string, maxrows uint32) error {
 		return err
 	}
 
-	spqrlog.SLogger.ReportStatement(spqrlog.StmtTypeBind, q, time.Since(startTime))
+	spqrlog.SLogger.ReportStatement(rst.Cl, spqrlog.StmtTypeBind, q, time.Since(startTime))
 	return nil
 }
 
@@ -1315,6 +1316,7 @@ func (rst *RelayStateImpl) Parse(query string, doCaching bool) ([]lyx.Node, []st
 		return cache.ps, cache.comm, nil
 	}
 
+	spqrlog.ForClient(rst.Cl).Debug().Str("query", query).Msg("parsing client query")
 	stmts, comm, err := rst.qp.Parse(query)
 
 	if err != nil {
@@ -1333,7 +1335,7 @@ func (rst *RelayStateImpl) Parse(query string, doCaching bool) ([]lyx.Node, []st
 					var schemaErr error
 					stm.Columns, schemaErr = cptr.GetColumns(rst.Cl.DB(), rfqn.RelationFQNFromFullName(rv.SchemaName, rv.RelationName))
 					if schemaErr != nil {
-						spqrlog.Zero.Err(schemaErr).Msg("get columns from schema cache")
+						spqrlog.ForClient(rst.Cl).Err(schemaErr).Msg("get columns from schema cache")
 						return stmts, comm, spqrerror.Newf(spqrerror.SPQR_FAILED_MATCH, "failed to get schema cache: %s", schemaErr)
 					}
 				}
@@ -1363,7 +1365,7 @@ var _ RelayStateMgr = &RelayStateImpl{}
 // TODO : unit tests
 func (rst *RelayStateImpl) PrepareExecutionSlice(ctx context.Context, rm *rmeta.RoutingMetadataContext, prevPlan plan.Plan) (plan.Plan, error) {
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Uint("client", rst.Client().ID()).
 		Str("user", rst.Client().Usr()).
 		Str("db", rst.Client().DB()).
@@ -1445,7 +1447,7 @@ var noopCloseRouteFunc = func() error {
 
 // TODO : unit tests
 func (rst *RelayStateImpl) PrepareTargetDispatchExecutionSlice(bindPlan plan.Plan) error {
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Uint("client", rst.Client().ID()).
 		Str("user", rst.Client().Usr()).
 		Str("db", rst.Client().DB()).
@@ -1485,7 +1487,7 @@ func (rst *RelayStateImpl) PrepareTargetDispatchExecutionSlice(bindPlan plan.Pla
 
 // TODO : unit tests
 func (rst *RelayStateImpl) PrepareRandomDispatchExecutionSlice(currentPlan plan.Plan) (plan.Plan, func() error, error) {
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Cl).Debug().
 		Uint("client", rst.Client().ID()).
 		Str("user", rst.Client().Usr()).
 		Str("db", rst.Client().DB()).
@@ -1534,7 +1536,7 @@ func (rst *RelayStateImpl) PrepareRandomDispatchExecutionSlice(currentPlan plan.
 }
 
 func (rst *RelayStateImpl) ProcessSimpleQuery(q *pgproto3.Query, replyCl bool) error {
-	ctx := context.TODO()
+	ctx := spqrlog.WithClient(context.TODO(), rst.Cl)
 
 	rm, err := rst.Qr.AnalyzeQuery(ctx, rst.Client(), rst.Client().Rule(), q.String, rst.Parser().Stmt(), rst.Cache())
 	if err != nil {

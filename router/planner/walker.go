@@ -49,7 +49,7 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 
 		switch e := actualExpr.(type) {
 		case *lyx.SVFOP_CURRENT_USER:
-			p = plan.Combine(p, &plan.VirtualPlan{})
+			p = plan.CombineContext(ctx, p, &plan.VirtualPlan{})
 			virtualRowCols = append(virtualRowCols,
 				pgproto3.FieldDescription{
 					Name:                 []byte(colname),
@@ -68,7 +68,7 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 			switch arg := e.Arg.(type) {
 			case *lyx.FuncApplication:
 				if arg.Name == "pg_is_in_recovery" {
-					p = plan.Combine(p, &plan.VirtualPlan{})
+					p = plan.CombineContext(ctx, p, &plan.VirtualPlan{})
 					virtualRowCols = append(virtualRowCols,
 						pgproto3.FieldDescription{
 							Name:                 []byte("pg_is_in_recovery"),
@@ -91,7 +91,7 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 
 			/* for queries, that need to access data on shard, ignore these "virtual" func.	 */
 			if e.Name == "pg_is_in_recovery" {
-				p = plan.Combine(p, &plan.VirtualPlan{})
+				p = plan.CombineContext(ctx, p, &plan.VirtualPlan{})
 				virtualRowCols = append(virtualRowCols,
 					pgproto3.FieldDescription{
 						Name:                 []byte("pg_is_in_recovery"),
@@ -107,7 +107,7 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 
 				continue
 			} else if e.Name == virtual.VirtualFuncIsReady {
-				p = plan.Combine(p, &plan.VirtualPlan{})
+				p = plan.CombineContext(ctx, p, &plan.VirtualPlan{})
 				virtualRowCols = append(virtualRowCols,
 					pgproto3.FieldDescription{
 						Name:                 []byte(virtual.VirtualFuncIsReady),
@@ -126,7 +126,7 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 				}
 				continue
 			} else if e.Name == virtual.VirtualFuncHosts {
-				p = plan.Combine(p, &plan.VirtualPlan{})
+				p = plan.CombineContext(ctx, p, &plan.VirtualPlan{})
 				virtualRowCols = append(virtualRowCols,
 					pgproto3.FieldDescription{
 						Name:                 []byte("host"),
@@ -170,7 +170,7 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 				continue
 			} else if e.Name == "current_setting" && len(e.Args) == 1 {
 				if val, ok := e.Args[0].(*lyx.AExprSConst); ok && val.Value == "transaction_read_only" {
-					p = plan.Combine(p, &plan.VirtualPlan{})
+					p = plan.CombineContext(ctx, p, &plan.VirtualPlan{})
 					virtualRowCols = append(virtualRowCols,
 						pgproto3.FieldDescription{
 							Name:                 []byte("current_setting"),
@@ -189,7 +189,7 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 			}
 
 			if e.Name == "current_schema" || e.Name == "now" || e.Name == "set_config" || e.Name == "version" || e.Name == "current_setting" {
-				p = plan.Combine(p, &plan.RandomDispatchPlan{})
+				p = plan.CombineContext(ctx, p, &plan.RandomDispatchPlan{})
 				continue
 			}
 			deduced := false
@@ -199,26 +199,26 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 					if tmp, err := plr.PlanQueryTopLevel(ctx, rm, iE); err != nil {
 						return nil, err
 					} else {
-						p = plan.Combine(p, tmp)
+						p = plan.CombineContext(ctx, p, tmp)
 						deduced = true
 					}
 				case *lyx.SubLink:
 					if tmp, err := plr.PlanQueryTopLevel(ctx, rm, iE.SubSelect); err != nil {
 						return nil, err
 					} else {
-						p = plan.Combine(p, tmp)
+						p = plan.CombineContext(ctx, p, tmp)
 						deduced = true
 					}
 				}
 			}
 			if !deduced {
 				/* very questionable. */
-				p = plan.Combine(p, &plan.RandomDispatchPlan{})
+				p = plan.CombineContext(ctx, p, &plan.RandomDispatchPlan{})
 			}
 		/* Expression like SELECT 1, SELECT 'a', SELECT 1.0, SELECT true, SELECT false */
 		case *lyx.AExprSConst:
 
-			p = plan.Combine(p, &plan.VirtualPlan{})
+			p = plan.CombineContext(ctx, p, &plan.VirtualPlan{})
 			virtualRowCols = append(virtualRowCols,
 				pgproto3.FieldDescription{
 					Name:                 []byte(colname),
@@ -234,7 +234,7 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 
 		case *lyx.AExprIConst:
 
-			p = plan.Combine(p, &plan.VirtualPlan{})
+			p = plan.CombineContext(ctx, p, &plan.VirtualPlan{})
 			virtualRowCols = append(virtualRowCols,
 				pgproto3.FieldDescription{
 					Name:                 []byte(colname),
@@ -248,24 +248,24 @@ func PlanTargetList(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 
 			virtualRowVals = append(virtualRowVals, fmt.Appendf(nil, "%d", e.Value))
 		case *lyx.AExprNConst, *lyx.AExprBConst:
-			p = plan.Combine(p, &plan.RandomDispatchPlan{})
+			p = plan.CombineContext(ctx, p, &plan.RandomDispatchPlan{})
 
 		/* Special case for SELECT current_schema */
 		case *lyx.ColumnRef:
 			if e.ColName == "current_schema" {
-				p = plan.Combine(p, &plan.RandomDispatchPlan{})
+				p = plan.CombineContext(ctx, p, &plan.RandomDispatchPlan{})
 			}
 		case *lyx.Select:
 			if tmp, err := plr.PlanQueryTopLevel(ctx, rm, e); err != nil {
 				return nil, err
 			} else {
-				p = plan.Combine(p, tmp)
+				p = plan.CombineContext(ctx, p, tmp)
 			}
 		case *lyx.SubLink:
 			if tmp, err := plr.PlanQueryTopLevel(ctx, rm, e.SubSelect); err != nil {
 				return nil, err
 			} else {
-				p = plan.Combine(p, tmp)
+				p = plan.CombineContext(ctx, p, tmp)
 			}
 		}
 	}
@@ -300,7 +300,7 @@ func PlanWithClause(ctx context.Context, rm *rmeta.RoutingMetadataContext, plr Q
 			}
 		}
 
-		p = plan.Combine(p, tmp)
+		p = plan.CombineContext(ctx, p, tmp)
 	}
 
 	return p, nil

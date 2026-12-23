@@ -71,7 +71,7 @@ func PlanCreateTable(ctx context.Context, rm *rmeta.RoutingMetadataContext, v *l
 			/* pre-attach relation to its distribution
 			 * sic! this is not transactional nor abortable
 			 */
-			spqrlog.Zero.Debug().Str("relation", q.RelationName).Str("distribution", distributionID).Msg("attaching relation")
+			spqrlog.ForClient(rm.SPH).Debug().Str("relation", q.RelationName).Str("distribution", distributionID).Msg("attaching relation")
 
 			if distributionID == distributions.REPLICATED {
 				err := console.CreateReferenceRelation(ctx, rm.Mgr, q)
@@ -326,7 +326,7 @@ func TuplePlansByDistributionEntry(
 
 			hf, err := hashfunction.HashFunctionByName(distribKey[j].HashFunction)
 			if err != nil {
-				spqrlog.Zero.Debug().Err(err).Msg("failed to resolve hash function")
+				spqrlog.ForClient(rm.SPH).Debug().Err(err).Msg("failed to resolve hash function")
 				return nil, err
 			}
 
@@ -364,14 +364,14 @@ func TuplePlansByDistributionEntry(
 						queryParamsFormatCodes)
 
 					if err != nil {
-						spqrlog.Zero.Debug().Err(err).Msg("failed to apply hash function")
+						spqrlog.ForClient(rm.SPH).Debug().Err(err).Msg("failed to apply hash function")
 						return nil, err
 					}
 
 					hashedCol, err := hashfunction.ApplyNonIdentHashFunction(itemVal, cr.ColType, hf)
 
 					if err != nil {
-						spqrlog.Zero.Debug().Err(err).Msg("failed to apply hash function")
+						spqrlog.ForClient(rm.SPH).Debug().Err(err).Msg("failed to apply hash function")
 						return nil, err
 					}
 
@@ -421,11 +421,11 @@ func TuplePlansByDistributionEntry(
 
 		tupleShard, err := rm.DeparseKeyWithRangesInternal(ctx, tup, krs)
 		if err != nil {
-			spqrlog.Zero.Debug().Interface("composite key", tup).Err(err).Msg("encountered the route error")
+			spqrlog.ForClient(rm.SPH).Debug().Interface("composite key", tup).Err(err).Msg("encountered the route error")
 			return nil, err
 		}
 
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(rm.SPH).Debug().
 			Interface("tuple shard", tupleShard).
 			Msg("calculated route for single insert tuple")
 
@@ -560,7 +560,7 @@ func ConsoleFunctionCall(
 					return nil, err
 				}
 				/* Still ongoing */
-				spqrlog.Zero.Info().Str("id", tg.ID).Str("status", string(st.State)).Msgf("move task still in-progress")
+				spqrlog.ForClient(rm.SPH).Info().Str("id", tg.ID).Str("status", string(st.State)).Msgf("move task still in-progress")
 
 				/* RUNNING or PLANNING here are ok */
 
@@ -641,7 +641,7 @@ func ConsoleFunctionCall(
 			if client.CancelPID() == lockedVirtualPID {
 				lockedByVirtualPIDs = client.CancellableIDs()
 
-				spqrlog.Zero.Debug().Uint("client", client.ID()).Uint32("pid", lockedVirtualPID).Msgf("resolved virtual pid from param: %+v", lockedByVirtualPIDs)
+				spqrlog.ForClient(rm.SPH).Debug().Uint("client", client.ID()).Uint32("pid", lockedVirtualPID).Msgf("resolved virtual pid from param: %+v", lockedByVirtualPIDs)
 			}
 			return nil
 		})
@@ -871,7 +871,7 @@ func ConsoleFunctionCall(
 			LogLevel: level,
 		}
 		return func() (*tupleslot.TupleTableSlot, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(spqrlog.WithClient(context.Background(), rm.SPH), 10*time.Second)
 			defer cancel()
 			conn, err := pgx.ConnectConfig(ctx, connConfig)
 			if err != nil {
@@ -1075,7 +1075,7 @@ func MetadataVirtualFunctionCall(ctx context.Context,
 	fname string,
 	args []lyx.Node, columns []string) (plan.Plan, error) {
 
-	spqrlog.Zero.Debug().Str("func name", fname).Msg("running MetadataVirtualFunctionCall")
+	spqrlog.ForClient(rm.SPH).Debug().Str("func name", fname).Msg("running MetadataVirtualFunctionCall")
 
 	switch fname {
 	case virtual.PGAdvisoryLock:

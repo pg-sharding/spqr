@@ -346,11 +346,11 @@ func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation
 	if _, err := lc.GetDistribution(ctx, selectedDistribId); err != nil {
 		statements, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
 		if err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
+			spqrlog.FromContext(ctx).Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return err
 		}
 		if err = lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (exec phase)")
+			spqrlog.FromContext(ctx).Debug().Err(err).Msg("failed to setup REPLICATED distribution (exec phase)")
 			return err
 		}
 	}
@@ -1345,7 +1345,7 @@ func (lc *Coordinator) AlterDistributionAttach(ctx context.Context, id string, r
 // Returns:
 // - error: an error if the unite operation encounters any issues.
 func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRange) error {
-	spqrlog.Zero.Debug().Str("base id", uniteKeyRange.BaseKeyRangeID).Str("appendage id", uniteKeyRange.AppendageKeyRangeID).Msg("unite key ranges")
+	spqrlog.FromContext(ctx).Debug().Str("base id", uniteKeyRange.BaseKeyRangeID).Str("appendage id", uniteKeyRange.AppendageKeyRangeID).Msg("unite key ranges")
 	// TODO: wrap in retries and move to meta
 	opsLockCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -1434,7 +1434,7 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 // Returns:
 // - error: an error if the split operation encounters any issues.
 func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
-	spqrlog.Zero.Debug().
+	spqrlog.FromContext(ctx).Debug().
 		Str("krid", req.KeyRangeID).
 		Interface("bound", req.Bound).
 		Str("source-id", req.SourceID).
@@ -1480,7 +1480,7 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 	}
 	defer func() {
 		if err := lc.UnlockKeyRangeOps(ctx, req.SourceID); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("failed to unlock key range in Split")
+			spqrlog.FromContext(ctx).Error().Err(err).Msg("failed to unlock key range in Split")
 		}
 	}()
 

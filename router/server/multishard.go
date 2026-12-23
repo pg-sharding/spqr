@@ -131,7 +131,7 @@ func (m *MultiShardServer) expandGangUtil(params pool.ConnAllocParams,
 	for _, piv := range m.activeShards {
 		if piv.SHKey().Name == shkey.Name {
 
-			spqrlog.Zero.Debug().Uint("shard-id", piv.ID()).Msg("reuse  gang member")
+			spqrlog.ForClient(m.pool).Debug().Uint("shard-id", piv.ID()).Msg("reuse  gang member")
 
 			/* todo: multi-slice server can use multiple connections to shard. */
 			return nil
@@ -142,7 +142,7 @@ func (m *MultiShardServer) expandGangUtil(params pool.ConnAllocParams,
 		return err
 	}
 
-	spqrlog.Zero.Debug().Uint("shard-id", sh.ID()).Msg("acquired gang member")
+	spqrlog.ForClient(m.pool).Debug().Uint("shard-id", sh.ID()).Msg("acquired gang member")
 
 	if deployTX {
 		retst, err := shard.DeployTxOnShard(sh, &pgproto3.Query{
@@ -207,12 +207,12 @@ func (m *MultiShardServer) Name() string {
 
 func (m *MultiShardServer) Send(msg pgproto3.FrontendMessage) error {
 	for _, shard := range m.activeShards {
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(m.pool).Debug().
 			Uint("shard", shard.ID()).
 			Interface("message", msg).
 			Msg("sending message to shard")
 		if err := shard.Send(msg); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(m.pool).Error().Err(err).Msg("")
 			return err
 		}
 	}
@@ -346,12 +346,12 @@ func (m *MultiShardServer) SendShard(msg pgproto3.FrontendMessage, shkey kr.Shar
 			continue
 		}
 		anyShard = true
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(m.pool).Debug().
 			Uint("shard", shard.ID()).
 			Interface("message", msg).
 			Msg("sending message to shard")
 		if err := shard.Send(msg); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(m.pool).Error().Err(err).Msg("")
 			return err
 		}
 	}
@@ -400,7 +400,7 @@ func (m *MultiShardServer) Receive(o *planopts.PlanOpts) (pgproto3.BackendMessag
 			for {
 				msg, err := m.internalReceiveShard(i)
 				if err != nil {
-					spqrlog.Zero.Info().
+					spqrlog.ForClient(m.pool).Info().
 						Uint("shard", m.activeShards[i].ID()).
 						Err(err).
 						Msg("multishard server: encountered error while reading from shard")
@@ -409,7 +409,7 @@ func (m *MultiShardServer) Receive(o *planopts.PlanOpts) (pgproto3.BackendMessag
 					return nil, uint(i), err
 				}
 
-				spqrlog.Zero.Debug().
+				spqrlog.ForClient(m.pool).Debug().
 					Interface("message", msg).
 					Uint("shard", m.activeShards[i].ID()).
 					Msg("multishard server init: received message from shard")
@@ -563,7 +563,7 @@ func (m *MultiShardServer) Receive(o *planopts.PlanOpts) (pgproto3.BackendMessag
 			msg, err := m.internalReceiveShard(i)
 
 			if err != nil {
-				spqrlog.Zero.Info().
+				spqrlog.ForClient(m.pool).Info().
 					Uint("shard", m.activeShards[i].ID()).
 					Err(err).
 					Msg("multishard server: encountered error while reading from shard")
@@ -631,14 +631,14 @@ func (m *MultiShardServer) Receive(o *planopts.PlanOpts) (pgproto3.BackendMessag
 			CommandTag: anyCCTag,
 		}, 0, nil
 	case CommandCompleteState:
-		spqrlog.Zero.Info().Msg("multishard server: enter rfq await mode")
+		spqrlog.ForClient(m.pool).Info().Msg("multishard server: enter rfq await mode")
 		cntTXAct := 0
 		cntUnSync := 0
 
 		/* Step tree: fetch all datarow msgs */
 		for i := range m.activeShards {
 			// all shards shall be in cc state
-			spqrlog.Zero.Info().Uint("shard", m.activeShards[i].ID()).Msg("multishard server: await server")
+			spqrlog.ForClient(m.pool).Info().Uint("shard", m.activeShards[i].ID()).Msg("multishard server: await server")
 
 			if m.internalShardSync(i) == 0 {
 				continue
@@ -670,7 +670,7 @@ func (m *MultiShardServer) Receive(o *planopts.PlanOpts) (pgproto3.BackendMessag
 					}
 				}
 			}(); err != nil {
-				spqrlog.Zero.Info().
+				spqrlog.ForClient(m.pool).Info().
 					Uint("shard", m.activeShards[i].ID()).
 					Err(err).
 					Msg("multishard server: encountered error while reading from shard")

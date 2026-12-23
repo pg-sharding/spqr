@@ -33,6 +33,7 @@ import (
 	"github.com/pg-sharding/spqr/router/server"
 	"github.com/pg-sharding/spqr/router/statistics"
 	"github.com/pg-sharding/spqr/router/twopc"
+	"github.com/rs/zerolog"
 
 	"github.com/pg-sharding/lyx/lyx"
 )
@@ -282,7 +283,7 @@ func (s *QueryStateExecutorImpl) InitPlan(p plan.Plan) error {
 	statistics.IncTotalNonVirtualRequest()
 
 	if len(s.ActiveShards()) != 0 {
-		spqrlog.Zero.Debug().
+		s.Logger().Debug().
 			Uint("relay state", spqrlog.GetPointer(s)).
 			Int("len", len(s.ActiveShards())).
 			Msg("unroute previous connections")
@@ -320,14 +321,14 @@ func (s *QueryStateExecutorImpl) InitPlan(p plan.Plan) error {
 		return err
 	}
 
-	spqrlog.Zero.Debug().
+	s.Logger().Debug().
 		Str("user", s.Client().Usr()).
 		Str("db", s.Client().DB()).
 		Uint("client", s.Client().ID()).
 		Msg("allocate gang for client")
 
 	for _, shkey := range s.ActiveShards() {
-		spqrlog.Zero.Debug().
+		s.Logger().Debug().
 			Str("client tsa", string(s.Client().GetTsa())).
 			Msg("adding shard with tsa")
 		if err := s.Client().Server().AllocateGangMember(
@@ -344,7 +345,7 @@ func (s *QueryStateExecutorImpl) InitPlan(p plan.Plan) error {
 	/* Do this in expand routes too. */
 	if guc.Get(s.Client()) {
 		query := s.Client().ConstructClientParams()
-		spqrlog.Zero.Debug().
+		s.Logger().Debug().
 			Uint("client", s.Client().ID()).
 			Str("query", query.String).
 			Msg("setting params for client")
@@ -454,7 +455,7 @@ func (s *QueryStateExecutorImpl) ExecBegin(query string, st *lyx.TransactionStmt
 	// explicitly set silent query message, as it can differ from query begin in xproto
 	s.es.savedBegin = &pgproto3.Query{String: query}
 
-	spqrlog.Zero.Debug().Uint("client", s.Client().ID()).Bool("implicitTx", implicit).Msg("start new transaction")
+	s.Logger().Debug().Uint("client", s.Client().ID()).Bool("implicitTx", implicit).Msg("start new transaction")
 
 	for _, opt := range st.Options {
 		switch opt {
@@ -473,7 +474,7 @@ func (s *QueryStateExecutorImpl) ExecBegin(query string, st *lyx.TransactionStmt
 }
 
 func (s *QueryStateExecutorImpl) ExecCommitTx(query string) error {
-	spqrlog.Zero.Debug().
+	s.Logger().Debug().
 		Uint("client", s.cl.ID()).
 		Bool("allow 2pc", config.RouterConfig().AllowTwoPhaseCommit).
 		Str("commit strategy", s.cl.CommitStrategy()).Msg("execute commit")
@@ -569,7 +570,7 @@ func (s *QueryStateExecutorImpl) ExecSet(rst RelayStateMgr, query string, name, 
 		return nil
 	}
 
-	spqrlog.Zero.Debug().Str("name", name).Str("value", value).Msg("execute set query")
+	s.Logger().Debug().Str("name", name).Str("value", value).Msg("execute set query")
 	/* XXX: double evaluation of CC here is not very wise, we should further refactor this to eliminate plan query from virtual processing in xproto */
 	if err := rst.ProcessSimpleQuery(&pgproto3.Query{String: query}, true); err != nil || s.StatementFailed() {
 		return err
@@ -604,7 +605,7 @@ func (s *QueryStateExecutorImpl) ExecResetMetadata(rst RelayStateMgr, query stri
 
 // TODO: unit tests
 func (s *QueryStateExecutorImpl) ProcCopyPrepare(ctx context.Context, stmt *lyx.Copy, attachedCopy bool) (*pgcopy.CopyState, error) {
-	spqrlog.Zero.Debug().
+	s.Logger().Debug().
 		Uint("client", s.cl.ID()).
 		Msg("client pre-process copy")
 
@@ -806,7 +807,7 @@ func (s *QueryStateExecutorImpl) ProcCopy(ctx context.Context, data *pgproto3.Co
 						cps.Drel.DistributionKey[i].Expr.ColRefs[j].ColType, hf)
 
 					if err != nil {
-						spqrlog.Zero.Debug().Err(err).Msg("failed to apply hash function")
+						s.Logger().Debug().Err(err).Msg("failed to apply hash function")
 						return nil, err
 					}
 
@@ -816,7 +817,7 @@ func (s *QueryStateExecutorImpl) ProcCopy(ctx context.Context, data *pgproto3.Co
 				routingTuple[i], err = hashfunction.ApplyHashFunction(acc, qdb.ColumnTypeVarcharHashed, hf)
 
 				if err != nil {
-					spqrlog.Zero.Debug().Err(err).Msg("failed to apply hash function")
+					s.Logger().Debug().Err(err).Msg("failed to apply hash function")
 					return nil, err
 				}
 			}
@@ -859,7 +860,7 @@ func (s *QueryStateExecutorImpl) ProcCopy(ctx context.Context, data *pgproto3.Co
 
 // TODO : unit tests
 func (s *QueryStateExecutorImpl) ProcCopyComplete(query pgproto3.FrontendMessage, simple bool) (txstatus.TXStatus, error) {
-	spqrlog.Zero.Debug().
+	s.Logger().Debug().
 		Uint("client", s.cl.ID()).
 		Type("query-type", query).
 		Msg("client process copy end")
@@ -969,7 +970,7 @@ func (s *QueryStateExecutorImpl) copyToExecutor(serv server.Server, simple bool)
 func (s *QueryStateExecutorImpl) copyFromExecutor(simple bool) error {
 
 	var leftoverMsgData []byte
-	ctx := context.TODO()
+	ctx := spqrlog.WithClient(context.TODO(), s.cl)
 
 	stmt := s.es.copyStmt
 	if stmt == nil {
@@ -1067,7 +1068,7 @@ func (s *QueryStateExecutorImpl) executeSlicePrepare(qd *QueryDesc, p plan.Plan,
 			switch stmt.(type) {
 			case *lyx.Copy:
 
-				spqrlog.Zero.Debug().Str("txstatus", serv.TxStatus().String()).Msg("prepared copy state")
+				s.Logger().Debug().Str("txstatus", serv.TxStatus().String()).Msg("prepared copy state")
 
 				s.es.copyStmt = stmt
 
@@ -1100,7 +1101,7 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(qd *QueryDesc, serv server.Se
 
 	if sp := p.Subplan(); sp != nil {
 		/* XXX: Do all required job in sub-plan */
-		spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Msg("executing sub plan")
+		s.Logger().Debug().Uint("client", s.cl.ID()).Msg("executing sub plan")
 
 		if err := s.executeInnerSlice(qd, serv, sp); err != nil {
 			return err
@@ -1132,7 +1133,7 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(qd *QueryDesc, serv server.Se
 		return err
 	}
 
-	spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Bool("simple", qd.simple).Msg("dispatching inner slice plan")
+	s.Logger().Debug().Uint("client", s.cl.ID()).Bool("simple", qd.simple).Msg("dispatching inner slice plan")
 
 	/* Now dispatch this inner slice */
 	if err := DispatchSlice(qd, p, s.Client(), true); err != nil {
@@ -1147,12 +1148,12 @@ func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Pl
 	serv := s.Client().Server()
 
 	if serv != nil {
-		spqrlog.Zero.Debug().
+		s.Logger().Debug().
 			Uints("shards", shard.ShardIDs(serv.Datashards())).
 			Type("query-type", qd.Msg).Type("plan-type", topPlan).
 			Msg("toplevel plan process")
 	} else {
-		spqrlog.Zero.Debug().
+		s.Logger().Debug().
 			Type("query-type", qd.Msg).Type("plan-type", topPlan).
 			Msg("toplevel plan process")
 	}
@@ -1168,7 +1169,7 @@ func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Pl
 	if topPlan != nil {
 		if sp := topPlan.Subplan(); sp != nil {
 			/* XXX: Do all required job in sub-plan */
-			spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Msg("executing sub plan")
+			s.Logger().Debug().Uint("client", s.cl.ID()).Msg("executing sub plan")
 			if err := s.executeInnerSlice(qd, serv, sp); err != nil {
 				return err
 			}
@@ -1241,7 +1242,7 @@ func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Pl
 			return err
 		}
 
-		spqrlog.Zero.Debug().
+		s.Logger().Debug().
 			Str("server", serv.Name()).
 			Uint("client", s.Client().ID()).
 			Type("msg-type", msg).
@@ -1274,7 +1275,7 @@ func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Pl
 			for {
 				msg, err := s.Client().Peek()
 
-				spqrlog.Zero.Trace().
+				s.Logger().Trace().
 					Str("server", serv.Name()).
 					Type("msg-type", msg).
 					Msg("peek in portalLoop")
@@ -1396,6 +1397,10 @@ func (s *QueryStateExecutorImpl) ExecuteSlice(qd *QueryDesc, topPlan plan.Plan, 
 	return nil
 }
 
+func (s *QueryStateExecutorImpl) Logger() *zerolog.Logger {
+	return spqrlog.ForClient(s.cl)
+}
+
 func (s *QueryStateExecutorImpl) Client() client.RouterClient {
 	return s.cl
 }
@@ -1435,7 +1440,7 @@ func (s *QueryStateExecutorImpl) ExpandRoutes(routes []kr.ShardKey) error {
 
 		s.es.activeShards = append(s.es.activeShards, shkey)
 
-		spqrlog.Zero.Debug().
+		s.Logger().Debug().
 			Str("client tsa", string(s.Client().GetTsa())).
 			Str("deploying tx", beforeTx.String()).
 			Msg("expanding shard with tsa")

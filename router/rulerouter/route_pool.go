@@ -18,7 +18,7 @@ type RoutePool interface {
 	shard.ShardHostIterator
 	pool.PoolIterator
 
-	MatchRoute(key route.Key,
+	MatchRoute(cl client.Client, key route.Key,
 		beRule *config.BackendRule,
 		frRule *config.FrontendRule,
 	) (*route.Route, error)
@@ -117,7 +117,7 @@ func (r *RoutePoolImpl) Shutdown() error {
 }
 
 // TODO : unit tests
-func (r *RoutePoolImpl) MatchRoute(key route.Key,
+func (r *RoutePoolImpl) MatchRoute(cl client.Client, key route.Key,
 	beRule *config.BackendRule,
 	frRule *config.FrontendRule) (*route.Route, error) {
 
@@ -126,14 +126,14 @@ func (r *RoutePoolImpl) MatchRoute(key route.Key,
 		if !ok {
 			return nil, spqrerror.Newf(spqrerror.SPQR_METADATA_CORRUPTION, "internal: unexpected route type %T", nroute)
 		}
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(cl).Debug().
 			Str("user", key.Usr()).
 			Str("db", key.DB()).
 			Msg("match route OK")
 		return rt, nil
 	}
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(cl).Debug().
 		Str("user", key.Usr()).
 		Str("db", key.DB()).
 		Msg("allocate route")

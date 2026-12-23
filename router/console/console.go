@@ -175,16 +175,16 @@ func (l *LocalInstanceConsole) ExecuteMetadataQuery(
 func (l *LocalInstanceConsole) ProcessQuery(ctx context.Context, q string, sess *meta.ConsoleSession, rc rclient.RouterClient, gc catalog.GrantChecker) error {
 	tstmt, err := spqrparser.Parse(q)
 	if err != nil {
-		spqrlog.Zero.Error().Str("query", q).Err(err).Msg("failed to parse query")
+		spqrlog.ForClient(rc).Error().Str("query", q).Err(err).Msg("failed to parse query")
 		return err
 	}
 
-	spqrlog.Zero.Trace().
+	spqrlog.ForClient(rc).Trace().
 		Str("query", q).
 		Msg("processQueryInternal: parsed query")
 
 	for _, stmt := range tstmt {
-		if err := l.ExecuteMetadataQuery(ctx, stmt, sess, rc, gc); err != nil {
+		if err := l.ExecuteMetadataQuery(spqrlog.WithClient(ctx, rc), stmt, sess, rc, gc); err != nil {
 			return err
 		}
 	}
@@ -228,12 +228,12 @@ func (l *LocalInstanceConsole) Serve(ctx context.Context, rc rclient.RouterClien
 
 	for _, msg := range msgs {
 		if err := rc.Send(msg); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(rc).Error().Err(err).Msg("")
 			return err
 		}
 	}
 
-	spqrlog.Zero.Debug().Msg("console.ProcClient start")
+	spqrlog.ForClient(rc).Debug().Msg("console.ProcClient start")
 
 	mgr := l.entityMgr
 	sess := meta.NewConsoleSession(mgr)
@@ -282,7 +282,7 @@ func (l *LocalInstanceConsole) Serve(ctx context.Context, rc rclient.RouterClien
 		default:
 			_ = rc.ReplyErr(spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "unexpected postgresql proto message with type: %T", v))
 
-			spqrlog.Zero.Info().
+			spqrlog.ForClient(rc).Info().
 				Type("message type", v).
 				Msg("unexpected postgresql proto message with type")
 		}

@@ -80,7 +80,7 @@ func analyzeSelectStmt(ctx context.Context, selectStmt lyx.Node, meta *rmeta.Rou
 // TODO : unit tests
 // analyzes from clause
 func analyzeFromNode(ctx context.Context, node lyx.FromClauseNode, routable bool, rm *rmeta.RoutingMetadataContext) error {
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rm.SPH).Debug().
 		Type("node-type", node).
 		Msg("analyzing from node")
 	switch q := node.(type) {
@@ -117,7 +117,7 @@ func analyzeWhereClause(ctx context.Context, expr lyx.Node, rm *rmeta.RoutingMet
 	if expr == nil {
 		return nil
 	}
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rm.SPH).Debug().
 		Interface("clause", expr).
 		Msg("analyzing select where clause")
 
@@ -406,7 +406,7 @@ func AnalyzeQueryV1(
 	ctx context.Context,
 	rm *rmeta.RoutingMetadataContext, qstmt lyx.Node) error {
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rm.SPH).Debug().
 		Interface("clause", qstmt).
 		Msg("AnalyzeQueryV1: enter")
 
@@ -521,7 +521,7 @@ func AnalyzeQueryV1(
 		if selectStmt := stmt.SubSelect; selectStmt != nil {
 			switch subS := selectStmt.(type) {
 			case *lyx.Select:
-				spqrlog.Zero.Debug().Msg("analyze insert stmt on select clause")
+				spqrlog.ForClient(rm.SPH).Debug().Msg("analyze insert stmt on select clause")
 				return AnalyzeQueryV1(ctx, rm, subS)
 			default:
 				return nil

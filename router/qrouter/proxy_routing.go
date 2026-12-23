@@ -37,7 +37,7 @@ import (
 )
 
 func (qr *ProxyQrouter) planFromNode(ctx context.Context, rm *rmeta.RoutingMetadataContext, node lyx.FromClauseNode) (plan.Plan, error) {
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rm.SPH).Debug().
 		Type("node-type", node).
 		Msg("planning from node")
 
@@ -52,12 +52,12 @@ func (qr *ProxyQrouter) planFromNode(ctx context.Context, rm *rmeta.RoutingMetad
 		if tmp, err := qr.planFromNode(ctx, rm, q.Rarg); err != nil {
 			return nil, err
 		} else {
-			p = plan.Combine(p, tmp)
+			p = plan.CombineContext(ctx, p, tmp)
 		}
 		if tmp, err := qr.planFromNode(ctx, rm, q.Larg); err != nil {
 			return nil, err
 		} else {
-			p = plan.Combine(p, tmp)
+			p = plan.CombineContext(ctx, p, tmp)
 		}
 
 	case *lyx.SubSelect:
@@ -80,7 +80,7 @@ func (qr *ProxyQrouter) planFromClauseList(
 		if err != nil {
 			return nil, err
 		}
-		p = plan.Combine(p, tmp)
+		p = plan.CombineContext(ctx, p, tmp)
 	}
 
 	return p, nil
@@ -165,7 +165,7 @@ func (qr *ProxyQrouter) planInsertV1(
 	case *lyx.Select:
 
 		subPlan, _ := qr.planQueryV1(ctx, rm, subS)
-		p = plan.Combine(p, subPlan)
+		p = plan.CombineContext(ctx, p, subPlan)
 
 		if len(subS.FromClause) == 1 {
 
@@ -203,7 +203,7 @@ func (qr *ProxyQrouter) planInsertV1(
 						* Currently, only single-column case is supported.
 						 */
 						if !slices.Contains(cols, stmt.Columns[i]) {
-							spqrlog.Zero.Debug().Str("column name", cc.ColName).Msg("skip column reference")
+							spqrlog.ForClient(rm.SPH).Debug().Str("column name", cc.ColName).Msg("skip column reference")
 							continue
 						}
 
@@ -276,7 +276,7 @@ func (qr *ProxyQrouter) planInsertV1(
 						}
 					}
 					if len(shs) > 0 {
-						p = plan.Combine(p, &plan.ShardDispatchPlan{
+						p = plan.CombineContext(ctx, p, &plan.ShardDispatchPlan{
 							ExecTarget:         shs[0],
 							TargetSessionAttrs: config.TargetSessionAttrsRW,
 						})
@@ -364,7 +364,7 @@ func (qr *ProxyQrouter) planInsertV1(
 				}
 			}
 			if len(shs) > 0 {
-				p = plan.Combine(p, &plan.ShardDispatchPlan{
+				p = plan.CombineContext(ctx, p, &plan.ShardDispatchPlan{
 					ExecTarget:         shs[0],
 					TargetSessionAttrs: config.TargetSessionAttrsRW,
 				})
@@ -423,7 +423,7 @@ func (qr *ProxyQrouter) planInsertV1(
 			}
 
 			if len(shs) > 0 {
-				p = plan.Combine(p, &plan.ShardDispatchPlan{
+				p = plan.CombineContext(ctx, p, &plan.ShardDispatchPlan{
 					ExecTarget:         shs[0],
 					TargetSessionAttrs: config.TargetSessionAttrsRW,
 				})
@@ -468,13 +468,13 @@ func (qr *ProxyQrouter) planQueryV1(
 		if tmp, err := qr.planQueryV1(ctx, rm, stmt.LArg); err != nil {
 			return nil, err
 		} else {
-			p = plan.Combine(p, tmp)
+			p = plan.CombineContext(ctx, p, tmp)
 		}
 
 		if tmp, err := qr.planQueryV1(ctx, rm, stmt.RArg); err != nil {
 			return nil, err
 		} else {
-			p = plan.Combine(p, tmp)
+			p = plan.CombineContext(ctx, p, tmp)
 		}
 
 		tmp, err := planner.PlanWithClause(ctx, rm, qr, stmt.WithClause)
@@ -482,14 +482,14 @@ func (qr *ProxyQrouter) planQueryV1(
 			return nil, err
 		}
 
-		p = plan.Combine(p, tmp)
+		p = plan.CombineContext(ctx, p, tmp)
 
 		// collect table alias names, if any
 		// for single-table queries, process as usual
 		if tmp, err := qr.planFromClauseList(ctx, rm, stmt.FromClause); err != nil {
 			return nil, err
 		} else {
-			p = plan.Combine(p, tmp)
+			p = plan.CombineContext(ctx, p, tmp)
 		}
 
 		p, err = applyWhere(p, stmt.Where)
@@ -572,7 +572,7 @@ func (qr *ProxyQrouter) planQueryV1(
 
 		/* rewrite initial query adding insert */
 
-		rewriteQuery, err := planner.RewriteDistributedRelInsertForIndexes(rm.Query, iis)
+		rewriteQuery, err := planner.RewriteDistributedRelInsertForIndexes(rm, iis)
 		if err != nil {
 			return nil, err
 		}
@@ -583,7 +583,7 @@ func (qr *ProxyQrouter) planQueryV1(
 		colValues := map[string][][]byte{}
 
 		sliceInsert.RunF = func(serv server.Server) error {
-			spqrlog.Zero.Debug().Msg("run bottom-level insert slice")
+			spqrlog.ForClient(rm.SPH).Debug().Msg("run bottom-level insert slice")
 			for _, sh := range serv.Datashards() {
 				if !slices.ContainsFunc(sliceInsert.ExecTargets, func(el kr.ShardKey) bool {
 					return sh.Name() == el.Name
@@ -654,7 +654,7 @@ func (qr *ProxyQrouter) planQueryV1(
 			}
 
 			nRetPlan.PrepareRunF = func() error {
-				spqrlog.Zero.Debug().Msgf("creating query map using tuples: %+v", colValues)
+				spqrlog.ForClient(rm.SPH).Debug().Msgf("creating query map using tuples: %+v", colValues)
 
 				iniTemplate := fmt.Sprintf("INSERT INTO %s (%s) VALUES ", is.ID, strings.Join(is.Columns, ", "))
 				values := make([][][]byte, len(is.Columns))
@@ -684,7 +684,7 @@ func (qr *ProxyQrouter) planQueryV1(
 							is.ColTypes[i], hf)
 
 						if err != nil {
-							spqrlog.Zero.Debug().Err(err).Msg("failed to apply hash function")
+							spqrlog.ForClient(rm.SPH).Debug().Err(err).Msg("failed to apply hash function")
 							return err
 						}
 
@@ -711,7 +711,7 @@ func (qr *ProxyQrouter) planQueryV1(
 					}
 				}
 
-				spqrlog.Zero.Debug().Msgf("created query map %+v", nRetPlan.OverwriteQuery)
+				spqrlog.ForClient(rm.SPH).Debug().Msgf("created query map %+v", nRetPlan.OverwriteQuery)
 
 				for et := range nRetPlan.OverwriteQuery {
 					nRetPlan.ExecTargets = append(nRetPlan.ExecTargets,
@@ -762,7 +762,7 @@ func (qr *ProxyQrouter) planQueryV1(
 			retPlan = nRetPlan
 		}
 
-		spqrlog.Zero.Debug().Msgf("created multi-insert sliced plan %+v", retPlan)
+		spqrlog.ForClient(rm.SPH).Debug().Msgf("created multi-insert sliced plan %+v", retPlan)
 
 		return &plan.VirtualPlan{
 			OverwriteCC: &pgproto3.CommandComplete{
@@ -800,7 +800,7 @@ func (qr *ProxyQrouter) planQueryV1(
 				if err != nil {
 					return nil, err
 				}
-				p = plan.Combine(p, tmp)
+				p = plan.CombineContext(ctx, p, tmp)
 				p.Opts().ResultRelationIsRef = true
 				return p, nil
 			}
@@ -851,7 +851,7 @@ func (qr *ProxyQrouter) planQueryV1(
 					if err != nil {
 						return nil, err
 					}
-					p = plan.Combine(p, tmp)
+					p = plan.CombineContext(ctx, p, tmp)
 					p.Opts().ResultRelationIsRef = true
 					return p, nil
 				}
@@ -1124,14 +1124,14 @@ func (qr *ProxyQrouter) plannerV1(
 		return nil, err
 	}
 
-	p = plan.Combine(p, tmp)
+	p = plan.CombineContext(ctx, p, tmp)
 
 	tmp, err = rm.RouteByTuples(ctx, rm.SPH.GetTsa(), qr.DataShardsRoutes())
 	if err != nil {
 		return nil, err
 	}
 
-	p = plan.Combine(p, tmp)
+	p = plan.CombineContext(ctx, p, tmp)
 
 	// set up this variable if not yet
 	if p == nil {
@@ -1401,7 +1401,7 @@ func (qr *ProxyQrouter) planSplitUpdate(
 
 					currroute, err := rm.DeparseKeyWithRangesInternal(ctx, compositeKey, krs)
 					if err != nil {
-						spqrlog.Zero.Debug().Interface("composite key", compositeKey).Err(err).Msg("encountered the route error")
+						spqrlog.ForClient(rm.SPH).Debug().Interface("composite key", compositeKey).Err(err).Msg("encountered the route error")
 						return nil, err
 					}
 
@@ -1693,7 +1693,7 @@ func (qr *ProxyQrouter) PlanQuery(ctx context.Context, rm *rmeta.RoutingMetadata
 			for s := range mp {
 				firstShard = s
 			}
-			spqrlog.Zero.Debug().
+			spqrlog.ForClient(rm.SPH).Debug().
 				Str("shard", firstShard).
 				Msg("forcing single-shard execution for statement")
 

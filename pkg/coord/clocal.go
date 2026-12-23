@@ -121,8 +121,8 @@ func (lc *LocalInstanceMetadataMgr) DropDistribution(ctx context.Context, id str
 //
 // Returns:
 // - error: An error if the addition of the world shard fails.
-func (lc *LocalInstanceMetadataMgr) AddWorldShard(_ context.Context, ds *topology.DataShard) error {
-	spqrlog.Zero.Info().
+func (lc *LocalInstanceMetadataMgr) AddWorldShard(ctx context.Context, ds *topology.DataShard) error {
+	spqrlog.FromContext(ctx).Info().
 		Str("shard", ds.ID).
 		Msg("adding world datashard, noop")
 
@@ -180,7 +180,7 @@ func (lc *LocalInstanceMetadataMgr) RebalanceDistribution(_ context.Context, _ *
 // Returns:
 // - error: an error if the operation encounters any issues.
 func (lc *LocalInstanceMetadataMgr) AddDataShard(ctx context.Context, ds *topology.DataShard, force bool, dryRun bool) error {
-	spqrlog.Zero.Info().
+	spqrlog.FromContext(ctx).Info().
 		Str("node", ds.ID).
 		Bool("updateTopology", lc.updateTopology).
 		Msg("adding datashard node in local coordinator")
@@ -205,7 +205,7 @@ func (lc *LocalInstanceMetadataMgr) SetShardOptions(ctx context.Context, shardID
 		lc.tmgr.SetOptions(shardID, shard.Options())
 	}
 
-	return lc.invalidatePoolsForShard(shardID)
+	return lc.invalidatePoolsForShard(ctx, shardID)
 }
 
 func (lc *LocalInstanceMetadataMgr) AlterShardOptions(ctx context.Context, shardID string, options []topology.GenericOption) error {
@@ -222,10 +222,10 @@ func (lc *LocalInstanceMetadataMgr) AlterShardOptions(ctx context.Context, shard
 		lc.tmgr.SetOptions(shardID, shard.Options())
 	}
 
-	return lc.invalidatePoolsForShard(shardID)
+	return lc.invalidatePoolsForShard(ctx, shardID)
 }
 
-func (lc *LocalInstanceMetadataMgr) invalidatePoolsForShard(shardID string) error {
+func (lc *LocalInstanceMetadataMgr) invalidatePoolsForShard(ctx context.Context, shardID string) error {
 	if lc.poolShardHosts == nil {
 		return nil
 	}
@@ -236,7 +236,7 @@ func (lc *LocalInstanceMetadataMgr) invalidatePoolsForShard(shardID string) erro
 		}
 		return nil
 	}); err != nil {
-		spqrlog.Zero.Error().Err(err).
+		spqrlog.FromContext(ctx).Error().Err(err).
 			Str("shard", shardID).
 			Msg("pool invalidation: error iterating connections")
 		return err
@@ -245,7 +245,7 @@ func (lc *LocalInstanceMetadataMgr) invalidatePoolsForShard(shardID string) erro
 }
 
 func (lc *LocalInstanceMetadataMgr) DropShard(ctx context.Context, shardId string) error {
-	spqrlog.Zero.Info().
+	spqrlog.FromContext(ctx).Info().
 		Str("node", shardId).
 		Msg("dropping datashard node in local coordinator")
 
@@ -439,7 +439,7 @@ func (lc *LocalInstanceMetadataMgr) NextRange(ctx context.Context, seqName strin
 	}
 	defer func() {
 		if err := conn.Close(); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to close connection")
+			spqrlog.FromContext(ctx).Debug().Err(err).Msg("failed to close connection")
 		}
 	}()
 	mgr := NewAdapter(conn, lc.maxTxnBatch)
@@ -464,7 +464,7 @@ func (lc *LocalInstanceMetadataMgr) CurrVal(ctx context.Context, seqName string)
 	}
 	defer func() {
 		if err := conn.Close(); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to close connection")
+			spqrlog.FromContext(ctx).Debug().Err(err).Msg("failed to close connection")
 		}
 	}()
 	mgr := NewAdapter(conn, lc.maxTxnBatch)

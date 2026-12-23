@@ -17,6 +17,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/prepstatement"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/router/rfqn"
+	"github.com/pg-sharding/spqr/router/rmeta"
 )
 
 func RewriteUpdateToDelete(query string, rqdn *rfqn.RelationFQN) (string, error) {
@@ -35,8 +36,9 @@ func RewriteUpdateToDelete(query string, rqdn *rfqn.RelationFQN) (string, error)
 	return fmt.Sprintf(`DELETE FROM "%s" %s`, rqdn.String(), query[valuesKeywordStart:]), nil
 }
 
-func RewriteDistributedRelInsertForIndexes(query string, iis []*distributions.UniqueIndex) (string, error) {
-	spqrlog.Zero.Debug().Str("query", query).Msg("rewrite rel insert for indexes")
+func RewriteDistributedRelInsertForIndexes(rm *rmeta.RoutingMetadataContext, iis []*distributions.UniqueIndex) (string, error) {
+	query := rm.Query
+	spqrlog.ForClient(rm.SPH).Debug().Str("query", query).Msg("rewrite rel insert for indexes")
 	if query[len(query)-1] == ';' {
 		query = query[:len(query)-1]
 	}
@@ -44,7 +46,7 @@ func RewriteDistributedRelInsertForIndexes(query string, iis []*distributions.Un
 	query += " RETURNING "
 
 	for ind, is := range iis {
-		spqrlog.Zero.Debug().Str("id", is.ID).Strs("columns", is.Columns).Msg("got index")
+		spqrlog.ForClient(rm.SPH).Debug().Str("id", is.ID).Strs("columns", is.Columns).Msg("got index")
 		if ind == 0 {
 			query += strings.Join(is.Columns, ", ")
 		} else {

@@ -20,6 +20,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/workloadlog"
 	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/spqr/router/cache"
+	"github.com/pg-sharding/spqr/router/client"
 	"github.com/pg-sharding/spqr/router/console"
 	"github.com/pg-sharding/spqr/router/frontend"
 	"github.com/pg-sharding/spqr/router/planner"
@@ -104,10 +105,6 @@ func acceptLoop(l net.Listener, cChan chan net.Conn,
 		}
 		errCount = 0
 		backoff = 0
-		spqrlog.Zero.Info().
-			Str("kind", kind).
-			Str("remote addr", c.RemoteAddr().String()).
-			Msg("new network client connection")
 
 		/*  XXX: what if channel is closed? */
 		cChan <- c
@@ -277,47 +274,45 @@ func (r *InstanceImpl) watchRouterReadiness(ctx context.Context) {
 	}
 }
 
-func (r *InstanceImpl) serv(netconn net.Conn, pt port.RouterPortType) (uint, error) {
+func (r *InstanceImpl) serv(netconn net.Conn, pt port.RouterPortType) (client.RouterClient, error) {
+	var routerClient client.RouterClient
 	defer func() {
 		if err := netconn.Close(); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to close netconn")
+			spqrlog.ForClient(routerClient).Debug().Err(err).Msg("failed to close netconn")
 		}
 	}()
 	defer r.RuleRouter.ReleaseConnection()
 
 	routerClient, err := r.RuleRouter.PreRoute(netconn, pt)
 	if err != nil {
-		if routerClient == nil {
-			return 0, err
-		}
-		return routerClient.ID(), err
+		return routerClient, err
 	}
 
 	/* If cancel, proceed and return, close connection */
 	if routerClient.CancelMsg() != nil {
 
 		if config.RouterConfig().IgnoreCancel {
-			return routerClient.ID(), nil
+			return routerClient, nil
 		}
 
 		if err := cancelRateLim.Wait(context.Background()); err != nil {
-			return 0, err
+			return routerClient, err
 		}
 
-		return routerClient.ID(), r.RuleRouter.CancelClient(routerClient.CancelMsg())
+		return routerClient, r.RuleRouter.CancelClient(routerClient.CancelMsg())
 	}
 
 	if pt == port.ADMRouterPortType || routerClient.DB() == "spqr-console" {
-		return routerClient.ID(), r.AdmConsole.Serve(context.Background(), routerClient)
+		return routerClient, r.AdmConsole.Serve(context.Background(), routerClient)
 	}
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(routerClient).Debug().
 		Uint("client", routerClient.ID()).
 		Msg("prerouting phase succeeded")
 
 	cmngr, err := poolmgr.MatchConnectionPooler(routerClient)
 	if err != nil {
-		return routerClient.ID(), err
+		return routerClient, err
 	}
 
 	r.RuleRouter.AddClient(routerClient)
@@ -326,7 +321,7 @@ func (r *InstanceImpl) serv(netconn net.Conn, pt port.RouterPortType) (uint, err
 		_, _ = routerClient.Route().ReleaseClient(routerClient.ID())
 	}()
 
-	return routerClient.ID(), frontend.Frontend(r.Qrouter, routerClient, cmngr, r.Writer)
+	return routerClient, frontend.Frontend(r.Qrouter, routerClient, cmngr, r.Writer)
 }
 
 func (r *InstanceImpl) Run(ctx context.Context, listener net.Listener, pt port.RouterPortType) error {
@@ -371,17 +366,19 @@ func (r *InstanceImpl) Run(ctx context.Context, listener net.Listener, pt port.R
 			} else {
 				go func() {
 
-					if id, err := r.serv(conn, pt); err != nil {
+					cl, err := r.serv(conn, pt)
+					id := cl.ID()
+					if err != nil {
 
 						n := time.Now()
 						if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-							spqrlog.Zero.Info().
+							spqrlog.ForClient(cl).Info().
 								Uint("client id", id).
 								Int64("ms", n.UnixMilli()).
 								TimeDiff("client live time", n, initTime).
 								Err(err).Msg("error serving client")
 						} else {
-							spqrlog.Zero.Error().
+							spqrlog.ForClient(cl).Error().
 								Uint("client id", id).
 								Int64("ms", n.UnixMilli()).
 								TimeDiff("client live time", n, initTime).
@@ -389,7 +386,7 @@ func (r *InstanceImpl) Run(ctx context.Context, listener net.Listener, pt port.R
 						}
 					} else {
 						n := time.Now()
-						spqrlog.Zero.Info().
+						spqrlog.ForClient(cl).Info().
 							Uint("id", id).
 							Int64("ms", n.UnixMilli()).
 							TimeDiff("client live time", n, initTime).
@@ -432,10 +429,12 @@ func (r *InstanceImpl) RunAdm(ctx context.Context, listener net.Listener) error 
 			}
 
 			go func() {
-				if id, err := r.serv(conn, port.ADMRouterPortType); err != nil {
-					spqrlog.Zero.Error().Uint("id", id).Int64("ms", time.Now().UnixMilli()).Err(err).Msg("")
+				cl, err := r.serv(conn, port.ADMRouterPortType)
+				id := cl.ID()
+				if err != nil {
+					spqrlog.ForClient(cl).Error().Uint("id", id).Int64("ms", time.Now().UnixMilli()).Err(err).Msg("")
 				} else {
-					spqrlog.Zero.Info().Uint("id", id).Int64("ms", time.Now().UnixMilli()).Msg("client disconnected")
+					spqrlog.ForClient(cl).Info().Uint("id", id).Int64("ms", time.Now().UnixMilli()).Msg("client disconnected")
 				}
 			}()
 		}

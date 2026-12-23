@@ -170,7 +170,7 @@ func processDrop(ctx context.Context,
 				return tts, err
 			}
 		} else {
-			spqrlog.Zero.Debug().Str("kr", stmt.KeyRangeID).Msg("parsed drop")
+			spqrlog.FromContext(ctx).Debug().Str("kr", stmt.KeyRangeID).Msg("parsed drop")
 			if ifExists {
 				exists, err := keyRangeExists(ctx, mngr, stmt.KeyRangeID)
 				if err != nil {
@@ -513,11 +513,11 @@ func createReplicatedDistribution(ctx context.Context, mngr EntityMgr) (*distrib
 		}
 		tranMngr := NewTranEntityManager(mngr)
 		if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
+			spqrlog.FromContext(ctx).Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return nil, err
 		}
 		if err = tranMngr.ExecNoTran(ctx); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (execute phase)")
+			spqrlog.FromContext(ctx).Debug().Err(err).Msg("failed to setup REPLICATED distribution (execute phase)")
 			return nil, err
 		}
 		return distribution, nil
@@ -709,7 +709,7 @@ func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, sess *Consol
 		}
 		createdKr, err := createKeyRange(ctx, mngr, stmt)
 		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("Error when adding key range")
+			spqrlog.FromContext(ctx).Error().Err(err).Msg("Error when adding key range")
 			return nil, err
 		}
 		tts := &tupleslot.TupleTableSlot{
@@ -838,7 +838,7 @@ func processAlter(ctx context.Context, astmt spqrparser.Statement, mngr EntityMg
 		return &tupleslot.TupleTableSlot{Desc: engine.GetVPHeader("alter system migration")}, nil
 	case *spqrparser.System:
 		if stmt.SetGUC != "" {
-			return processAlterSystemSet(stmt.SetGUC, stmt.SetValue)
+			return processAlterSystemSet(ctx, stmt.SetGUC, stmt.SetValue)
 		}
 		if stmt.RotateLog {
 			router_util.ReloadRotateLog()
@@ -876,7 +876,7 @@ func processAlter(ctx context.Context, astmt spqrparser.Statement, mngr EntityMg
 	}
 }
 
-func processAlterSystemSet(name, val string) (*tupleslot.TupleTableSlot, error) {
+func processAlterSystemSet(ctx context.Context, name, val string) (*tupleslot.TupleTableSlot, error) {
 	path := config.RouterConfig().AutoConf
 	if path == "" {
 		/* XXX: maybe better to use default */
@@ -892,7 +892,7 @@ func processAlterSystemSet(name, val string) (*tupleslot.TupleTableSlot, error) 
 	defer func(file *os.File) {
 		err := file.Close()
 		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.FromContext(ctx).Error().Err(err).Msg("")
 		}
 	}(f)
 
@@ -900,7 +900,7 @@ func processAlterSystemSet(name, val string) (*tupleslot.TupleTableSlot, error) 
 		return nil, err
 	}
 	if err := session.ApplyAutoConfGUC(name, val); err != nil {
-		spqrlog.Zero.Error().Err(err).Str("filename", path).Str("name", name).Str("value", val).Msg("autoconf apply failed")
+		spqrlog.FromContext(ctx).Error().Err(err).Str("filename", path).Str("name", name).Str("value", val).Msg("autoconf apply failed")
 		return nil, err
 	}
 	return &tupleslot.TupleTableSlot{Desc: engine.GetVPHeader("alter system")}, nil
@@ -1204,7 +1204,7 @@ func ProcMetadataCommand(ctx context.Context,
 	mgr := sess.EffectiveMgr()
 
 	/* TODO: do not accept nil as rc here */
-	spqrlog.Zero.Debug().Interface("tstmt", tstmt).Type("type", tstmt).Msg("proc query")
+	spqrlog.FromContext(ctx).Debug().Interface("tstmt", tstmt).Type("type", tstmt).Msg("proc query")
 
 	if _, ok := tstmt.(*spqrparser.Show); ok {
 		if err := catalog.GC.CheckGrants(catalog.RoleReader, rule); err != nil {
@@ -1674,11 +1674,11 @@ func ProcMetadataCommand(ctx context.Context,
 // Returns:
 // - *tupleslot.TupleTableSlot: the result of the query.
 // - error: An error if the operation encounters any issues.
-func ProcessKill(_ context.Context,
+func ProcessKill(ctx context.Context,
 	stmt *spqrparser.Kill,
 	mgr EntityMgr,
 	ci connmgr.ConnectionMgr) (*tupleslot.TupleTableSlot, error) {
-	spqrlog.Zero.Debug().Str("cmd", stmt.Cmd).Msg("process kill")
+	spqrlog.FromContext(ctx).Debug().Str("cmd", stmt.Cmd).Msg("process kill")
 	switch stmt.Cmd {
 	case spqrparser.ClientStr:
 		trg := stmt.Target
@@ -1774,7 +1774,7 @@ func ProcessShowExtended(ctx context.Context,
 	mngr EntityMgr,
 	ci connmgr.ConnectionMgr,
 	_ bool) (*tupleslot.TupleTableSlot, error) {
-	spqrlog.Zero.Debug().Str("cmd", stmt.Cmd).Msg("process extended show statement")
+	spqrlog.FromContext(ctx).Debug().Str("cmd", stmt.Cmd).Msg("process extended show statement")
 
 	var tts *tupleslot.TupleTableSlot
 	var err error
@@ -2253,7 +2253,7 @@ func getRouterVersions(ctx context.Context, routers []*topology.Router, getConnF
 			conn, cf, err := getConnFunc(router)
 			defer cf()
 			if err != nil {
-				spqrlog.Zero.Error().Err(err).Str("router", router.Address).Msg("failed to get router connection")
+				spqrlog.FromContext(ctx).Error().Err(err).Str("router", router.Address).Msg("failed to get router connection")
 				versionInfo.Error = err
 			} else {
 				client := protos.NewTopologyServiceClient(conn)
@@ -2261,7 +2261,7 @@ func getRouterVersions(ctx context.Context, routers []*topology.Router, getConnF
 				defer cancel()
 				resp, err := client.GetRouterStatus(pingRouterCtx, &emptypb.Empty{})
 				if err != nil {
-					spqrlog.Zero.Error().Err(err).Str("router", router.Address).Msg("failed to query router status")
+					spqrlog.FromContext(ctx).Error().Err(err).Str("router", router.Address).Msg("failed to query router status")
 					versionInfo.Error = err
 				} else {
 					versionInfo.Version = resp.Version
@@ -2344,7 +2344,7 @@ func ProcessShow(ctx context.Context,
 	stmt *spqrparser.Show,
 	mngr EntityMgr,
 	ci connmgr.ConnectionMgr, ro bool) (*tupleslot.TupleTableSlot, error) {
-	spqrlog.Zero.Trace().Str("cmd", stmt.Cmd).Msg("process virtual show statement")
+	spqrlog.FromContext(ctx).Trace().Str("cmd", stmt.Cmd).Msg("process virtual show statement")
 
 	tts, err := processShowInner(ctx, stmt, mngr, ci, ro)
 	if err != nil {
@@ -2466,7 +2466,7 @@ func processShowInner(ctx context.Context,
 
 		quantiles := sts.GetQuantiles()
 		quantilesStr := sts.GetQuantilesStr()
-		spqrlog.Zero.Debug().Str("quantiles", fmt.Sprintf("%#v", quantiles)).Msg("Got quantiles")
+		spqrlog.FromContext(ctx).Debug().Str("quantiles", fmt.Sprintf("%#v", quantiles)).Msg("Got quantiles")
 		if len(*quantiles) != len(*quantilesStr) {
 			return nil, fmt.Errorf("malformed configuration for quantilesStr")
 		}
@@ -2626,13 +2626,13 @@ func processShowInner(ctx context.Context,
 func processRedistribute(ctx context.Context,
 	stmt *spqrparser.RedistributeKeyRange,
 	mngr EntityMgr, icpCH icp.ICPContextHolder) (*tupleslot.TupleTableSlot, error) {
-	spqrlog.Zero.Debug().
+	spqrlog.FromContext(ctx).Debug().
 		Str("key range id", stmt.KeyRangeID).
 		Str("destination shard id", stmt.DestShardID).
 		Int("batch size", stmt.BatchSize).Msg("process redistribute")
 
 	if stmt.BatchSize <= 0 {
-		spqrlog.Zero.Debug().
+		spqrlog.FromContext(ctx).Debug().
 			Int("batch-size-got", stmt.BatchSize).
 			Int("batch-size-use", defaultBatchSize).
 			Msg("redistribute: using default batch size")
@@ -2667,8 +2667,8 @@ func processRedistribute(ctx context.Context,
 }
 
 // ProcessHelp processes HELP command and returns formatted help text
-func ProcessHelp(_ context.Context, stmt *spqrparser.Help) (*tupleslot.TupleTableSlot, error) {
-	spqrlog.Zero.Debug().Str("cmd", stmt.CommandName).Msg("process help statement")
+func ProcessHelp(ctx context.Context, stmt *spqrparser.Help) (*tupleslot.TupleTableSlot, error) {
+	spqrlog.FromContext(ctx).Debug().Str("cmd", stmt.CommandName).Msg("process help statement")
 
 	// If no command specified, list all available commands
 	if stmt.CommandName == "" {

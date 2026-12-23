@@ -17,6 +17,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/shard"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/pkg/startup"
+	"github.com/rs/zerolog"
 
 	"github.com/pg-sharding/spqr/pkg/auth"
 	"github.com/pg-sharding/spqr/pkg/txstatus"
@@ -36,6 +37,7 @@ type Conn struct {
 
 	stale         atomic.Bool
 	ownerClientID atomic.Uint64
+	ownerLog      atomic.Pointer[spqrlog.ClientLog]
 
 	allocTime time.Time
 	lifetime  time.Duration
@@ -91,14 +93,14 @@ func (sh *Conn) ListPreparedStatements() []shard.PreparedStatementsMgrDescriptor
 func (sh *Conn) Close() error {
 	err := sh.dedicated.Close()
 	if err != nil {
-		spqrlog.Zero.Error().
+		sh.Logger().Error().
 			Uint("id", sh.ID()).
 			Err(err).
 			Int64("tx served", sh.TxServed()).
 			Str("hostname", sh.Instance().Hostname()).
 			Msg("closing backend connection")
 	} else {
-		spqrlog.Zero.Info().
+		sh.Logger().Info().
 			Uint("id", sh.ID()).
 			Int64("tx served", sh.TxServed()).
 			Str("hostname", sh.Instance().Hostname()).
@@ -169,7 +171,7 @@ func (sh *Conn) Cancel() error {
 	}
 	defer func() {
 		if err := pgiTmp.Close(); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to close pgiTmp")
+			sh.Logger().Debug().Err(err).Msg("failed to close pgiTmp")
 		}
 	}()
 
@@ -178,7 +180,7 @@ func (sh *Conn) Cancel() error {
 		SecretKey: sh.backendKeySecret,
 	}
 
-	spqrlog.Zero.Debug().
+	sh.Logger().Debug().
 		Str("host", pgiTmp.Hostname()).
 		Interface("msg", msg).
 		Msg("sending cancel msg")
@@ -214,7 +216,7 @@ func (sh *Conn) Send(query pgproto3.FrontendMessage) error {
 	default:
 	}
 
-	spqrlog.Zero.Trace().
+	sh.Logger().Trace().
 		Uint("shard", sh.ID()).
 		Interface("query", query).
 		Int64("sync-in", sh.syncIn).
@@ -247,7 +249,7 @@ func (sh *Conn) Receive() (pgproto3.BackendMessage, error) {
 		}
 	}
 
-	spqrlog.Zero.Trace().
+	sh.Logger().Trace().
 		Uint("shard", sh.ID()).
 		Interface("msg", msg).
 		Int64("sync-out", sh.syncOut).
@@ -369,11 +371,16 @@ func (sh *Conn) ID() uint {
 	return spqrlog.GetPointer(sh)
 }
 
+func (sh *Conn) Logger() *zerolog.Logger {
+	return sh.ownerLog.Load().Logger()
+}
+
 func (sh *Conn) OwnerClientID() uint64 {
 	return sh.ownerClientID.Load()
 }
 
 func (sh *Conn) SetOwnerClientID(id uint64) {
+	sh.ownerLog.Store(spqrlog.ClientLogByID(uint(id)))
 	sh.ownerClientID.Store(id)
 }
 
@@ -486,7 +493,7 @@ func (sh *Conn) Auth(sp *startup.StartupParams) error {
 		sm.Parameters["search_path"] = sp.SearchPath
 	}
 
-	spqrlog.Zero.Debug().
+	sh.Logger().Debug().
 		Uint("shard", sh.ID()).
 		Interface("msg", sm).
 		Msg("shard connection startup message")
@@ -506,7 +513,7 @@ func (sh *Conn) Auth(sp *startup.StartupParams) error {
 		case pgproto3.AuthenticationResponseMessage:
 			err := auth.AuthBackend(sh.dedicated, sh.beRule, v)
 			if err != nil {
-				spqrlog.Zero.Error().Err(err).Msg("failed to perform backend auth")
+				sh.Logger().Error().Err(err).Msg("failed to perform backend auth")
 				return err
 			}
 		case *pgproto3.ErrorResponse:
@@ -516,12 +523,12 @@ func (sh *Conn) Auth(sp *startup.StartupParams) error {
 				Name:  v.Name,
 				Value: v.Value,
 			}) {
-				spqrlog.Zero.Debug().
+				sh.Logger().Debug().
 					Str("name", v.Name).
 					Str("value", v.Value).
 					Msg("ignored parameter status")
 			} else {
-				spqrlog.Zero.Debug().
+				sh.Logger().Debug().
 					Str("name", v.Name).
 					Str("value", v.Value).
 					Msg("parameter status")
@@ -529,12 +536,12 @@ func (sh *Conn) Auth(sp *startup.StartupParams) error {
 		case *pgproto3.BackendKeyData:
 			sh.backendKeyPid = v.ProcessID
 			sh.backendKeySecret = v.SecretKey
-			spqrlog.Zero.Debug().
+			sh.Logger().Debug().
 				Uint32("process-id", v.ProcessID).
 				Bytes("secret-key", v.SecretKey).
 				Msg("backend key data")
 		default:
-			spqrlog.Zero.Debug().
+			sh.Logger().Debug().
 				Type("type", v).
 				Msg("unexpected msg type received")
 		}
@@ -554,7 +561,7 @@ func (sh *Conn) fire(q string) error {
 	if err := sh.Send(&pgproto3.Query{
 		String: q,
 	}); err != nil {
-		spqrlog.Zero.Error().
+		sh.Logger().Error().
 			Err(err).
 			Msg("error firing request to conn")
 		return err
@@ -564,7 +571,7 @@ func (sh *Conn) fire(q string) error {
 		if msg, err := sh.Receive(); err != nil {
 			return err
 		} else {
-			spqrlog.Zero.Debug().
+			sh.Logger().Debug().
 				Str("shard", sh.id).
 				Type("type", msg).
 				Msg("shard rollback response")

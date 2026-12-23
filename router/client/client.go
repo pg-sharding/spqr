@@ -80,7 +80,9 @@ const (
 
 type PsqlClient struct {
 	session.SessionParamsHolder
-	waitEvent atomic.Uint32
+	*spqrlog.ClientLog
+	sampleNext bool
+	waitEvent  atomic.Uint32
 	/* cancel */
 	csm *pgproto3.CancelRequest
 
@@ -127,13 +129,13 @@ var _ RouterClient = &PsqlClient{}
 
 // Wait implements [RouterClient].
 func (cl *PsqlClient) Wait() {
-	spqrlog.Zero.Debug().Uint("id", cl.ID()).Msg("waiting with client")
+	cl.Logger().Debug().Uint("id", cl.ID()).Msg("waiting with client")
 	<-cl.icpChan
 }
 
 // Wake implements [RouterClient].
 func (cl *PsqlClient) Wake() {
-	spqrlog.Zero.Debug().Uint("id", cl.ID()).Msg("waking up client")
+	cl.Logger().Debug().Uint("id", cl.ID()).Msg("waking up client")
 	cl.icpChan <- struct{}{}
 }
 
@@ -221,6 +223,7 @@ func NewPsqlClient(pgconn conn.RawConn, pt port.RouterPortType, showNoticeMessag
 
 	cl := &PsqlClient{
 		SessionParamsHolder: sh,
+		ClientLog:           &sh.ClientLog,
 		conn:                pgconn,
 		tcpconn:             pgconn,
 		startupMsg:          &pgproto3.StartupMessage{},
@@ -233,6 +236,7 @@ func NewPsqlClient(pgconn conn.RawConn, pt port.RouterPortType, showNoticeMessag
 	}
 
 	cl.id = spqrlog.GetPointer(cl)
+	cl.Sample()
 
 	cl.serverP.Store(nil)
 
@@ -557,7 +561,7 @@ func (cl *PsqlClient) Init(tlsconfig *tls.Config) error {
 
 		protoVer := binary.BigEndian.Uint32(msg)
 
-		spqrlog.Zero.Debug().
+		cl.Logger().Debug().
 			Uint("client", cl.ID()).
 			Uint32("proto-version", protoVer).
 			Int64("ms", time.Now().UnixMilli()).
@@ -565,7 +569,7 @@ func (cl *PsqlClient) Init(tlsconfig *tls.Config) error {
 
 		switch protoVer {
 		case conn.GSSREQ:
-			spqrlog.Zero.Debug().Uint("client", cl.ID()).Msg("negotiate gss enc request")
+			cl.Logger().Debug().Uint("client", cl.ID()).Msg("negotiate gss enc request")
 			_, err := cl.conn.Write([]byte{'N'})
 			if err != nil {
 				return err
@@ -597,7 +601,7 @@ func (cl *PsqlClient) Init(tlsconfig *tls.Config) error {
 				return fmt.Errorf("failed to receive continuation startup message: %w", err)
 			}
 
-			spqrlog.Zero.Debug().
+			cl.Logger().Debug().
 				Uint("client", cl.ID()).
 				Uint32("proto-version", protoVer).
 				Msg("completed TLS setup")
@@ -625,7 +629,7 @@ func (cl *PsqlClient) Init(tlsconfig *tls.Config) error {
 				err = sm.Decode(msg)
 
 				if err != nil {
-					spqrlog.Zero.Error().Err(err).Msg("error while decoding startup message")
+					cl.Logger().Error().Err(err).Msg("error while decoding startup message")
 
 					errM := &pgproto3.ErrorResponse{
 						Severity: "FATAL",
@@ -684,7 +688,7 @@ func (cl *PsqlClient) Init(tlsconfig *tls.Config) error {
 		cl.cancelKey = buf
 		cl.cancelPid = uint32(rand.Int31())
 
-		spqrlog.Zero.Debug().
+		cl.Logger().Debug().
 			Uint("client", cl.ID()).
 			Bytes("cancelKey", cl.cancelKey).
 			Uint32("cancelPid", cl.cancelPid)
@@ -711,7 +715,7 @@ func (cl *PsqlClient) Init(tlsconfig *tls.Config) error {
 }
 
 func (cl *PsqlClient) Auth(rt *route.Route) error {
-	spqrlog.Zero.Info().
+	cl.Logger().Info().
 		Uint("client", cl.ID()).
 		Str("user", cl.Usr()).
 		Str("db", cl.DB()).
@@ -739,7 +743,7 @@ func (cl *PsqlClient) Auth(rt *route.Route) error {
 		}
 	}
 
-	spqrlog.Zero.Info().
+	cl.Logger().Info().
 		Uint("client", cl.ID()).
 		Str("user", cl.Usr()).
 		Str("db", cl.DB()).
@@ -749,7 +753,7 @@ func (cl *PsqlClient) Auth(rt *route.Route) error {
 	if cl.Rule().PoolMode != config.PoolModeVirtual {
 		ps, err := rt.Params()
 		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			cl.Logger().Error().Err(err).Msg("")
 			return err
 		}
 		for key, msg := range ps {
@@ -843,7 +847,16 @@ func (cl *PsqlClient) PasswordMD5(salt [4]byte) (string, error) {
 func (cl *PsqlClient) receiveMessage() (pgproto3.FrontendMessage, error) {
 	cl.waitEvent.Store(waitEventClientRead)
 	defer cl.waitEvent.Store(waitEventNone)
-	return cl.be.Receive()
+	msg, err := cl.be.Receive()
+	if err == nil && cl.sampleNext {
+		switch msg.(type) {
+		case *pgproto3.Flush, *pgproto3.Terminate:
+		default:
+			cl.sampleNext = false
+			cl.Sample()
+		}
+	}
+	return msg, err
 }
 
 // WaitEvent returns the wait event for the client socket, if one is active.
@@ -865,7 +878,7 @@ func (cl *PsqlClient) Receive() (pgproto3.FrontendMessage, error) {
 		return msg, nil
 	}
 	msg, err := cl.receiveMessage()
-	spqrlog.Zero.Trace().
+	cl.Logger().Trace().
 		Uint("client", cl.ID()).
 		Interface("message", msg).
 		Msg("received message from client")
@@ -874,14 +887,14 @@ func (cl *PsqlClient) Receive() (pgproto3.FrontendMessage, error) {
 
 func (cl *PsqlClient) Peek() (pgproto3.FrontendMessage, error) {
 	if cl.peekMsg != nil {
-		spqrlog.Zero.Debug().
+		cl.Logger().Debug().
 			Uint("client", cl.ID()).
 			Interface("message", cl.peekMsg).
 			Msg("peek message from client")
 		return cl.peekMsg, nil
 	}
 	msg, err := cl.receiveMessage()
-	spqrlog.Zero.Debug().
+	cl.Logger().Debug().
 		Uint("client", cl.ID()).
 		Interface("message", msg).
 		Err(err).
@@ -899,15 +912,21 @@ func (cl *PsqlClient) Flush() error {
 }
 
 func (cl *PsqlClient) Send(msg pgproto3.BackendMessage) error {
-	spqrlog.Zero.Trace().
+	cl.Logger().Trace().
 		Uint("client", cl.ID()).
 		Type("msg-type", msg).
 		Msg("sending msg to client")
 
 	cl.be.Send(msg)
 
-	switch msg.(type) {
-	case *pgproto3.ReadyForQuery, *pgproto3.ErrorResponse, *pgproto3.AuthenticationCleartextPassword, *pgproto3.AuthenticationOk, *pgproto3.AuthenticationMD5Password, *pgproto3.AuthenticationGSS, *pgproto3.AuthenticationGSSContinue, *pgproto3.AuthenticationSASLFinal, *pgproto3.AuthenticationSASLContinue, *pgproto3.AuthenticationSASL, *pgproto3.CopyInResponse, *pgproto3.CopyOutResponse, *pgproto3.CopyBothResponse:
+	switch m := msg.(type) {
+	case *pgproto3.ReadyForQuery:
+		// Keep the current decision through cleanup and the final logs of this cycle.
+		if txstatus.TXStatus(m.TxStatus) == txstatus.TXIDLE {
+			cl.sampleNext = true
+		}
+		return cl.Flush()
+	case *pgproto3.ErrorResponse, *pgproto3.AuthenticationCleartextPassword, *pgproto3.AuthenticationOk, *pgproto3.AuthenticationMD5Password, *pgproto3.AuthenticationGSS, *pgproto3.AuthenticationGSSContinue, *pgproto3.AuthenticationSASLFinal, *pgproto3.AuthenticationSASLContinue, *pgproto3.AuthenticationSASL, *pgproto3.CopyInResponse, *pgproto3.CopyOutResponse, *pgproto3.CopyBothResponse:
 		return cl.Flush()
 	default:
 		return nil
@@ -966,7 +985,7 @@ func (cl *PsqlClient) DefaultReply() error {
 }
 
 func (cl *PsqlClient) Close() error {
-	spqrlog.Zero.Debug().Uint("client", cl.ID()).Msg("closing client")
+	cl.Logger().Debug().Uint("client", cl.ID()).Msg("closing client")
 	return cl.conn.Close()
 }
 

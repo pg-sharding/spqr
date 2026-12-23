@@ -41,7 +41,7 @@ func AdjustPlanStateForFluxAccess(rm *rmeta.RoutingMetadataContext, p plan.Plan)
 		OverWriteQuery: fmt.Sprintf("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ; SET LOCAL spqrguard.prevent_distributed_table_modify TO on; SELECT EXISTS(SELECT * FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = '%s')", rm.RecheckKeyRange[0].ID),
 		ExecTarget:     dsp.ExecTarget,
 		RunF: func(serv server.Server) error {
-			spqrlog.Zero.Debug().Msg("run bottom-level recheck slice")
+			spqrlog.ForClient(rm.SPH).Debug().Msg("run bottom-level recheck slice")
 			for _, sh := range serv.Datashards() {
 				var errmsg *pgproto3.ErrorResponse
 				var checkErr error

@@ -3,7 +3,6 @@ package qparser
 import (
 	"github.com/pg-sharding/lyx/lyx"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
-	"github.com/pg-sharding/spqr/pkg/spqrlog"
 )
 
 type QParser struct {
@@ -63,8 +62,6 @@ func (qp *QParser) Parse(query string) ([]lyx.Node, []string, error) {
 		comments = append(comments, query[i+2:j])
 		i = j + 2
 	}
-
-	spqrlog.Zero.Debug().Str("query", query).Msg("parsing client query")
 
 	routerStmts, pos, err := lyx.Parse(query)
 	if err != nil {

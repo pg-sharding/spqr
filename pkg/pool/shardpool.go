@@ -145,7 +145,7 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 			timer := time.NewTimer(jitter)
 			select {
 			case <-timer.C:
-				spqrlog.Zero.Info().
+				spqrlog.ClientLogByID(clid).Logger().Info().
 					Uint("client", clid).
 					Str("host", h.host).
 					Msg("still waiting for backend connection to host")
@@ -194,7 +194,7 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 		h.acquireCount++
 		h.mu.Unlock()
 
-		spqrlog.Zero.Debug().
+		spqrlog.ClientLogByID(clid).Logger().Debug().
 			Uint("pool", spqrlog.GetPointer(h)).
 			Uint("client", clid).
 			Uint("shard", sh.ID()).
@@ -213,7 +213,7 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 		return nil, err
 	}
 
-	spqrlog.Zero.Debug().
+	spqrlog.ClientLogByID(clid).Logger().Debug().
 		Uint("pool", spqrlog.GetPointer(h)).
 		Str("key", shardKey.Name).
 		Str("host", h.host).Uint("id", sh.ID()).
@@ -242,7 +242,7 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 //
 // TODO : unit tests
 func (h *shardHostPool) Discard(sh shard.ShardHostInstance) error {
-	spqrlog.Zero.Error().Uint("pool", spqrlog.GetPointer(h)).
+	spqrlog.ForClient(sh).Error().Uint("pool", spqrlog.GetPointer(h)).
 		Uint("shard", sh.ID()).
 		Str("host", sh.Instance().Hostname()).
 		Str("shard name", sh.Instance().ShardName()).
@@ -288,7 +288,7 @@ func (h *shardHostPool) Discard(sh shard.ShardHostInstance) error {
 //
 // TODO : unit tests
 func (h *shardHostPool) Put(sh shard.ShardHostInstance) error {
-	spqrlog.Zero.Debug().Uint("pool", spqrlog.GetPointer(h)).
+	spqrlog.ForClient(sh).Debug().Uint("pool", spqrlog.GetPointer(h)).
 		Uint("shard", sh.ID()).
 		Str("host", sh.Instance().Hostname()).
 		Msg("put connection back to pool")

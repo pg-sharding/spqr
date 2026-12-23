@@ -143,6 +143,7 @@ type Router struct {
 	IdentityRangeSize    uint64 `json:"identity_range_size" toml:"identity_range_size" yaml:"identity_range_size"`
 
 	LogMinDurationStatement time.Duration `json:"log_min_duration_statement" toml:"log_min_duration_statement" yaml:"log_min_duration_statement"`
+	LogSamplingRate         float64       `json:"log_sampling_rate" toml:"log_sampling_rate" yaml:"log_sampling_rate"`
 
 	EnableICP bool `json:"enable_icp" toml:"enable_icp" yaml:"enable_icp"`
 
@@ -166,6 +167,7 @@ var _ Config = &Router{}
 // ApplyDefaults sets router config fields that have fixed defaults.
 func (r *Router) ApplyDefaults() {
 	r.LogMinDurationStatement = -1
+	r.LogSamplingRate = 100
 	r.DisplayGreeting = true
 }
 
@@ -302,6 +304,9 @@ func LoadRouterCfg(cfgPath string) (string, error) {
 //   - string: JSON-formatted config
 //   - error: an error if config is invalid, nil otherwise
 func validateRouterConfig(cfg *Router) error {
+	if !(cfg.LogSamplingRate >= 0 && cfg.LogSamplingRate <= 100) {
+		return spqrerror.New(spqrerror.SPQR_CONFIG_ERROR, "log_sampling_rate must be between 0 and 100")
+	}
 	for sh, shCfg := range cfg.ShardMapping {
 		if shCfg == nil {
 			return spqrerror.Newf(spqrerror.SPQR_CONFIG_ERROR, "shard \"%s\" is stated in config, but no actual config is provided", sh)

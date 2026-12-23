@@ -187,6 +187,7 @@ Refer to the `QRouter` struct in the [pkg/config/router.go](https://github.com/p
 | `log_filename`   | The file name for logging output.                     | Any valid filepath | No | (none) |
 | `pgproto_debug`  | PostgreSQL protocol debug flag.                       | `true`, `false`    | No | `false` |
 | `log_min_duration_statement` | Log queries that exceed this duration. Set to `-1` to disable query logging by duration. | Duration in milliseconds (e.g., `100ms`, `1s`) or `-1` to disable | No | `-1` |
+| `log_sampling_rate` | Percentage of client sessions to log at all enabled levels, including errors. Each session gets a new random decision for each transaction or autocommit statement. System logs are unaffected. | Number from 0 to 100 | No | `100` |
 
 ## DBpool Settings
 

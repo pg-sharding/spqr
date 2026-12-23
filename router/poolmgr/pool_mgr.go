@@ -60,7 +60,7 @@ func UnrouteCommon(
 	}
 
 	for _, shkey := range sh {
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(cl).Debug().
 			Uint("client", cl.ID()).
 			Uint("shardn", spqrlog.GetPointer(serv)).
 			Str("key", shkey.Name).
@@ -72,7 +72,7 @@ func UnrouteCommon(
 		} else {
 			if err := g.CleanupConnection(cl.Route().MultiShardPool(), v); err != nil {
 
-				spqrlog.Zero.Error().
+				spqrlog.ForClient(cl).Error().
 					Uint("client", cl.ID()).
 					Uint("shardn", spqrlog.GetPointer(serv)).
 					Str("key", shkey.Name).
@@ -115,7 +115,7 @@ func (t *TxConnManager) ConnectionActive(gangMgr GangMgr) bool {
 
 // TODO : unit tests
 func (t *TxConnManager) ValidateGangChange(gangMgr GangMgr) bool {
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(gangMgr.Client()).Debug().
 		Uint("client", gangMgr.Client().ID()).
 		Int("shards", len(gangMgr.ActiveShards())).
 		Int64("sync-count", gangMgr.SyncCount()).
@@ -132,7 +132,7 @@ func (t *TxConnManager) ValidateGangChange(gangMgr GangMgr) bool {
 // TODO : unit tests
 func (t *TxConnManager) TXEndCB(rst GangMgr) error {
 	ash := rst.ActiveShards()
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rst.Client()).Debug().
 		Uint("client", rst.Client().ID()).
 		Msg("client end of transaction, unrouting from active shards")
 	rst.ActiveShardsReset()

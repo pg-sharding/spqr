@@ -11,19 +11,20 @@ import (
 type ZeroTraceLogger struct{}
 
 // Log implements [tracelog.Logger].
-func (z *ZeroTraceLogger) Log(_ context.Context, level tracelog.LogLevel, msg string, data map[string]any) {
+func (z *ZeroTraceLogger) Log(ctx context.Context, level tracelog.LogLevel, msg string, data map[string]any) {
+	logger := FromContext(ctx)
 	var event *zerolog.Event
 	switch level {
 	case tracelog.LogLevelTrace:
-		event = Zero.Trace()
+		event = logger.Trace()
 	case tracelog.LogLevelDebug:
-		event = Zero.Debug()
+		event = logger.Debug()
 	case tracelog.LogLevelInfo:
-		event = Zero.Info()
+		event = logger.Info()
 	case tracelog.LogLevelWarn:
-		event = Zero.Warn()
+		event = logger.Warn()
 	case tracelog.LogLevelError:
-		event = Zero.Error()
+		event = logger.Error()
 	case tracelog.LogLevelNone:
 		fallthrough
 	default:

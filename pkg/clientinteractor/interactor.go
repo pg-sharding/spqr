@@ -57,7 +57,7 @@ func (pi *PSQLInteractor) CompleteMsg(rowCnt int) error {
 		},
 	} {
 		if err := pi.cl.Send(msg); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 			return err
 		}
 	}
@@ -112,7 +112,7 @@ func (pi *PSQLInteractor) WriteDataRow(msgs ...string) error {
 //   - error: An error if sending the messages fails, otherwise nil.
 func (pi *PSQLInteractor) Databases(dbs []string) error {
 	if err := pi.WriteHeader("show databases"); err != nil {
-		spqrlog.Zero.Error().Err(err).Msg("")
+		spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 		return err
 	}
 
@@ -120,7 +120,7 @@ func (pi *PSQLInteractor) Databases(dbs []string) error {
 		"show dbs",
 	} {
 		if err := pi.WriteDataRow(msg); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 			return err
 		}
 	}
@@ -129,7 +129,7 @@ func (pi *PSQLInteractor) Databases(dbs []string) error {
 		if err := pi.cl.Send(&pgproto3.DataRow{
 			Values: [][]byte{fmt.Appendf(nil, "database %s", db)},
 		}); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 			return err
 		}
 	}
@@ -144,7 +144,7 @@ func (pi *PSQLInteractor) ReplyTTS(tts *tupleslot.TupleTableSlot) error {
 		&pgproto3.RowDescription{Fields: tts.Desc},
 	} {
 		if err := pi.cl.Send(msg); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 			return err
 		}
 	}
@@ -153,7 +153,7 @@ func (pi *PSQLInteractor) ReplyTTS(tts *tupleslot.TupleTableSlot) error {
 		if err := pi.cl.Send(&pgproto3.DataRow{
 			Values: r,
 		}); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 			return err
 		}
 	}
@@ -168,7 +168,7 @@ func (pi *PSQLInteractor) ReplyEQR() error {
 		},
 	} {
 		if err := pi.cl.Send(msg); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 			return err
 		}
 	}
@@ -184,7 +184,7 @@ func (pi *PSQLInteractor) ReplyEQR() error {
 // Returns:
 // - error: An error if sending the tasks fails, otherwise nil.
 func (pi *PSQLInteractor) MoveTaskGroups(_ context.Context, groups map[string]*tasks.MoveTaskGroup) error {
-	spqrlog.Zero.Debug().Msg("show move task group")
+	spqrlog.ForClient(pi.cl).Debug().Msg("show move task group")
 
 	if err := pi.WriteHeader("task_group_id", "destination_shard_id", "source_key_range_id", "destination_key_range_id"); err != nil {
 		return err
@@ -232,7 +232,7 @@ func (pi *PSQLInteractor) MoveTasks(_ context.Context, ts map[string]*tasks.Move
 			strings.Join(krData, ";"),
 			tasks.TaskStateToStr(task.State),
 		); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("Failed to send move task data")
+			spqrlog.ForClient(pi.cl).Error().Err(err).Msg("Failed to send move task data")
 			return err
 		}
 
@@ -281,12 +281,12 @@ func (pi *PSQLInteractor) ReportError(err error) error {
 // - error: An error if any occurred during the operation.
 func (pi *PSQLInteractor) ReportStmtRoutedToAllShards(_ context.Context) error {
 	if err := pi.WriteHeader("explain query"); err != nil {
-		spqrlog.Zero.Error().Err(err).Msg("")
+		spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 		return err
 	}
 
 	if err := pi.WriteDataRow("query routed to all shards (multishard)"); err != nil {
-		spqrlog.Zero.Error().Err(err).Msg("")
+		spqrlog.ForClient(pi.cl).Error().Err(err).Msg("")
 		return err
 	}
 	return pi.CompleteMsg(0)

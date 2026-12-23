@@ -181,7 +181,7 @@ func RecordFinishedTransaction(t time.Time, clientH StatHolder) {
 
 	clientST := clientH.GetTimeData()
 	if clientST == nil {
-		spqrlog.Zero.Error().Msg("finish of unstarted transaction")
+		spqrlog.ForClient(clientH).Error().Msg("finish of unstarted transaction")
 		return
 	}
 
@@ -190,11 +190,11 @@ func RecordFinishedTransaction(t time.Time, clientH StatHolder) {
 		routerTime := float64(routerTimeRaw) / TimePrecision
 		err := clientH.Add(StatisticsTypeRouter, routerTime)
 		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("failed to record transaction duration")
+			spqrlog.ForClient(clientH).Error().Err(err).Msg("failed to record transaction duration")
 		}
 		err = QueryStatistics.RouterTimeTotal.Add(routerTime)
 		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("failed to record transaction duration")
+			spqrlog.ForClient(clientH).Error().Err(err).Msg("failed to record transaction duration")
 		}
 		atomic.AddInt64(&QueryStatistics.RouterTimeTotalSum, routerTimeRaw)
 		clientST.RouterStart = time.Time{}
@@ -204,11 +204,11 @@ func RecordFinishedTransaction(t time.Time, clientH StatHolder) {
 		shardTime := float64(shardTimeRaw) / TimePrecision
 		err := clientH.Add(StatisticsTypeShard, shardTime)
 		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("failed to record transaction duration")
+			spqrlog.ForClient(clientH).Error().Err(err).Msg("failed to record transaction duration")
 		}
 		err = QueryStatistics.ShardTimeTotal.Add(shardTime)
 		if err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("failed to record transaction duration")
+			spqrlog.ForClient(clientH).Error().Err(err).Msg("failed to record transaction duration")
 		}
 		atomic.AddInt64(&QueryStatistics.ShardTimeTotalSum, shardTimeRaw)
 		clientST.ShardStart = time.Time{}
