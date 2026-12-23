@@ -1582,7 +1582,7 @@ func (lc *Coordinator) SplitWithShardMeta(ctx context.Context, req *kr.SplitKeyR
 		krTemp.ID = req.KeyRangeID
 		err = lc.CreateKeyRange(ctx, krTemp)
 		if err != nil {
-			return fmt.Errorf("could not create new key range in right key range split: %s", err)
+			return spqrerror.Wrap(err, spqrerror.SPQR_UNEXPECTED, "could not create new key range in right key range split: %w", err)
 		}
 	}
 	return nil

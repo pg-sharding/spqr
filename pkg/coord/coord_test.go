@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pg-sharding/spqr/pkg/models/kr"
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	"github.com/pg-sharding/spqr/qdb"
 	"github.com/stretchr/testify/assert"
@@ -180,6 +181,48 @@ func TestSplitUnlock(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+type failCreateQDB struct {
+	*qdb.MemQDB
+}
+
+func (q *failCreateQDB) CreateKeyRange(context.Context, *qdb.KeyRange) ([]qdb.QdbStatement, error) {
+	return nil, spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, "create failed")
+}
+
+func TestSplitKeepsErrorCode(t *testing.T) {
+	for _, left := range []bool{false, true} {
+		t.Run(fmt.Sprintf("split left %v", left), func(t *testing.T) {
+			is := assert.New(t)
+			ctx := t.Context()
+			memqdb, err := prepareDB(ctx)
+			is.NoError(err)
+			lc := NewCoordinator(memqdb, nil, qdb.DefaultMaxTxnSize)
+			is.NoError(lc.CreateKeyRange(ctx, &kr.KeyRange{
+				ID:           "kr1",
+				ShardID:      "sh1",
+				Distribution: "ds1",
+				LowerBound:   []any{int64(1)},
+				ColumnTypes:  []string{qdb.ColumnTypeInteger},
+			}))
+
+			buf := make([]byte, binary.MaxVarintLen64)
+			binary.PutVarint(buf, int64(5))
+			lc = NewCoordinator(&failCreateQDB{MemQDB: memqdb}, nil, qdb.DefaultMaxTxnSize)
+			err = lc.Split(ctx, &kr.SplitKeyRange{
+				Bound:      [][]byte{buf},
+				SourceID:   "kr1",
+				KeyRangeID: "kr2",
+				SplitLeft:  left,
+			})
+
+			var spqrErr *spqrerror.SpqrError
+			if is.ErrorAs(err, &spqrErr) {
+				is.Equal(spqrerror.SPQR_KEYRANGE_ERROR, spqrErr.ErrorCode)
+			}
+		})
 	}
 }
 
