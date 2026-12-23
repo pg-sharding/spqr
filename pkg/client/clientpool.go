@@ -11,6 +11,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/netutil"
 	spqrlog "github.com/pg-sharding/spqr/pkg/spqrlog"
+	"github.com/rs/zerolog"
 )
 
 type ClientInfo interface {
@@ -22,6 +23,10 @@ type ClientInfo interface {
 type ClientInfoImpl struct {
 	Client
 	rAddr string
+}
+
+func (rci ClientInfoImpl) Logger() *zerolog.Logger {
+	return spqrlog.ForClient(rci.Client)
 }
 
 // WaitEvent returns the wait event for the underlying client, if available.
@@ -162,7 +167,7 @@ func (c *PoolImpl) Shutdown() error {
 		}
 		go func(cl Client) {
 			if err := cl.Shutdown(); err != nil {
-				spqrlog.Zero.Error().Err(err).Msg("")
+				spqrlog.ForClient(cl).Error().Err(err).Msg("")
 			}
 		}(cl)
 
@@ -195,7 +200,7 @@ func (c *PoolImpl) ClientPoolForeach(cb func(client ClientInfo) error) error {
 		}
 
 		if err := cb(ClientInfoImpl{Client: cl, rAddr: "local"}); err != nil {
-			spqrlog.Zero.Error().Err(err).Msg("")
+			spqrlog.ForClient(cl).Error().Err(err).Msg("")
 			return false
 		}
 
@@ -235,9 +240,9 @@ func (c *PoolImpl) backgroundHealthCheckLoop() {
 
 				if !netutil.TCPCheckAliveness(cl.Conn()) {
 
-					spqrlog.Zero.Info().Uint("client", cl.ID()).Msg("Found un-alive client")
+					spqrlog.ForClient(cl).Info().Uint("client", cl.ID()).Msg("Found un-alive client")
 					if err := cl.Cancel(); err != nil {
-						spqrlog.Zero.Error().Uint("client", cl.ID()).Err(err).Msg("failed to send cancel request to client")
+						spqrlog.ForClient(cl).Error().Uint("client", cl.ID()).Err(err).Msg("failed to send cancel request to client")
 						/* Do not fail, continue with next client */
 					}
 				}

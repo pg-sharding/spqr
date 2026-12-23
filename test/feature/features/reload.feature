@@ -235,3 +235,46 @@ Feature: Config reloading works
     """
     SELECT 1 AS reload_log_marker
     """
+
+  @pure_pg
+  Scenario: Log sampling changes for the next transaction on an existing connection
+    Given cluster is up and running
+    When I replace "(?m)^log_level: debug$" in router configuration on host "router"
+    """
+    log_level: debug
+    log_filename: /tmp/sampling.log
+    log_sampling_rate: 0
+    """
+    And I reload configuration on host "router"
+    And I run SQL on host "router"
+    """
+    SELECT 1 AS skipped_query;
+    SELECT * FROM skipped_query;
+    """
+    Then command return code should be "1"
+    And SQL error on host "router" should match json_regexp
+    """
+    "distribution for relation .*skipped_query.* not found"
+    """
+    When I replace "log_sampling_rate: 0" in router configuration on host "router"
+    """
+    log_sampling_rate: 100
+    """
+    And I reload configuration on host "router"
+    And I run SQL on host "router"
+    """
+    SELECT 1 AS sampled_query;
+    """
+    Then command return code should be "0"
+    And file "/tmp/sampling.log" on host "router" should eventually match regexp
+    """
+    sampled_query
+    """
+    When I run command on host "router"
+    """
+    cat /tmp/sampling.log
+    """
+    Then command output should not match regexp
+    """
+    skipped_query
+    """

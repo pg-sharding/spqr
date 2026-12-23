@@ -30,7 +30,7 @@ func (NetChecker) CheckTSA(sh shard.ShardHostInstance, timeout time.Duration) (C
 	if err := sh.Send(&pgproto3.Query{
 		String: "SHOW transaction_read_only",
 	}); err != nil {
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(sh).Debug().
 			Uint("shard", sh.ID()).
 			Err(err).
 			Msg("netchecker: failed to send transaction_read_only")
@@ -59,7 +59,7 @@ func (NetChecker) CheckTSA(sh shard.ShardHostInstance, timeout time.Duration) (C
 		msg, err := sh.Receive()
 
 		if err != nil {
-			spqrlog.Zero.Debug().
+			spqrlog.ForClient(sh).Debug().
 				Uint("shard", sh.ID()).
 				Err(err).
 				Msg("netchecker: received an error while receiving the next message")
@@ -70,7 +70,7 @@ func (NetChecker) CheckTSA(sh shard.ShardHostInstance, timeout time.Duration) (C
 			}, err
 		}
 
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(sh).Debug().
 			Uint("shard", sh.ID()).
 			Str("type", fmt.Sprintf("%T", msg)).
 			Interface("message", msg).
@@ -85,7 +85,7 @@ func (NetChecker) CheckTSA(sh shard.ShardHostInstance, timeout time.Duration) (C
 				readWrite = false
 				reason = "replica"
 			} else {
-				spqrlog.Zero.Debug().
+				spqrlog.ForClient(sh).Debug().
 					Uint("shard", sh.ID()).
 					Msg("netchecker: unexpected datarow while calculating")
 				return CheckResult{
@@ -97,7 +97,7 @@ func (NetChecker) CheckTSA(sh shard.ShardHostInstance, timeout time.Duration) (C
 
 		case *pgproto3.ReadyForQuery:
 			if txstatus.TXStatus(qt.TxStatus) != txstatus.TXIDLE {
-				spqrlog.Zero.Debug().
+				spqrlog.ForClient(sh).Debug().
 					Uint("shard", sh.ID()).
 					Msg("netchecker: got unsync connection while calculating")
 				return CheckResult{
@@ -107,7 +107,7 @@ func (NetChecker) CheckTSA(sh shard.ShardHostInstance, timeout time.Duration) (C
 				}, fmt.Errorf("the connection was unsynced while acquiring it")
 			}
 
-			spqrlog.Zero.Debug().
+			spqrlog.ForClient(sh).Debug().
 				Uint("shard", sh.ID()).
 				Bool("read-write", readWrite).
 				Bool("alive", true).

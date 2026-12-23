@@ -32,8 +32,8 @@ func (s *StmtLogger) shouldLogStatement(t time.Duration) bool {
 	return s.logMinDurationStatement != -1 && t > s.logMinDurationStatement
 }
 
-func (s *StmtLogger) ReportStatement(typ StmtType, stmt string, t time.Duration) {
+func (s *StmtLogger) ReportStatement(cl any, typ StmtType, stmt string, t time.Duration) {
 	if s.shouldLogStatement(t) {
-		Zero.Log().Str("stmt", stmt).Str("stmt_type", string(typ)).Dur("duration", t).Msg("log statement")
+		ForClient(cl).Log().Str("stmt", stmt).Str("stmt_type", string(typ)).Dur("duration", t).Msg("log statement")
 	}
 }

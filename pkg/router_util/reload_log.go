@@ -15,5 +15,6 @@ func ReloadRotateLog() {
 		config.LoggerConfig().DiodeSize,
 		config.LoggerConfig().PollInterval,
 	)
+	spqrlog.SetLogSamplingRate(config.RouterConfig().LogSamplingRate)
 	spqrlog.ReloadSLogger(config.RouterConfig().LogMinDurationStatement)
 }

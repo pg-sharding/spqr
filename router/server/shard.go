@@ -133,7 +133,7 @@ func (srv *ShardServer) Send(query pgproto3.FrontendMessage) error {
 	if v == nil {
 		return spqrerror.Newf(spqrerror.SPQR_NO_DATASHARD, "send to shard: %s", ErrShardUnavailable)
 	}
-	spqrlog.Zero.Trace().
+	spqrlog.ForClient(srv.pool).Trace().
 		Uint("single-shard", (*v).ID()).
 		Type("query-type", query).
 		Msg("single-shard sending msg to server")
@@ -202,7 +202,7 @@ func (srv *ShardServer) Receive(*planopts.PlanOpts) (pgproto3.BackendMessage, ui
 	}
 
 	msg, err := (*srv.shard.Load()).Receive()
-	spqrlog.Zero.Trace().
+	spqrlog.ForClient(srv.pool).Trace().
 		Uint("single-shard", (*srv.shard.Load()).ID()).
 		Type("message-type", msg).
 		Str("txstatus", srv.TxStatus().String()).

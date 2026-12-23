@@ -51,7 +51,7 @@ func teardownPipeline(rst relay.RelayStateMgr, err error) error {
 		// ok
 	default:
 		if spqrErr, ok := err.(*spqrerror.SpqrError); ok {
-			ev := spqrlog.Zero.Error().Err(err).
+			ev := spqrlog.ForClient(rst.Client()).Error().Err(err).
 				Uint("client", rst.Client().ID()).
 				Str("tx-status", rst.QueryExecutor().TxStatus().String())
 
@@ -73,7 +73,7 @@ func teardownPipeline(rst relay.RelayStateMgr, err error) error {
 
 			ev.Msg("client iteration done with error")
 		} else {
-			spqrlog.Zero.Error().
+			spqrlog.ForClient(rst.Client()).Error().
 				Err(err).
 				Uint("client", rst.Client().ID()).
 				Str("tx-status", rst.QueryExecutor().TxStatus().String()).
@@ -109,7 +109,7 @@ func ReplyErrUtil(rst relay.RelayStateMgr, err error) error {
 	default:
 
 		if spqrErr, ok := err.(*spqrerror.SpqrError); ok {
-			ev := spqrlog.Zero.Error().Err(err).
+			ev := spqrlog.ForClient(rst.Client()).Error().Err(err).
 				Uint("client", rst.Client().ID()).
 				Str("tx-status", rst.QueryExecutor().TxStatus().String())
 
@@ -132,7 +132,7 @@ func ReplyErrUtil(rst relay.RelayStateMgr, err error) error {
 			ev.Msg("client iteration done with error")
 		} else {
 
-			spqrlog.Zero.Error().Err(err).
+			spqrlog.ForClient(rst.Client()).Error().Err(err).
 				Uint("client", rst.Client().ID()).Str("tx-status", rst.QueryExecutor().TxStatus().String()).
 				Msg("client iteration done with error")
 		}
@@ -162,7 +162,7 @@ func ProcessMessage(rst relay.RelayStateMgr, msg pgproto3.FrontendMessage) error
 	case *pgproto3.Terminate:
 		return nil
 	case *pgproto3.Flush:
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(rst.Client()).Debug().
 			Uint("client", rst.Client().ID()).
 			Msg("client connection flushed")
 
@@ -176,7 +176,7 @@ func ProcessMessage(rst relay.RelayStateMgr, msg pgproto3.FrontendMessage) error
 		/* XXX: dont do it in flush case */
 		rst.PipelineCleanup()
 
-		spqrlog.Zero.Debug().
+		spqrlog.ForClient(rst.Client()).Debug().
 			Uint("client", rst.Client().ID()).
 			Str("txstatus", rst.QueryExecutor().TxStatus().String()).
 			Msg("client connection synced")
@@ -213,10 +213,10 @@ func ProcessMessage(rst relay.RelayStateMgr, msg pgproto3.FrontendMessage) error
 		rst.Client().ClosePreparedStatement("")
 
 		if config.RouterConfig().LogQuery {
-			spqrlog.Zero.Info().
+			spqrlog.ForClient(rst.Client()).Info().
 				Uint("client", rst.Client().ID()).Str("query", q.String).TimeDiff("time", time.Now(), tm).Msg("executed query")
 		} else {
-			spqrlog.Zero.Info().
+			spqrlog.ForClient(rst.Client()).Info().
 				Uint("client", rst.Client().ID()).TimeDiff("time", time.Now(), tm).Msg("executed query")
 		}
 
@@ -259,7 +259,12 @@ func ProcessMessage(rst relay.RelayStateMgr, msg pgproto3.FrontendMessage) error
 }
 
 func Frontend(qr qrouter.QueryRouter, cl client.RouterClient, cmngr poolmgr.PoolMgr, writer workloadlog.WorkloadLog) error {
-	spqrlog.Zero.Info().
+	if pc, ok := cl.(*client.PsqlClient); ok {
+		unregister := pc.RegisterClientLog(cl.ID())
+		defer unregister()
+	}
+
+	spqrlog.ForClient(cl).Info().
 		Uint("client", cl.ID()).
 		Str("user", cl.Usr()).
 		Str("db", cl.DB()).
@@ -271,9 +276,9 @@ func Frontend(qr qrouter.QueryRouter, cl client.RouterClient, cmngr poolmgr.Pool
 	rst := relay.NewRelayState(qr, cl, cmngr)
 
 	defer func() {
-		spqrlog.Zero.Debug().Uint("client", cl.ID()).Msg("closing relay")
+		spqrlog.ForClient(cl).Debug().Uint("client", cl.ID()).Msg("closing relay")
 		if err := rst.Close(); err != nil {
-			spqrlog.Zero.Debug().Uint("client", cl.ID()).Err(err).Msg("failed to close relay state")
+			spqrlog.ForClient(cl).Debug().Uint("client", cl.ID()).Err(err).Msg("failed to close relay state")
 		}
 	}()
 

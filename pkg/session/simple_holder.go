@@ -143,6 +143,8 @@ func (lhs ParamEntry) EqualIgnoringValue(rhs ParamEntry) bool {
 }
 
 type SimpleSessionParamHandler struct {
+	spqrlog.ClientLog
+
 	params map[string]ParamVisibility
 
 	activeParamSet map[string]string
@@ -318,7 +320,7 @@ func (cl *SimpleSessionParamHandler) Params() map[string]string {
 }
 
 func (cl *SimpleSessionParamHandler) SetParam(name, value string, isLocal bool) {
-	spqrlog.Zero.Debug().
+	cl.Logger().Debug().
 		Str("name", name).
 		Str("value", value).
 		Msg("client param")
@@ -365,7 +367,7 @@ func (cl *SimpleSessionParamHandler) SetParam(name, value string, isLocal bool) 
 			}
 			i = j + 1
 
-			spqrlog.Zero.Debug().
+			cl.Logger().Debug().
 				Str("opname", opname).
 				Str("opvalue", opvalue).
 				Msg("parsed pgoption param")
@@ -415,7 +417,7 @@ func (cl *SimpleSessionParamHandler) ResetParam(name string) {
 		vis.Reset(cl.txCnt, defaultValue)
 	}
 
-	spqrlog.Zero.Debug().
+	cl.Logger().Debug().
 		Interface("activeParamSet", cl.activeParamSet).
 		Msg("activeParamSet are now")
 }
@@ -726,7 +728,7 @@ func InitGUCs() {
 	}
 }
 
-func NewSimpleHandler(t string, showNotice bool, ds string) SessionParamsHolder {
+func NewSimpleHandler(t string, showNotice bool, ds string) *SimpleSessionParamHandler {
 	seed := rand.IntN(math.MaxInt)
 
 	noticeVal := "no"

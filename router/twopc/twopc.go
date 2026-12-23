@@ -120,7 +120,7 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 			/* Try next shard */
 			if err != nil {
 				anyErr = true
-				spqrlog.Zero.Error().Err(err).Str("shard", dsh.InstanceHostname()).Msg("happy path error recovery failed on shard")
+				spqrlog.ForClient(cl).Error().Err(err).Str("shard", dsh.InstanceHostname()).Msg("happy path error recovery failed on shard")
 			}
 		}
 
@@ -129,7 +129,7 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 			/* If we managed to rollback tx on all shards, also cleanup two phase metadata */
 			if !anyErr {
 				if _, err := q.RemoveTXData(ctx, gid); err != nil {
-					spqrlog.Zero.Error().Err(err).Msg("happy path error recovery failed to cleanup two phase metadata")
+					spqrlog.ForClient(cl).Error().Err(err).Msg("happy path error recovery failed to cleanup two phase metadata")
 				}
 			}
 		}
@@ -156,7 +156,7 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 
 	if config.RouterConfig().EnableICP {
 		if err := icp.CheckControlPoint(cl, icp.TwoPhaseDecisionCP); err != nil {
-			spqrlog.Zero.Info().
+			spqrlog.ForClient(cl).Info().
 				Uint("client", cl.ID()).
 				Str("txid", gid).
 				Err(err).
@@ -176,11 +176,11 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 		}
 	}
 
-	spqrlog.Zero.Info().Uint("client", cl.ID()).Str("txid", gid).Msg("first phase succeeded")
+	spqrlog.ForClient(cl).Info().Uint("client", cl.ID()).Str("txid", gid).Msg("first phase succeeded")
 
 	if config.RouterConfig().EnableICP {
 		if err := icp.CheckControlPoint(cl, icp.TwoPhaseDecisionCP2); err != nil {
-			spqrlog.Zero.Info().Uint("client", cl.ID()).Str("txid", gid).Err(err).Msg("error while checking control point")
+			spqrlog.ForClient(cl).Info().Uint("client", cl.ID()).Str("txid", gid).Err(err).Msg("error while checking control point")
 			return txstatus.TXERR, err
 		}
 	}
@@ -208,14 +208,14 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 			_ = cl.ReplyNotice(fmt.Sprintf("commit prepared tx %s on %s", gid, dsh.InstanceHostname()))
 		}
 
-		spqrlog.Zero.Info().Uint("client", cl.ID()).Str("status", st.String()).Str("shard", dsh.ShardKeyName()).Str("txid", gid).Msg("committed on shard")
+		spqrlog.ForClient(cl).Info().Uint("client", cl.ID()).Str("status", st.String()).Str("shard", dsh.ShardKeyName()).Str("txid", gid).Msg("committed on shard")
 
 		retST = st
 	}
 
 	if config.RouterConfig().EnableICP {
 		if err := icp.CheckControlPoint(cl, icp.TwoPhaseAfterCommitCP); err != nil {
-			spqrlog.Zero.Info().Uint("client", cl.ID()).Str("txid", gid).Err(err).Msg("error while checking control point")
+			spqrlog.ForClient(cl).Info().Uint("client", cl.ID()).Str("txid", gid).Err(err).Msg("error while checking control point")
 		}
 	}
 
@@ -228,7 +228,7 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 		/* XXX: consider opt-in for doing this unconditionally */
 		if eagerCleanupGuc.Get(cl) {
 			if _, err := q.RemoveTXData(ctx, gid); err != nil {
-				spqrlog.Zero.Error().Err(err).Msg("happy path error recovery failed to cleanup two phase metadata")
+				spqrlog.ForClient(cl).Error().Err(err).Msg("happy path error recovery failed to cleanup two phase metadata")
 			}
 		}
 	}

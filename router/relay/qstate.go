@@ -90,7 +90,7 @@ func (rst *RelayStateImpl) procQueryAdvancedTx(query string, binderQ func() erro
 			/* this way we format next msg correctly */
 			rst.QueryExecutor().SetTxStatus(txstatus.TXERR)
 		}
-		spqrlog.Zero.Debug().Uint("client", rst.Client().ID()).Err(err).Msg("failed to parse query")
+		spqrlog.ForClient(rst.Cl).Debug().Uint("client", rst.Client().ID()).Err(err).Msg("failed to parse query")
 		if rst.QueryExecutor().TxStatus() == txstatus.TXERR {
 			return nil, err
 		}
@@ -144,7 +144,7 @@ func (rst *RelayStateImpl) procQueryAdvancedTx(query string, binderQ func() erro
 
 		pd, err = rst.ProcQueryAdvanced(query, stmt, hints, binderQ, doCaching)
 
-		spqrlog.SLogger.ReportStatement(spqrlog.StmtTypeQuery, query, time.Since(startTime))
+		spqrlog.SLogger.ReportStatement(rst.Cl, spqrlog.StmtTypeQuery, query, time.Since(startTime))
 
 		if txbefore != txstatus.TXIDLE && err != nil {
 			rst.QueryExecutor().SetTxStatus(txstatus.TXERR)
@@ -195,7 +195,7 @@ func (rst *RelayStateImpl) ProcQueryAdvanced(query string, stmt lyx.Node, hints 
 
 	/* !!! Do not complete relay here (no TX status management) !!! */
 
-	spqrlog.Zero.Debug().Str("query", query).Str("txstatus", rst.qse.TxStatus().String()).Uint("client", rst.Client().ID()).Msg("process relay state advanced")
+	spqrlog.ForClient(rst.Cl).Debug().Str("query", query).Str("txstatus", rst.qse.TxStatus().String()).Uint("client", rst.Client().ID()).Msg("process relay state advanced")
 
 	statistics.IncTotalRequest()
 
@@ -509,7 +509,7 @@ func (rst *RelayStateImpl) ProcQueryAdvanced(query string, stmt lyx.Node, hints 
 	case *lyx.PrepareStmt:
 		// sql level prepares stmt pooling
 		if AdvancedPoolModeNeeded(rst) {
-			spqrlog.Zero.Debug().Msg("sql level prep statement pooling support is on")
+			spqrlog.ForClient(rst.Cl).Debug().Msg("sql level prep statement pooling support is on")
 
 			// Extract the inner query using the token location recorded
 			// by the parser: PrepareStmt.QueryLoc points right at the

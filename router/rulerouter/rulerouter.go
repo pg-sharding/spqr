@@ -245,6 +245,15 @@ func (r *RuleRouterImpl) PreRoute(conn net.Conn, pt port.RouterPortType) (rclien
 		config.RouterConfig().ShowNoticeMessages,
 		config.RouterConfig().Qr.DefaultTSA)
 
+	kind := "router"
+	if pt == port.ADMRouterPortType {
+		kind = "admin console"
+	}
+	spqrlog.ForClient(cl).Info().
+		Str("kind", kind).
+		Str("remote addr", conn.RemoteAddr().String()).
+		Msg("new network client connection")
+
 	tlsConfig := r.tlsconfig
 	if pt == port.UnixSocketPortType {
 		tlsConfig = nil
@@ -276,7 +285,7 @@ func (r *RuleRouterImpl) PreRoute(conn net.Conn, pt port.RouterPortType) (rclien
 		if err := cl.AssignRule(rule); err != nil {
 			_ = cl.ReplyErr(
 				spqrerror.Newf(spqrerror.SPQR_ROUTING_ERROR, "failed to assign rule"))
-			return nil, err
+			return cl, err
 		}
 	}
 
@@ -295,10 +304,10 @@ func (r *RuleRouterImpl) PreRoute(conn net.Conn, pt port.RouterPortType) (rclien
 			},
 		} {
 			if err := cl.Send(msg); err != nil {
-				return nil, fmt.Errorf("failed to make route failure response: %w", err)
+				return cl, fmt.Errorf("failed to make route failure response: %w", err)
 			}
 		}
-		return nil, err
+		return cl, err
 	}
 
 	beRule, err := r.rmgr.MatchKeyBackend(key)
@@ -310,17 +319,17 @@ func (r *RuleRouterImpl) PreRoute(conn net.Conn, pt port.RouterPortType) (rclien
 			},
 		} {
 			if err := cl.Send(msg); err != nil {
-				return nil, fmt.Errorf("failed to make route failure response: %w", err)
+				return cl, fmt.Errorf("failed to make route failure response: %w", err)
 			}
 		}
-		return nil, err
+		return cl, err
 	}
 
 	_ = cl.AssignRule(frRule)
 
-	rt, err := r.MatchRoute(key, beRule, frRule)
+	rt, err := r.MatchRoute(cl, key, beRule, frRule)
 	if err != nil {
-		return nil, err
+		return cl, err
 	}
 
 	if err := cl.Auth(rt); err != nil {
@@ -332,16 +341,16 @@ func (r *RuleRouterImpl) PreRoute(conn net.Conn, pt port.RouterPortType) (rclien
 		return cl, err
 	}
 
-	spqrlog.Zero.
+	spqrlog.ForClient(cl).
 		Debug().
 		Uint("client", spqrlog.GetPointer(cl)).
 		Msg("client auth succeeded")
 
 	if err := cl.AssignRoute(rt); err != nil {
-		return nil, err
+		return cl, err
 	}
 	if err := rt.AddClient(cl); err != nil {
-		return nil, err
+		return cl, err
 	}
 	return cl, nil
 }
@@ -352,10 +361,10 @@ func (r *RuleRouterImpl) preRouteInitializedClientAdm(cl rclient.RouterClient) (
 	frRule, err := r.rmgr.MatchKeyFrontend(key)
 	if err != nil {
 		_ = cl.ReplyErr(err)
-		return nil, err
+		return cl, err
 	}
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(cl).Debug().
 		Str("db", frRule.DB).
 		Str("user", frRule.Usr).
 		Msg("console client routed")
@@ -363,7 +372,7 @@ func (r *RuleRouterImpl) preRouteInitializedClientAdm(cl rclient.RouterClient) (
 	if err := cl.AssignRule(frRule); err != nil {
 		_ = cl.ReplyErr(
 			spqrerror.Newf(spqrerror.SPQR_ROUTING_ERROR, "failed to assign rule"))
-		return nil, err
+		return cl, err
 	}
 
 	if err := auth.AuthFrontend(cl, frRule); err != nil {
@@ -396,7 +405,7 @@ func (r *RuleRouterImpl) CancelClient(csm *pgproto3.CancelRequest) error {
 			return fmt.Errorf("cancel secret does not match")
 		}
 
-		spqrlog.Zero.Debug().Uint32("pid", csm.ProcessID).Msg("cancelling client")
+		spqrlog.ForClient(cl).Debug().Uint32("pid", csm.ProcessID).Msg("cancelling client")
 		return cl.Cancel()
 	}
 	return fmt.Errorf("no client with pid %d", csm.ProcessID)
