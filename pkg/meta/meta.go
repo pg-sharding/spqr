@@ -1511,7 +1511,9 @@ func ProcMetadataCommand(ctx context.Context,
 		case spqrparser.BackendConnectionsInvalidateTarget:
 			if err := ci.ForEachPool(func(p pool.Pool) error {
 				return p.ForEach(func(sh shard.ShardHostCtl) error {
-					sh.MarkStale() /* request backend invalidation */
+					if stmt.Hostname == "" || sh.InstanceHostname() == stmt.Hostname {
+						sh.MarkStale()
+					}
 					return nil
 				})
 			}); err != nil {
