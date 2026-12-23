@@ -543,6 +543,11 @@ var BoolGUCs = []*BoolGUCimpl{
 		},
 	},
 	{
+		n:         SPQR_PARALLEL_2PC,
+		shortName: "parallel 2pc",
+		initBoot:  func() bool { return false },
+	},
+	{
 		n:         SPQR_SCATTER_QUERY,
 		shortName: "scatter query",
 		initBoot: func() bool {

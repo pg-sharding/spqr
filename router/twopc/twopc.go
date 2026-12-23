@@ -3,6 +3,7 @@ package twopc
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgproto3"
@@ -25,6 +26,36 @@ const (
 	CommitStrategy2pc        = config.CommitStrategy2pc
 )
 
+type phaseResult struct {
+	status txstatus.TXStatus
+	err    error
+}
+
+func deployPhase(shards []shard.ShardHostInstance, query, action string, parallel bool) []phaseResult {
+	results := make([]phaseResult, len(shards))
+	deploy := func(i int) {
+		results[i].status, results[i].err = shard.DeployTxOnShard(shards[i],
+			&pgproto3.Query{String: query}, action, txstatus.TXIDLE)
+	}
+
+	if !parallel {
+		for i := range shards {
+			deploy(i)
+			if results[i].err != nil {
+				return results[:i+1]
+			}
+		}
+		return results
+	}
+
+	var wg sync.WaitGroup
+	for i := range shards {
+		wg.Go(func() { deploy(i) })
+	}
+	wg.Wait()
+	return results
+}
+
 /* This function accept nil as DCStateKeeper for some configurations */
 func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 	cl client.Client,
@@ -44,6 +75,12 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 	if err != nil {
 		return txstatus.TXERR, err
 	}
+
+	parallelGuc, err := cl.FindBoolGUC(session.SPQR_PARALLEL_2PC)
+	if err != nil {
+		return txstatus.TXERR, err
+	}
+	parallel := parallelGuc.Get(cl)
 
 	gid := cl.NextGID()
 	if gid == "" {
@@ -74,8 +111,9 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 
 	/* Store our intentions in state keeper */
 	shs := []string{}
+	shards := s.Datashards()
 
-	for _, dsh := range s.Datashards() {
+	for _, dsh := range shards {
 		shs = append(shs, dsh.SHKey().Name)
 	}
 
@@ -135,22 +173,19 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 		}
 	}()
 
-	for _, dsh := range s.Datashards() {
-		/* st is guaranteed TXIDLE when err == nil; DeployTxOnShard validates expTx */
-		_, err := shard.DeployTxOnShard(dsh, &pgproto3.Query{
-			String: fmt.Sprintf(`PREPARE TRANSACTION '%s'`, gid),
-		}, "prepare tx", txstatus.TXIDLE)
+	/* st is guaranteed TXIDLE when err == nil; DeployTxOnShard validates expTx */
+	prepared := deployPhase(shards, fmt.Sprintf(`PREPARE TRANSACTION '%s'`, gid), "prepare tx", parallel)
 
-		/* err may be a purely network error  */
-		undoShards = append(undoShards, dsh)
-
-		if err != nil {
+	/* err may be a purely network error, so undo every attempted PREPARE. */
+	undoShards = shards[:len(prepared)]
+	for i, result := range prepared {
+		if result.err != nil {
 			/* TODO: assert st == txstatus.TXERR? */
-			return txstatus.TXERR, err
+			return txstatus.TXERR, result.err
 		}
 
 		if guc.Get(cl) {
-			_ = cl.ReplyNotice(fmt.Sprintf("prepare tx %s on %s", gid, dsh.InstanceHostname()))
+			_ = cl.ReplyNotice(fmt.Sprintf("prepare tx %s on %s", gid, shards[i].InstanceHostname()))
 		}
 	}
 
@@ -185,16 +220,15 @@ func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 		}
 	}
 
-	for _, dsh := range s.Datashards() {
-		st, err := shard.DeployTxOnShard(dsh, &pgproto3.Query{
-			String: fmt.Sprintf(`COMMIT PREPARED '%s'`, gid),
-		}, "commit prepared", txstatus.TXIDLE)
-
-		if err != nil {
+	committed := deployPhase(shards, fmt.Sprintf(`COMMIT PREPARED '%s'`, gid), "commit prepared", parallel)
+	for i, result := range committed {
+		dsh := shards[i]
+		st := result.status
+		if result.err != nil {
 			/* TODO: assert st == txstatus.TXERR? */
 			/* XXX: We now should discard all connection
 			* and let recovery algorithm complete tx */
-			return txstatus.TXERR, err
+			return txstatus.TXERR, result.err
 		}
 
 		if st != txstatus.TXIDLE {

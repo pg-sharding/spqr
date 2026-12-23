@@ -12,6 +12,7 @@ SET __spqr__engine_v2 TO true;
 SET __spqr__commit_strategy TO 2pc;
 SELECT __spqr__set_next_2pc_gid('zzz1');
 BEGIN;
+SET LOCAL __spqr__parallel_2pc TO on;
 INSERT INTO ref_2pc (i) VALUES (1);
 NOTICE: auto-linearize query dispatch because of hazard upsert
 NOTICE: dispatch prefetching results from shard sh1
@@ -88,6 +89,35 @@ SELECT __spqr__console_execute('show two_phase_tx (gid, status)');
  zzz3 | TxInitState
 (3 rows)
 
+SELECT __spqr__set_next_2pc_gid('zzz4');
+BEGIN;
+SET LOCAL __spqr__parallel_2pc TO on;
+SELECT 1 /* __spqr__scatter_query: true */;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ ?column? 
+----------
+        1
+        1
+        1
+        1
+(4 rows)
+
+CREATE TEMP TABLE xzz() /* __spqr__execute_on: sh1 */;
+NOTICE: send query to shard(s) : sh1
+COMMIT;
+NOTICE: rollback prepared zzz4 on spqr_shard_1:6432
+NOTICE: rollback prepared zzz4 on spqr_shard_2:6432
+NOTICE: rollback prepared zzz4 on spqr_shard_3:6432
+NOTICE: rollback prepared zzz4 on spqr_shard_4:6432
+ERROR:  error while deploying shard: prepare tx-cannot PREPARE a transaction that has operated on temporary objects
+QUERY:  COMMIT;
+ROLLBACK;
+SELECT gid FROM pg_prepared_xacts WHERE gid = 'zzz4' /* __spqr__scatter_query: true */;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ gid 
+-----
+(0 rows)
+
 /* __spqr__execute_on: sh1 */ SELECT * FROM spqr_metadata.spqr_distributed_relations;
 NOTICE: send query to shard(s) : sh1
  reloid 
@@ -106,5 +136,6 @@ SELECT __spqr__clear_2pc_data(true);
  zzz1
  zzz2
  zzz3
-(3 rows)
+ zzz4
+(4 rows)
 

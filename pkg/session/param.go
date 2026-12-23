@@ -128,6 +128,7 @@ const (
 	SPQR_ALLOW_FLUX_ACCESS       = "__spqr__flux_access"
 	SPQR_SESSION_CONNECTIONS_PIN = "__spqr__session_connections_pin"
 	SPQR_EAGER_CLEANUP_2PC       = "__spqr__eager_cleanup_2pc"
+	SPQR_PARALLEL_2PC            = "__spqr__parallel_2pc"
 
 	SPQR_ADVISORY_LOCK_BEHAVIOUR = "__spqr__advisory_lock_behaviour"
 
@@ -159,6 +160,7 @@ var hintRegistry = map[string]HintType{
 	SPQR_REPLY_NOTICE:                 HintTypeBoolean,
 	SPQR_MAINTAIN_PARAMS:              HintTypeBoolean,
 	SPQR_EAGER_CLEANUP_2PC:            HintTypeBoolean,
+	SPQR_PARALLEL_2PC:                 HintTypeBoolean,
 	SPQR_SCATTER_QUERY:                HintTypeBoolean,
 	SPQR_AUTONOMOUS_TX:                HintTypeBoolean,
 	SPQR_ENGINE_V2:                    HintTypeBoolean,
