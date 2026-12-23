@@ -3,6 +3,7 @@ package datashard
 import (
 	"fmt"
 	"net"
+	"runtime"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
+	"github.com/pg-sharding/spqr/pkg/netutil"
 	"github.com/pg-sharding/spqr/pkg/prepstatement"
 	"github.com/pg-sharding/spqr/pkg/shard"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
@@ -367,6 +369,15 @@ func (sh *Conn) SHKey() kr.ShardKey {
 // - uint: The unique identifier of the Conn struct.
 func (sh *Conn) ID() uint {
 	return spqrlog.GetPointer(sh)
+}
+
+func (sh *Conn) IsAlive() *bool {
+	// Outside Linux the pool assumes success without checking the socket.
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	alive := netutil.TCPCheckAliveness(sh.Instance().Conn())
+	return &alive
 }
 
 func (sh *Conn) OwnerClientID() uint64 {

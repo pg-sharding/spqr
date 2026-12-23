@@ -16,6 +16,8 @@ select * from test /* target-session-attrs: read-only */;
 
 SHOW backend_connections GROUP BY user;
 
+SHOW backend_connections GROUP BY is_alive;
+
 SHOW backend_connections GROUP BY hostname;
 
 SHOW backend_connections GROUP BY unknown;

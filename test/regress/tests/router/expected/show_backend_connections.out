@@ -53,6 +53,12 @@ SHOW backend_connections GROUP BY user;
  regress |     8
 (1 row)
 
+SHOW backend_connections GROUP BY is_alive;
+ is_alive | count 
+----------+-------
+ true     |     8
+(1 row)
+
 SHOW backend_connections GROUP BY hostname;
          hostname          | count 
 ---------------------------+-------
