@@ -621,6 +621,7 @@ func (rst *RelayStateImpl) relayParsePrepared(
 
 	/* XXX: check that we have reference relation insert here */
 
+	ctx = spqrlog.WithClient(ctx, rst.Cl)
 	rm, err := rst.Qr.AnalyzeQuery(ctx, rst.Client(), rst.Client().Rule(), query, stmt, rst.Cache())
 	if err != nil {
 		return nil, err
@@ -1050,7 +1051,7 @@ func (rst *RelayStateImpl) BindPrepared(
 		bnd.ResultFormatCodes = resultFormatCodes
 		bnd.Parameters = parameters
 
-		ctx := context.TODO()
+		ctx := spqrlog.WithClient(context.TODO(), rst.Cl)
 
 		// Do not respond with BindComplete, as the relay step should take care of itself.
 		queryPlan, err := rst.PrepareExecutionSlice(ctx, rm, rst.routingDecisionPlan)
@@ -1534,7 +1535,7 @@ func (rst *RelayStateImpl) PrepareRandomDispatchExecutionSlice(currentPlan plan.
 }
 
 func (rst *RelayStateImpl) ProcessSimpleQuery(q *pgproto3.Query, replyCl bool) error {
-	ctx := context.TODO()
+	ctx := spqrlog.WithClient(context.TODO(), rst.Cl)
 
 	rm, err := rst.Qr.AnalyzeQuery(ctx, rst.Client(), rst.Client().Rule(), q.String, rst.Parser().Stmt(), rst.Cache())
 	if err != nil {

@@ -29,7 +29,7 @@ const (
 func ExecuteTwoPhaseCommit(q qdb.DCStateKeeper,
 	cl client.Client,
 	s server.Server) (txstatus.TXStatus, error) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(spqrlog.WithClient(context.Background(), cl))
 	defer cancel()
 
 	/*

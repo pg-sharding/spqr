@@ -34,7 +34,7 @@ func (qr *ProxyQrouter) addLimitToPlan(
 		return p, nil
 	}
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rm.SPH).Debug().
 		Msgf("plan select limit postprocessing %+v", p)
 
 	switch stmt := rm.Stmt.(type) {
@@ -66,7 +66,7 @@ func (qr *ProxyQrouter) addLimitToPlan(
 		scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 		scatterSlice.RunF = func(serv server.Server) error {
-			spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
+			spqrlog.ForClient(rm.SPH).Debug().Msg("run bottom-level plan slice")
 			for _, sh := range serv.Datashards() {
 				if !slices.ContainsFunc(scatterSlice.ExecTargets, func(el kr.ShardKey) bool {
 					return sh.Name() == el.Name
@@ -151,7 +151,7 @@ func (qr *ProxyQrouter) addSortToPlan(
 		return p, nil
 	}
 
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rm.SPH).Debug().
 		Msgf("plan select sort postprocessing %+v", p)
 
 	switch stmt := rm.Stmt.(type) {
@@ -171,7 +171,7 @@ func (qr *ProxyQrouter) addSortToPlan(
 				if err != nil || relationFQN == nil {
 					/* We can receive `complex query` error from ResolveRelationByAlias.
 					* log it and ignore */
-					spqrlog.Zero.
+					spqrlog.ForClient(rm.SPH).
 						Error().
 						Str("alias", colRef.TableAlias).
 						Err(err).Msg("failed to resolve relation by alias")
@@ -221,7 +221,7 @@ func (qr *ProxyQrouter) addSortToPlan(
 				scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 				scatterSlice.RunF = func(serv server.Server) error {
-					spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
+					spqrlog.ForClient(rm.SPH).Debug().Msg("run bottom-level plan slice")
 					for _, sh := range serv.Datashards() {
 						if !slices.ContainsFunc(scatterSlice.ExecTargets, func(el kr.ShardKey) bool {
 							return sh.Name() == el.Name
@@ -484,7 +484,7 @@ func (qr *ProxyQrouter) addAggregateToPlan(
 		scatterSlice.SetCommonOverwriteQuery(rm.Query)
 
 		scatterSlice.RunF = func(serv server.Server) error {
-			spqrlog.Zero.Debug().Msg("run bottom-level plan slice")
+			spqrlog.ForClient(rm.SPH).Debug().Msg("run bottom-level plan slice")
 			for _, sh := range serv.Datashards() {
 				if !slices.ContainsFunc(scatterSlice.ExecTargets, func(el kr.ShardKey) bool {
 					return sh.Name() == el.Name

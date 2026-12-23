@@ -468,7 +468,7 @@ func (a *Adapter) RedistributeKeyRange(ctx context.Context, req *kr.Redistribute
 		NoWait:      req.NoWait,
 	})
 
-	spqrlog.Zero.Debug().Err(err).Msg("proxy RedistributeKeyRange to coordinator")
+	spqrlog.FromContext(ctx).Debug().Err(err).Msg("proxy RedistributeKeyRange to coordinator")
 	return spqrerror.CleanGrpcError(err)
 }
 

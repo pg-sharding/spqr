@@ -969,7 +969,7 @@ func (s *QueryStateExecutorImpl) copyToExecutor(serv server.Server, simple bool)
 func (s *QueryStateExecutorImpl) copyFromExecutor(simple bool) error {
 
 	var leftoverMsgData []byte
-	ctx := context.TODO()
+	ctx := spqrlog.WithClient(context.TODO(), s.cl)
 
 	stmt := s.es.copyStmt
 	if stmt == nil {

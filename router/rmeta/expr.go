@@ -47,7 +47,7 @@ func (rm *RoutingMetadataContext) routingTuples(ctx context.Context,
 
 		hf, err := hashfunction.HashFunctionByName(relation.DistributionKey[lvl].HashFunction)
 		if err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to resolve hash function")
+			spqrlog.ForClient(rm.SPH).Debug().Err(err).Msg("failed to resolve hash function")
 			return err
 		}
 
@@ -61,7 +61,7 @@ func (rm *RoutingMetadataContext) routingTuples(ctx context.Context,
 				queryParamsFormatCodes)
 
 			if err != nil {
-				spqrlog.Zero.Debug().Err(err).Msg("failed to apply hash function")
+				spqrlog.ForClient(rm.SPH).Debug().Err(err).Msg("failed to apply hash function")
 				return err
 			}
 
@@ -71,16 +71,16 @@ func (rm *RoutingMetadataContext) routingTuples(ctx context.Context,
 				if lvl+1 == len(relation.DistributionKey) {
 					currroute, err := rm.DeparseKeyWithRangesInternal(ctx, compositeKey, krs)
 					if err != nil {
-						spqrlog.Zero.Debug().Interface("composite key", compositeKey).Err(err).Msg("encountered the route error")
+						spqrlog.ForClient(rm.SPH).Debug().Interface("composite key", compositeKey).Err(err).Msg("encountered the route error")
 						return err
 					}
 
-					spqrlog.Zero.Debug().
+					spqrlog.ForClient(rm.SPH).Debug().
 						Interface("current route", currroute).
 						Str("table", qname.String()).
 						Msg("calculated route for table/cols")
 
-					p = plan.Combine(p, &plan.ShardDispatchPlan{
+					p = plan.CombineContext(ctx, p, &plan.ShardDispatchPlan{
 						ExecTarget:         currroute,
 						TargetSessionAttrs: tsa,
 					})
@@ -109,25 +109,25 @@ func (rm *RoutingMetadataContext) routingTuples(ctx context.Context,
 			compositeKey[lvl], err = hashfunction.ApplyHashFunction(val, ds.ColTypes[lvl], hf)
 
 			if err != nil {
-				spqrlog.Zero.Debug().Err(err).Msg("failed to apply hash function")
+				spqrlog.ForClient(rm.SPH).Debug().Err(err).Msg("failed to apply hash function")
 				return err
 			}
 
-			spqrlog.Zero.Debug().Interface("key", val).Interface("hashed key", compositeKey[lvl]).Msg("applying hash function on key")
+			spqrlog.ForClient(rm.SPH).Debug().Interface("key", val).Interface("hashed key", compositeKey[lvl]).Msg("applying hash function on key")
 
 			if lvl+1 == len(relation.DistributionKey) {
 				currroute, err := rm.DeparseKeyWithRangesInternal(ctx, compositeKey, krs)
 				if err != nil {
-					spqrlog.Zero.Debug().Interface("composite key", compositeKey).Err(err).Msg("encountered the route error")
+					spqrlog.ForClient(rm.SPH).Debug().Interface("composite key", compositeKey).Err(err).Msg("encountered the route error")
 					return err
 				}
 
-				spqrlog.Zero.Debug().
+				spqrlog.ForClient(rm.SPH).Debug().
 					Interface("current route", currroute).
 					Str("table", qname.String()).
 					Msg("calculated route for table/cols")
 
-				p = plan.Combine(p, &plan.ShardDispatchPlan{
+				p = plan.CombineContext(ctx, p, &plan.ShardDispatchPlan{
 					ExecTarget:         currroute,
 					TargetSessionAttrs: tsa,
 				})
@@ -164,7 +164,7 @@ func (rm *RoutingMetadataContext) GetPrePlan(ctx context.Context) (plan.Plan, er
 			shs = r.ListStorageRoutes()
 		}
 
-		p = plan.Combine(p, &plan.RandomDispatchPlan{
+		p = plan.CombineContext(ctx, p, &plan.RandomDispatchPlan{
 			ExecTargets: shs,
 		})
 	}
@@ -189,7 +189,7 @@ func (rm *RoutingMetadataContext) RouteByTuples(ctx context.Context, tsa tsa.TSA
 			return nil, err
 		}
 
-		queryPlan = plan.Combine(queryPlan, tmp)
+		queryPlan = plan.CombineContext(ctx, queryPlan, tmp)
 	}
 
 	/* XXX: fix joins for distributed relations */
@@ -287,7 +287,7 @@ func (rm *RoutingMetadataContext) ComputeRoutingExpr(
 
 	hf, err := hashfunction.HashFunctionByName(hfName)
 	if err != nil {
-		spqrlog.Zero.Debug().Err(err).Msg("failed to resolve hash function")
+		spqrlog.ForClient(rm.SPH).Debug().Err(err).Msg("failed to resolve hash function")
 		return nil, err
 	}
 

@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"context"
 	"fmt"
 	"maps"
 
@@ -444,6 +445,10 @@ func mergeExecTargets(l, r []kr.ShardKey) []kr.ShardKey {
 }
 
 func Combine(p1, p2 Plan) Plan {
+	return CombineContext(context.Background(), p1, p2)
+}
+
+func CombineContext(ctx context.Context, p1, p2 Plan) Plan {
 	if p1 == nil && p2 == nil {
 		return nil
 	}
@@ -454,7 +459,7 @@ func Combine(p1, p2 Plan) Plan {
 		return p1
 	}
 
-	spqrlog.Zero.Debug().
+	spqrlog.FromContext(ctx).Debug().
 		Interface("plan1", p1).
 		Interface("plan2", p2).
 		Msg("combine two plans")
@@ -462,7 +467,7 @@ func Combine(p1, p2 Plan) Plan {
 	switch v := p1.(type) {
 	case *DataRowCustomProcess:
 		return &DataRowCustomProcess{
-			Plan:                    Combine(v.Plan, p2),
+			Plan:                    CombineContext(ctx, v.Plan, p2),
 			OpaqueInfo:              v.OpaqueInfo,
 			CustomRowProcess:        v.CustomRowProcess,
 			PrepareCustomRowProcess: v.PrepareCustomRowProcess,
@@ -475,7 +480,7 @@ func Combine(p1, p2 Plan) Plan {
 		p1, p2 = p2, p1
 	case *DataRowCustomProcess:
 		return &DataRowCustomProcess{
-			Plan:                    Combine(p1, v.Plan),
+			Plan:                    CombineContext(ctx, p1, v.Plan),
 			OpaqueInfo:              v.OpaqueInfo,
 			CustomRowProcess:        v.CustomRowProcess,
 			PrepareCustomRowProcess: v.PrepareCustomRowProcess,

@@ -322,8 +322,8 @@ func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 }
 
 // TODO : unit tests
-func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
-	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
+func (q *MemQDB) CreateKeyRange(ctx context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
+	spqrlog.FromContext(ctx).Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
 
 	commands, err := q.createKeyRangeQdbStatements(keyRange)
 	if err != nil {
@@ -332,8 +332,8 @@ func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbSta
 	return commands, nil
 }
 
-func (q *MemQDB) GetKeyRange(_ context.Context, id string) (*KeyRange, error) {
-	spqrlog.Zero.Debug().Str("key-range", id).Msg("memqdb: get key range")
+func (q *MemQDB) GetKeyRange(ctx context.Context, id string) (*KeyRange, error) {
+	spqrlog.FromContext(ctx).Debug().Str("key-range", id).Msg("memqdb: get key range")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -354,15 +354,15 @@ func (q *MemQDB) getKeyrangeInternal(id string) (*KeyRange, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) UpdateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
-	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: update key range")
+func (q *MemQDB) UpdateKeyRange(ctx context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
+	spqrlog.FromContext(ctx).Debug().Interface("key-range", keyRange).Msg("memqdb: update key range")
 
 	return q.updateKeyRangeQdbStatements(keyRange)
 }
 
 // TODO : unit tests
-func (q *MemQDB) DropKeyRange(_ context.Context, id string) ([]QdbStatement, error) {
-	spqrlog.Zero.Debug().Str("key-range", id).Msg("memqdb: drop key range")
+func (q *MemQDB) DropKeyRange(ctx context.Context, id string) ([]QdbStatement, error) {
+	spqrlog.FromContext(ctx).Debug().Str("key-range", id).Msg("memqdb: drop key range")
 
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -384,8 +384,8 @@ func (q *MemQDB) DropKeyRange(_ context.Context, id string) ([]QdbStatement, err
 }
 
 // TODO : unit tests
-func (q *MemQDB) DropKeyRangeAll(_ context.Context) error {
-	spqrlog.Zero.Debug().Msg("memqdb: drop all key ranges")
+func (q *MemQDB) DropKeyRangeAll(ctx context.Context) error {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: drop all key ranges")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -402,14 +402,14 @@ func (q *MemQDB) DropKeyRangeAll(_ context.Context) error {
 		}
 		locks = append(locks, l)
 	}
-	spqrlog.Zero.Debug().Msg("memqdb: acquired all locks")
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: acquired all locks")
 
 	return ExecuteCommands(q.DumpState, NewDropCommand(q.State.Krs), NewDropCommand(q.State.Locks), NewDropCommand(q.State.KrVersions))
 }
 
 // TODO : unit tests
-func (q *MemQDB) ListKeyRanges(_ context.Context, distribution string) ([]*KeyRange, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) ListKeyRanges(ctx context.Context, distribution string) ([]*KeyRange, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("distribution", distribution).
 		Msg("memqdb: list key ranges")
 	q.mu.RLock()
@@ -435,8 +435,8 @@ func (q *MemQDB) ListKeyRanges(_ context.Context, distribution string) ([]*KeyRa
 }
 
 // TODO : unit tests
-func (q *MemQDB) ListAllKeyRanges(_ context.Context) ([]*KeyRange, error) {
-	spqrlog.Zero.Debug().Msg("memqdb: list all key ranges")
+func (q *MemQDB) ListAllKeyRanges(ctx context.Context) ([]*KeyRange, error) {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: list all key ranges")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -475,11 +475,11 @@ func (q *MemQDB) tryLockKeyRange(lock *sync.RWMutex, id string, read bool) error
 }
 
 // TODO : unit tests
-func (q *MemQDB) LockKeyRange(_ context.Context, id string) (*KeyRange, error) {
-	spqrlog.Zero.Debug().Str("key-range", id).Msg("memqdb: lock key range")
+func (q *MemQDB) LockKeyRange(ctx context.Context, id string) (*KeyRange, error) {
+	spqrlog.FromContext(ctx).Debug().Str("key-range", id).Msg("memqdb: lock key range")
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	defer spqrlog.Zero.Debug().Str("key-range", id).Msg("memqdb: exit: lock key range")
+	defer spqrlog.FromContext(ctx).Debug().Str("key-range", id).Msg("memqdb: exit: lock key range")
 
 	krs, ok := q.State.Krs[id]
 	if !ok {
@@ -506,11 +506,11 @@ func (q *MemQDB) LockKeyRange(_ context.Context, id string) (*KeyRange, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) UnlockKeyRange(_ context.Context, id string) error {
-	spqrlog.Zero.Debug().Str("key-range", id).Msg("memqdb: unlock key range")
+func (q *MemQDB) UnlockKeyRange(ctx context.Context, id string) error {
+	spqrlog.FromContext(ctx).Debug().Str("key-range", id).Msg("memqdb: unlock key range")
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	defer spqrlog.Zero.Debug().Str("key-range", id).Msg("memqdb: exit: unlock key range")
+	defer spqrlog.FromContext(ctx).Debug().Str("key-range", id).Msg("memqdb: exit: unlock key range")
 
 	if !q.State.Freq[id] {
 		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range %v not locked", id)
@@ -530,8 +530,8 @@ func (q *MemQDB) UnlockKeyRange(_ context.Context, id string) error {
 		}))
 }
 
-func (q *MemQDB) LockKeyRangeOps(_ context.Context, id string) (*KeyRange, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) LockKeyRangeOps(ctx context.Context, id string) (*KeyRange, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("id", id).
 		Msg("memqdb: acquire key range operation lock")
 	q.mu.Lock()
@@ -551,8 +551,8 @@ func (q *MemQDB) LockKeyRangeOps(_ context.Context, id string) (*KeyRange, error
 	return keyRange, nil
 }
 
-func (q *MemQDB) UnlockKeyRangeOps(_ context.Context, id string) error {
-	spqrlog.Zero.Debug().Str("key range id", id).Msg("memqdb: release key range operation lock")
+func (q *MemQDB) UnlockKeyRangeOps(ctx context.Context, id string) error {
+	spqrlog.FromContext(ctx).Debug().Str("key range id", id).Msg("memqdb: release key range operation lock")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -563,8 +563,8 @@ func (q *MemQDB) UnlockKeyRangeOps(_ context.Context, id string) error {
 	return nil
 }
 
-func (q *MemQDB) ListLockedKeyRanges(_ context.Context) ([]string, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) ListLockedKeyRanges(ctx context.Context) ([]string, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("key-range lock request", "").
 		Msg("memqdb: get list locked key range")
 	q.mu.RLock()
@@ -579,8 +579,8 @@ func (q *MemQDB) ListLockedKeyRanges(_ context.Context) ([]string, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) CheckLockedKeyRange(_ context.Context, id string) (*KeyRange, error) {
-	spqrlog.Zero.Debug().Str("key-range", id).Msg("memqdb: check locked key range")
+func (q *MemQDB) CheckLockedKeyRange(ctx context.Context, id string) (*KeyRange, error) {
+	spqrlog.FromContext(ctx).Debug().Str("key-range", id).Msg("memqdb: check locked key range")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -598,8 +598,6 @@ func (q *MemQDB) CheckLockedKeyRange(_ context.Context, id string) (*KeyRange, e
 
 // TODO : unit tests
 func (q *MemQDB) ShareKeyRange(id string) error {
-	spqrlog.Zero.Debug().Str("key-range", id).Msg("memqdb: sharing key with key")
-
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -618,8 +616,8 @@ func (q *MemQDB) ShareKeyRange(id string) error {
 }
 
 // TODO: unit tests
-func (q *MemQDB) RenameKeyRange(_ context.Context, krId, krIdNew string) error {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) error {
+	spqrlog.FromContext(ctx).Debug().
 		Str("id", krId).
 		Str("new id", krIdNew).
 		Msg("memqdb: rename key range")
@@ -703,8 +701,8 @@ func (q *MemQDB) UpdateCoordinator(_ context.Context, address string) error {
 	return nil
 }
 
-func (q *MemQDB) GetCoordinator(_ context.Context) (string, error) {
-	spqrlog.Zero.Debug().Str("address", q.State.Coordinator).Msg("memqdb: get coordinator address")
+func (q *MemQDB) GetCoordinator(ctx context.Context) (string, error) {
+	spqrlog.FromContext(ctx).Debug().Str("address", q.State.Coordinator).Msg("memqdb: get coordinator address")
 	return q.State.Coordinator, nil
 }
 
@@ -800,8 +798,8 @@ func (q *MemQDB) ListRouters(_ context.Context) ([]*Router, error) {
 // ==============================================================================
 
 // TODO : unit tests
-func (q *MemQDB) AddShard(_ context.Context, shard *Shard) error {
-	spqrlog.Zero.Debug().Interface("shard", shard).Msg("memqdb: add shard")
+func (q *MemQDB) AddShard(ctx context.Context, shard *Shard) error {
+	spqrlog.FromContext(ctx).Debug().Interface("shard", shard).Msg("memqdb: add shard")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -813,8 +811,8 @@ func (q *MemQDB) AddShard(_ context.Context, shard *Shard) error {
 }
 
 // TODO : unit tests
-func (q *MemQDB) ListShards(_ context.Context) ([]*Shard, error) {
-	spqrlog.Zero.Debug().Msg("memqdb: list shards")
+func (q *MemQDB) ListShards(ctx context.Context) ([]*Shard, error) {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: list shards")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -832,8 +830,8 @@ func (q *MemQDB) ListShards(_ context.Context) ([]*Shard, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) GetShard(_ context.Context, id string) (*Shard, error) {
-	spqrlog.Zero.Debug().Str("shard", id).Msg("memqdb: get shard")
+func (q *MemQDB) GetShard(ctx context.Context, id string) (*Shard, error) {
+	spqrlog.FromContext(ctx).Debug().Str("shard", id).Msg("memqdb: get shard")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -844,8 +842,8 @@ func (q *MemQDB) GetShard(_ context.Context, id string) (*Shard, error) {
 	return nil, spqrerror.ShardNotFound(id)
 }
 
-func (q *MemQDB) AlterShard(_ context.Context, newShard *Shard) error {
-	spqrlog.Zero.Debug().Str("shard", newShard.ID).Msg("memqdb: alter shard options")
+func (q *MemQDB) AlterShard(ctx context.Context, newShard *Shard) error {
+	spqrlog.FromContext(ctx).Debug().Str("shard", newShard.ID).Msg("memqdb: alter shard options")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -855,8 +853,8 @@ func (q *MemQDB) AlterShard(_ context.Context, newShard *Shard) error {
 }
 
 // TODO : unit tests
-func (q *MemQDB) DropShard(_ context.Context, id string) error {
-	spqrlog.Zero.Debug().Str("shard", id).Msg("memqdb: drop shard")
+func (q *MemQDB) DropShard(ctx context.Context, id string) error {
+	spqrlog.FromContext(ctx).Debug().Str("shard", id).Msg("memqdb: drop shard")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -880,10 +878,10 @@ func (q *MemQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation
 }
 
 // GetReferenceRelation implements XQDB.
-func (q *MemQDB) GetReferenceRelation(_ context.Context, relationFQN *rfqn.RelationFQN) (*ReferenceRelation, error) {
+func (q *MemQDB) GetReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (*ReferenceRelation, error) {
 	tableName := relationFQN.RelationName
 
-	spqrlog.Zero.Debug().Str("id", tableName).Msg("memqdb: get reference relation")
+	spqrlog.FromContext(ctx).Debug().Str("id", tableName).Msg("memqdb: get reference relation")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -909,8 +907,8 @@ func (q *MemQDB) AlterReferenceRelationStorage(_ context.Context, relationFQN *r
 }
 
 // DropReferenceRelation implements XQDB.
-func (q *MemQDB) DropReferenceRelation(_ context.Context, relationFQN *rfqn.RelationFQN) error {
-	spqrlog.Zero.Debug().Str("rfqn", relationFQN.String()).Msg("memqdb: drop reference table")
+func (q *MemQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
+	spqrlog.FromContext(ctx).Debug().Str("rfqn", relationFQN.String()).Msg("memqdb: drop reference table")
 	tableName := relationFQN.RelationName
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -939,8 +937,8 @@ func (q *MemQDB) ListReferenceRelations(_ context.Context) ([]*ReferenceRelation
 // ==============================================================================
 
 // TODO : unit tests
-func (q *MemQDB) CreateDistribution(_ context.Context, distribution *Distribution) ([]QdbStatement, error) {
-	spqrlog.Zero.Debug().Interface("distribution", distribution).Msg("memqdb: add distribution")
+func (q *MemQDB) CreateDistribution(ctx context.Context, distribution *Distribution) ([]QdbStatement, error) {
+	spqrlog.FromContext(ctx).Debug().Interface("distribution", distribution).Msg("memqdb: add distribution")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	commands := make([]QdbStatement, 0, len(distribution.Relations)+1)
@@ -955,8 +953,8 @@ func (q *MemQDB) CreateDistribution(_ context.Context, distribution *Distributio
 }
 
 // TODO : unit tests
-func (q *MemQDB) ListDistributions(_ context.Context) ([]*Distribution, error) {
-	spqrlog.Zero.Debug().Msg("memqdb: list distributions")
+func (q *MemQDB) ListDistributions(ctx context.Context) ([]*Distribution, error) {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: list distributions")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 	var ret []*Distribution
@@ -972,8 +970,8 @@ func (q *MemQDB) ListDistributions(_ context.Context) ([]*Distribution, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) DropDistribution(_ context.Context, id string) error {
-	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: delete distribution")
+func (q *MemQDB) DropDistribution(ctx context.Context, id string) error {
+	spqrlog.FromContext(ctx).Debug().Str("distribution", id).Msg("memqdb: delete distribution")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -993,8 +991,8 @@ func (q *MemQDB) DropDistribution(_ context.Context, id string) error {
 }
 
 // TODO : unit tests
-func (q *MemQDB) AlterDistributionAttach(_ context.Context, id string, rels []*DistributedRelation) error {
-	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: attach table to distribution")
+func (q *MemQDB) AlterDistributionAttach(ctx context.Context, id string, rels []*DistributedRelation) error {
+	spqrlog.FromContext(ctx).Debug().Str("distribution", id).Msg("memqdb: attach table to distribution")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -1052,7 +1050,7 @@ func (q *MemQDB) AlterDistributionAttach(_ context.Context, id string, rels []*D
 
 // TODO: unit tests
 func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error {
-	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: detach table from distribution")
+	spqrlog.FromContext(ctx).Debug().Str("distribution", id).Msg("memqdb: detach table from distribution")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -1077,8 +1075,8 @@ func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relatio
 }
 
 // TODO : unit tests
-func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *DistributedRelation) error {
-	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: alter distributed relation")
+func (q *MemQDB) AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) error {
+	spqrlog.FromContext(ctx).Debug().Str("distribution", id).Msg("memqdb: alter distributed relation")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -1104,8 +1102,8 @@ func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *Dis
 
 // TODO : unit tests
 // TODO: explicitly pass version
-func (q *MemQDB) AlterDistributedRelationSchema(_ context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error {
-	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: alter distributed relation schema")
+func (q *MemQDB) AlterDistributedRelationSchema(ctx context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error {
+	spqrlog.FromContext(ctx).Debug().Str("distribution", id).Msg("memqdb: alter distributed relation schema")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -1134,8 +1132,8 @@ func (q *MemQDB) AlterDistributedRelationSchema(_ context.Context, id string, re
 }
 
 // TODO : unit tests
-func (q *MemQDB) AlterReplicatedRelationSchema(_ context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error {
-	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: alter distributed relation schema")
+func (q *MemQDB) AlterReplicatedRelationSchema(ctx context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error {
+	spqrlog.FromContext(ctx).Debug().Str("distribution", id).Msg("memqdb: alter distributed relation schema")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -1170,8 +1168,8 @@ func (q *MemQDB) AlterReplicatedRelationSchema(_ context.Context, id string, rel
 }
 
 // TODO : unit tests
-func (q *MemQDB) AlterDistributedRelationDistributionKey(_ context.Context, id string, relation *rfqn.RelationFQN, distributionKey []DistributionKeyEntry) error {
-	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: alter distributed relation distribution key")
+func (q *MemQDB) AlterDistributedRelationDistributionKey(ctx context.Context, id string, relation *rfqn.RelationFQN, distributionKey []DistributionKeyEntry) error {
+	spqrlog.FromContext(ctx).Debug().Str("distribution", id).Msg("memqdb: alter distributed relation distribution key")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -1197,8 +1195,8 @@ func (q *MemQDB) AlterDistributedRelationDistributionKey(_ context.Context, id s
 }
 
 // TODO : unit tests
-func (q *MemQDB) GetDistribution(_ context.Context, id string) (*Distribution, error) {
-	spqrlog.Zero.Debug().Str("id", id).Msg("memqdb: get distribution")
+func (q *MemQDB) GetDistribution(ctx context.Context, id string) (*Distribution, error) {
+	spqrlog.FromContext(ctx).Debug().Str("id", id).Msg("memqdb: get distribution")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -1211,8 +1209,8 @@ func (q *MemQDB) GetDistribution(_ context.Context, id string) (*Distribution, e
 }
 
 // TODO : unit tests
-func (q *MemQDB) CheckDistribution(_ context.Context, id string) (bool, error) {
-	spqrlog.Zero.Debug().Str("id", id).Msg("memqdb: check distribution")
+func (q *MemQDB) CheckDistribution(ctx context.Context, id string) (bool, error) {
+	spqrlog.FromContext(ctx).Debug().Str("id", id).Msg("memqdb: check distribution")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -1230,8 +1228,8 @@ func (q *MemQDB) relationDistributionInternal(relation *rfqn.RelationFQN) (*Dist
 	}
 }
 
-func (q *MemQDB) GetRelationDistribution(_ context.Context, relation *rfqn.RelationFQN) (*Distribution, error) {
-	spqrlog.Zero.Debug().Str("relation", relation.RelationName).Msg("memqdb: get distribution for table")
+func (q *MemQDB) GetRelationDistribution(ctx context.Context, relation *rfqn.RelationFQN) (*Distribution, error) {
+	spqrlog.FromContext(ctx).Debug().Str("relation", relation.RelationName).Msg("memqdb: get distribution for table")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 	return q.relationDistributionInternal(relation)
@@ -1241,8 +1239,8 @@ func (q *MemQDB) GetRelationDistribution(_ context.Context, relation *rfqn.Relat
 //                               UNIQUE INDEXES
 // ==============================================================================
 
-func (q *MemQDB) ListUniqueIndexes(_ context.Context) (map[string]*UniqueIndex, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) ListUniqueIndexes(ctx context.Context) (map[string]*UniqueIndex, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Msg("memqdb: list unique indexes")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
@@ -1250,8 +1248,8 @@ func (q *MemQDB) ListUniqueIndexes(_ context.Context) (map[string]*UniqueIndex, 
 	return q.State.UniqueIndexes, nil
 }
 
-func (q *MemQDB) CreateUniqueIndex(_ context.Context, idx *UniqueIndex) error {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) CreateUniqueIndex(ctx context.Context, idx *UniqueIndex) error {
+	spqrlog.FromContext(ctx).Debug().
 		Msg("memqdb: create unique index")
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -1277,8 +1275,8 @@ func (q *MemQDB) CreateUniqueIndex(_ context.Context, idx *UniqueIndex) error {
 	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Distributions, ds.ID, ds), NewUpdateCommand(q.State.UniqueIndexes, idx.ID, idx), NewUpdateCommand(q.State.UniqueIndexesByRel, idx.Relation.String(), idxs))
 }
 
-func (q *MemQDB) DropUniqueIndex(_ context.Context, id string) error {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) DropUniqueIndex(ctx context.Context, id string) error {
+	spqrlog.FromContext(ctx).Debug().
 		Msg("memqdb: drop unique index")
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -1317,8 +1315,8 @@ func (q *MemQDB) ListRelationIndexes(_ context.Context, relationFQN *rfqn.Relati
 //                                   TASKS
 // ==============================================================================
 
-func (q *MemQDB) ListTaskGroups(_ context.Context) (map[string]*MoveTaskGroup, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) ListTaskGroups(ctx context.Context) (map[string]*MoveTaskGroup, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Msg("memqdb: list task groups")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
@@ -1327,8 +1325,8 @@ func (q *MemQDB) ListTaskGroups(_ context.Context) (map[string]*MoveTaskGroup, e
 }
 
 // TODO: unit tests
-func (q *MemQDB) GetMoveTaskGroup(_ context.Context, id string) (*MoveTaskGroup, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) GetMoveTaskGroup(ctx context.Context, id string) (*MoveTaskGroup, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("id", id).
 		Msg("memqdb: get task group")
 	q.mu.RLock()
@@ -1361,8 +1359,8 @@ func (q *MemQDB) WriteMoveTaskGroup(_ context.Context, id string, group *MoveTas
 }
 
 // TODO: unit tests
-func (q *MemQDB) DropMoveTaskGroup(_ context.Context, id string) error {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) DropMoveTaskGroup(ctx context.Context, id string) error {
+	spqrlog.FromContext(ctx).Debug().
 		Str("id", id).
 		Msg("memqdb: remove task group")
 	q.mu.Lock()
@@ -1374,8 +1372,8 @@ func (q *MemQDB) DropMoveTaskGroup(_ context.Context, id string) error {
 }
 
 // TODO: unit tests
-func (q *MemQDB) GetMoveTaskGroupTotalKeys(_ context.Context, id string) (int64, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) GetMoveTaskGroupTotalKeys(ctx context.Context, id string) (int64, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("id", id).
 		Msg("memqdb: get task group total keys")
 	q.mu.RLock()
@@ -1433,8 +1431,8 @@ func (q *MemQDB) CheckMoveTaskGroupStopFlag(_ context.Context, id string) (bool,
 	return true, val == StopTaskGroupImmediate, nil
 }
 
-func (q *MemQDB) GetMoveTaskByGroup(_ context.Context, taskGroupID string) (*MoveTask, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) GetMoveTaskByGroup(ctx context.Context, taskGroupID string) (*MoveTask, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("task group id", taskGroupID).
 		Msg("memqdb: get move task of a task group")
 	q.mu.RLock()
@@ -1451,8 +1449,8 @@ func (q *MemQDB) GetMoveTaskByGroup(_ context.Context, taskGroupID string) (*Mov
 	return task, nil
 }
 
-func (q *MemQDB) ListMoveTasks(_ context.Context) (map[string]*MoveTask, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) ListMoveTasks(ctx context.Context) (map[string]*MoveTask, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Msg("memqdb: list move tasks")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
@@ -1461,8 +1459,8 @@ func (q *MemQDB) ListMoveTasks(_ context.Context) (map[string]*MoveTask, error) 
 }
 
 // TODO: unit tests
-func (q *MemQDB) GetMoveTask(_ context.Context, id string) (*MoveTask, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) GetMoveTask(ctx context.Context, id string) (*MoveTask, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("id", id).
 		Msg("memqdb: get move task")
 	q.mu.RLock()
@@ -1503,8 +1501,8 @@ func (q *MemQDB) UpdateMoveTask(_ context.Context, task *MoveTask) error {
 }
 
 // TODO: unit tests
-func (q *MemQDB) DropMoveTask(_ context.Context, id string) error {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) DropMoveTask(ctx context.Context, id string) error {
+	spqrlog.FromContext(ctx).Debug().
 		Str("id", id).
 		Msg("memqdb: remove move task")
 	q.mu.Lock()
@@ -1515,8 +1513,8 @@ func (q *MemQDB) DropMoveTask(_ context.Context, id string) error {
 }
 
 // TODO: unit tests
-func (q *MemQDB) ListRedistributeTasks(_ context.Context) ([]*RedistributeTask, error) {
-	spqrlog.Zero.Debug().Msg("memqdb: list redistribute tasks")
+func (q *MemQDB) ListRedistributeTasks(ctx context.Context) ([]*RedistributeTask, error) {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: list redistribute tasks")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -1528,8 +1526,8 @@ func (q *MemQDB) ListRedistributeTasks(_ context.Context) ([]*RedistributeTask, 
 }
 
 // TODO: unit tests
-func (q *MemQDB) GetRedistributeTask(_ context.Context, id string) (*RedistributeTask, error) {
-	spqrlog.Zero.Debug().Str("id", id).Msg("memqdb: get redistribute task")
+func (q *MemQDB) GetRedistributeTask(ctx context.Context, id string) (*RedistributeTask, error) {
+	spqrlog.FromContext(ctx).Debug().Str("id", id).Msg("memqdb: get redistribute task")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -1566,8 +1564,8 @@ func (q *MemQDB) UpdateRedistributeTask(_ context.Context, task *RedistributeTas
 }
 
 // TODO: unit tests
-func (q *MemQDB) DropRedistributeTask(_ context.Context, task *RedistributeTask) error {
-	spqrlog.Zero.Debug().Str("id", task.ID).Msg("memqdb: remove redistribute task")
+func (q *MemQDB) DropRedistributeTask(ctx context.Context, task *RedistributeTask) error {
+	spqrlog.FromContext(ctx).Debug().Str("id", task.ID).Msg("memqdb: remove redistribute task")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -1576,8 +1574,8 @@ func (q *MemQDB) DropRedistributeTask(_ context.Context, task *RedistributeTask)
 	return ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.RedistributeTasks, task.ID), NewDeleteCommand(q.State.KeyRangeRedistributeTasks, task.KeyRangeId))
 }
 
-func (q *MemQDB) GetRedistributeTaskTaskGroupId(_ context.Context, id string) (string, error) {
-	spqrlog.Zero.Debug().Str("id", id).Msg("memqdb: get redistribute task task group ID")
+func (q *MemQDB) GetRedistributeTaskTaskGroupId(ctx context.Context, id string) (string, error) {
+	spqrlog.FromContext(ctx).Debug().Str("id", id).Msg("memqdb: get redistribute task task group ID")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 
@@ -1630,8 +1628,8 @@ func (q *MemQDB) WriteTaskGroupStatus(_ context.Context, id string, status *Task
 	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.TaskGroupIDToStatus, id, status))
 }
 
-func (q *MemQDB) GetTaskGroupStatus(_ context.Context, id string) (*TaskGroupStatus, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) GetTaskGroupStatus(ctx context.Context, id string) (*TaskGroupStatus, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("task group ID", id).
 		Msg("memqdb: get task group status")
 	q.mu.RLock()
@@ -1641,8 +1639,8 @@ func (q *MemQDB) GetTaskGroupStatus(_ context.Context, id string) (*TaskGroupSta
 	return status, nil
 }
 
-func (q *MemQDB) GetAllTaskGroupStatuses(_ context.Context) (map[string]*TaskGroupStatus, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) GetAllTaskGroupStatuses(ctx context.Context) (map[string]*TaskGroupStatus, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Msg("memqdb: get task groups statuses")
 	q.mu.RLock()
 	defer q.mu.RUnlock()
@@ -1662,8 +1660,8 @@ func (q *MemQDB) createSequenceQdbStatements(seqName string, initialValue int64)
 	}, nil
 }
 
-func (q *MemQDB) CreateSequence(_ context.Context, seqName string, initialValue int64) ([]QdbStatement, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) CreateSequence(ctx context.Context, seqName string, initialValue int64) ([]QdbStatement, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("sequence", seqName).Msg("memqdb: alter sequence attach")
 	return q.createSequenceQdbStatements(seqName, initialValue)
 }
@@ -1675,8 +1673,8 @@ func (q *MemQDB) CheckSequence(_ context.Context, seqName string) (bool, error) 
 	return ok, nil
 }
 
-func (q *MemQDB) AlterSequenceAttach(_ context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
+	spqrlog.FromContext(ctx).Debug().
 		Str("sequence", seqName).
 		Str("relation", relationFQN.RelationName).
 		Str("column", colName).Msg("memqdb: alter sequence attach")
@@ -1690,8 +1688,8 @@ func (q *MemQDB) AlterSequenceAttach(_ context.Context, seqName string, relation
 	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.ColumnSequence, key, seqName))
 }
 
-func (q *MemQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) error {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) AlterSequenceDetachRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
+	spqrlog.FromContext(ctx).Debug().
 		Str("relation", relationFQN.RelationName).
 		Msg("memqdb: detach relation from sequence")
 
@@ -1737,8 +1735,8 @@ func (q *MemQDB) DropSequence(_ context.Context, seqName string, force bool) err
 		NewDeleteCommand(q.State.SequenceToValues, seqName))
 }
 
-func (q *MemQDB) GetRelationSequence(_ context.Context, relationFQN *rfqn.RelationFQN) (map[string]string, error) {
-	spqrlog.Zero.Debug().
+func (q *MemQDB) GetRelationSequence(ctx context.Context, relationFQN *rfqn.RelationFQN) (map[string]string, error) {
+	spqrlog.FromContext(ctx).Debug().
 		Str("relation", relationFQN.RelationName).
 		Interface("mapping", q.State.ColumnSequence).Msg("memqdb: get relation sequence")
 
@@ -1764,10 +1762,10 @@ func (q *MemQDB) ListSequences(_ context.Context) ([]string, error) {
 	return seqNames, nil
 }
 
-func (q *MemQDB) NextRange(_ context.Context, seqName string, rangeSize uint64) (*SequenceIdRange, error) {
+func (q *MemQDB) NextRange(ctx context.Context, seqName string, rangeSize uint64) (*SequenceIdRange, error) {
 	q.SequenceLock.Lock()
 	defer q.SequenceLock.Unlock()
-	spqrlog.Zero.Debug().
+	spqrlog.FromContext(ctx).Debug().
 		Str("sequence", seqName).
 		Msg("memqdb: get next value for sequence")
 
@@ -1786,10 +1784,10 @@ func (q *MemQDB) NextRange(_ context.Context, seqName string, rangeSize uint64) 
 
 }
 
-func (q *MemQDB) CurrVal(_ context.Context, seqName string) (int64, error) {
+func (q *MemQDB) CurrVal(ctx context.Context, seqName string) (int64, error) {
 	q.SequenceLock.Lock()
 	defer q.SequenceLock.Unlock()
-	spqrlog.Zero.Debug().
+	spqrlog.FromContext(ctx).Debug().
 		Str("sequence", seqName).
 		Msg("memqdb: get next value for sequence")
 
@@ -1929,8 +1927,8 @@ func checkMemqdbCondition(cond QdbCondition, ext memqdbExtension) (memqdbConditi
 	}
 }
 
-func (q *MemQDB) ExecNoTransaction(_ context.Context, operations []QdbStatement) error {
-	spqrlog.Zero.Debug().Msg("memqdb: exec chunk commands without transaction")
+func (q *MemQDB) ExecNoTransaction(ctx context.Context, operations []QdbStatement) error {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: exec chunk commands without transaction")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if memOperations, conditions, err := q.packMemqdbCommands(operations); err != nil {
@@ -1940,8 +1938,8 @@ func (q *MemQDB) ExecNoTransaction(_ context.Context, operations []QdbStatement)
 	}
 }
 
-func (q *MemQDB) CommitTransaction(_ context.Context, transaction *QdbTransaction) error {
-	spqrlog.Zero.Debug().Msg("memqdb: exec transaction")
+func (q *MemQDB) CommitTransaction(ctx context.Context, transaction *QdbTransaction) error {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: exec transaction")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -1961,8 +1959,8 @@ func (q *MemQDB) CommitTransaction(_ context.Context, transaction *QdbTransactio
 	return ExecuteCommandsWithConditions(q.DumpState, conditions, memOperations...)
 }
 
-func (q *MemQDB) BeginTransaction(_ context.Context, transaction *QdbTransaction) error {
-	spqrlog.Zero.Debug().Msg("memqdb: begin transaction")
+func (q *MemQDB) BeginTransaction(ctx context.Context, transaction *QdbTransaction) error {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: begin transaction")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if transaction == nil {
@@ -1973,8 +1971,8 @@ func (q *MemQDB) BeginTransaction(_ context.Context, transaction *QdbTransaction
 }
 
 // ChangeTxStatus implements DCStateKeeper.
-func (q *MemQDB) ChangeTxStatus(_ context.Context, id string, state, _ TwoPhaseTxState) error {
-	spqrlog.Zero.Debug().Msg("memqdb: ChangeTxStatus")
+func (q *MemQDB) ChangeTxStatus(ctx context.Context, id string, state, _ TwoPhaseTxState) error {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: ChangeTxStatus")
 	n := time.Now()
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -2016,8 +2014,8 @@ func (q *MemQDB) AcquireTxOwnership(_ context.Context, id string, create bool, _
 	return true, nil
 }
 
-func (q *MemQDB) ReleaseTxOwnership(_ context.Context, gid string) error {
-	spqrlog.Zero.Debug().Str("gid", gid).Msg("memqdb: ReleaseTxOwnership")
+func (q *MemQDB) ReleaseTxOwnership(ctx context.Context, gid string) error {
+	spqrlog.FromContext(ctx).Debug().Str("gid", gid).Msg("memqdb: ReleaseTxOwnership")
 	n := time.Now()
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -2031,8 +2029,8 @@ func (q *MemQDB) ReleaseTxOwnership(_ context.Context, gid string) error {
 
 // RecordTwoPhaseMembers implements DCStateKeeper.
 // XXX: check that all members are valid spqr shards
-func (q *MemQDB) RecordTwoPhaseMembers(_ context.Context, id string, shards []string) error {
-	spqrlog.Zero.Debug().Msg("memqdb: RecordTwoPhaseMembers")
+func (q *MemQDB) RecordTwoPhaseMembers(ctx context.Context, id string, shards []string) error {
+	spqrlog.FromContext(ctx).Debug().Msg("memqdb: RecordTwoPhaseMembers")
 	n := time.Now()
 	q.mu.Lock()
 	defer q.mu.Unlock()

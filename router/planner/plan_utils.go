@@ -121,7 +121,7 @@ func PlanUtility(ctx context.Context, rm *rmeta.RoutingMetadataContext, stmt lyx
 
 		/* TODO: do we need this? */
 		p.RunF = func(serv server.Server) error {
-			spqrlog.Zero.Debug().Msg("run bottom-level insert slice")
+			spqrlog.ForClient(rm.SPH).Debug().Msg("run bottom-level insert slice")
 			for _, sh := range serv.Datashards() {
 				var errmsg *pgproto3.ErrorResponse
 			shLoop:
@@ -249,7 +249,7 @@ func PlanUtility(ctx context.Context, rm *rmeta.RoutingMetadataContext, stmt lyx
 
 		/* TODO: do we need this? */
 		p.RunF = func(serv server.Server) error {
-			spqrlog.Zero.Debug().Msg("run bottom-level drop table slice")
+			spqrlog.ForClient(rm.SPH).Debug().Msg("run bottom-level drop table slice")
 			for _, sh := range serv.Datashards() {
 				var errmsg *pgproto3.ErrorResponse
 			shLoop:
@@ -392,10 +392,10 @@ func PlanUtility(ctx context.Context, rm *rmeta.RoutingMetadataContext, stmt lyx
 }
 
 func ProcessInsertFromSelectOffsets(
-	_ context.Context, stmt *lyx.Insert, _ *rmeta.RoutingMetadataContext) (map[string]int, *rfqn.RelationFQN, error) {
+	ctx context.Context, stmt *lyx.Insert, _ *rmeta.RoutingMetadataContext) (map[string]int, *rfqn.RelationFQN, error) {
 	insertCols := stmt.Columns
 
-	spqrlog.Zero.Debug().
+	spqrlog.FromContext(ctx).Debug().
 		Strs("insert columns", insertCols).
 		Msg("deparsed insert statement columns")
 
@@ -404,7 +404,7 @@ func ProcessInsertFromSelectOffsets(
 	switch q := stmt.TableRef.(type) {
 	case *lyx.RangeVar:
 
-		spqrlog.Zero.Debug().
+		spqrlog.FromContext(ctx).Debug().
 			Str("relname", q.RelationName).
 			Str("schemaname", q.SchemaName).
 			Msg("deparsed insert statement table ref")
@@ -467,7 +467,7 @@ func CheckRelationIsRoutable(ctx context.Context, mgr meta.EntityMgr, node *lyx.
 			return err
 		}
 		for _, is := range iis {
-			spqrlog.Zero.Debug().Str("name", is.RelationName.String()).Msg("check index")
+			spqrlog.FromContext(ctx).Debug().Str("name", is.RelationName.String()).Msg("check index")
 			if is.ID == relname.String() {
 				/* this is an index table */
 

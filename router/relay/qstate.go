@@ -668,7 +668,7 @@ func (rst *RelayStateImpl) processSpqrHint(_ context.Context,
 					continue
 				}
 
-				_, err := rst.QueryRouter().Mgr().GetDistribution(context.TODO(), hintVal)
+				_, err := rst.QueryRouter().Mgr().GetDistribution(spqrlog.WithClient(context.TODO(), rst.Cl), hintVal)
 				if err != nil {
 					return fmt.Errorf("SPQR invalid distribution '%s' for hint %s", hintVal, hintName)
 				}

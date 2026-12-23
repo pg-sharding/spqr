@@ -350,7 +350,7 @@ func (rm *RoutingMetadataContext) ResolveRelationByAlias(alias, colname string) 
 
 // TODO : unit tests
 func (rm *RoutingMetadataContext) DeparseKeyWithRangesInternal(_ context.Context, key []any, krs []*kr.KeyRange) (kr.ShardKey, error) {
-	spqrlog.Zero.Debug().
+	spqrlog.ForClient(rm.SPH).Debug().
 		Interface("key", key[0]).
 		Int("key-ranges-count", len(krs)).
 		Msg("checking key with key ranges")
@@ -382,13 +382,14 @@ func (rm *RoutingMetadataContext) DeparseKeyWithRangesInternal(_ context.Context
 			}
 
 		} else {
+			spqrlog.ForClient(rm.SPH).Debug().Str("key-range", matchedKeyRange.ID).Msg("memqdb: sharing key with key")
 			if err := rm.Mgr.ShareKeyRange(matchedKeyRange.ID); err != nil {
 				return kr.ShardKey{}, err
 			}
 		}
 		return kr.ShardKey{Name: matchedKeyRange.ShardID}, nil
 	}
-	spqrlog.Zero.Debug().Msg("failed to match key with ranges")
+	spqrlog.ForClient(rm.SPH).Debug().Msg("failed to match key with ranges")
 
 	return kr.ShardKey{}, fmt.Errorf("failed to match key with ranges")
 }
@@ -505,7 +506,7 @@ func (rm *RoutingMetadataContext) ResolveRouteHint(ctx context.Context) (plan.Pl
 	}
 	val := shardingGuc.Get(rm.SPH)
 	if val != "" {
-		spqrlog.Zero.Debug().Str("sharding key", val).Msg("checking hint key")
+		spqrlog.ForClient(rm.SPH).Debug().Str("sharding key", val).Msg("checking hint key")
 
 		dsId := rm.SPH.Distribution()
 		if dsId == "" {
@@ -580,7 +581,7 @@ func (rm *RoutingMetadataContext) resolveBoundKeyShard(
 func (rm *RoutingMetadataContext) GetDistributionKeyOffsetType(resolvedRelation *rfqn.RelationFQN, colname string) (int, string) {
 	/* do not process non-distributed relations or columns not from relation distribution key */
 
-	ds, err := rm.GetRelationDistribution(context.TODO(), resolvedRelation)
+	ds, err := rm.GetRelationDistribution(spqrlog.WithClient(context.TODO(), rm.SPH), resolvedRelation)
 	if err != nil {
 		return -1, ""
 	} else if ds.Id == distributions.REPLICATED {
