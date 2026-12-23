@@ -1,6 +1,9 @@
 package config
 
-import "sync/atomic"
+import (
+	"fmt"
+	"sync/atomic"
+)
 
 var cfgRoles atomic.Pointer[Roles]
 
@@ -31,16 +34,30 @@ type TableGroup struct {
 	Admins  []string `json:"admins" toml:"admins" yaml:"admins"`
 }
 
-// LoadRolesCfg loads the ACLs configuration from the specified file path.
-//
-// Parameters:
-//   - cfgPath (string): The path of the configuration file.
-//
-// Returns:
-//   - string: JSON-formatted config
-//   - error: An error if any occurred during the loading process.
-func LoadRolesCfg(cfgPath string) (string, error) {
-	return loadRegistered(cfgPath, &cfgRoles, nil)
+func LoadRouterRolesCfg() error {
+	return loadDependentRegistered(&cfgRouter, &cfgRoles, func(c *Router) (*Roles, error) {
+		return readRolesConfig(c.EnableRoleSystem, c.RolesFile)
+	})
+}
+
+func LoadCoordinatorRolesCfg() error {
+	return loadDependentRegistered(&cfgCoordinator, &cfgRoles, func(c *Coordinator) (*Roles, error) {
+		return readRolesConfig(c.EnableRoleSystem, c.RolesFile)
+	})
+}
+
+func readRolesConfig(enabled bool, path string) (*Roles, error) {
+	roles := new(Roles)
+	if !enabled {
+		return roles, nil
+	}
+	if path == "" {
+		return nil, fmt.Errorf("role system enabled but roles_file is empty")
+	}
+	if err := readConfig(path, roles); err != nil {
+		return nil, fmt.Errorf("load roles file %q: %w", path, err)
+	}
+	return roles, nil
 }
 
 // RolesConfig returns a pointer to the ACLs configuration.

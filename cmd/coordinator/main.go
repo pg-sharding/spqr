@@ -62,36 +62,14 @@ func loadCoordinatorConfig(cmd *cobra.Command) error {
 	return nil
 }
 
-func loadRolesConfig() error {
-	if !config.CoordinatorConfig().EnableRoleSystem {
-		return nil
-	}
-	if config.CoordinatorConfig().RolesFile == "" {
-		return fmt.Errorf("role system enabled but no roles file specified, see `enable_role_system` and `roles_file` in config")
-	}
-	rolesCfgStr, err := config.LoadRolesCfg(config.CoordinatorConfig().RolesFile)
-	if err != nil {
-		return err
-	}
-	log.Println("Running roles config:", rolesCfgStr)
-	return nil
-}
-
 func reloadLogger() error {
 	cfg := config.CoordinatorConfig()
 	return spqrlog.TryReloadLogger(cfg.LogFileName, cfg.LogLevel, false, cfg.PrettyLogging, config.LoggerConfig().DiodeSize, config.LoggerConfig().PollInterval)
 }
 
 func reloadConfig(coordinator *coord.ClusteredCoordinator) error {
-	prev := config.CoordinatorConfig()
 	if err := config.RereadAllConfigs(); err != nil {
 		return err
-	}
-	cfg := config.CoordinatorConfig()
-	if !prev.EnableRoleSystem || prev.RolesFile != cfg.RolesFile {
-		if err := loadRolesConfig(); err != nil {
-			return err
-		}
 	}
 	return errors.Join(reloadLogger(), coordinator.Reload())
 }
@@ -110,7 +88,7 @@ var rootCmd = &cobra.Command{
 		if err := loadCoordinatorConfig(cmd); err != nil {
 			return err
 		}
-		if err := loadRolesConfig(); err != nil {
+		if err := config.LoadCoordinatorRolesCfg(); err != nil {
 			return err
 		}
 		if config.CoordinatorConfig().ShardDataCfg != "" {

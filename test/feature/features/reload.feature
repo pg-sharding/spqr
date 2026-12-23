@@ -268,3 +268,52 @@ Feature: Config reloading works
     """
     []
     """
+
+  @pure_pg
+  Scenario: Reload selects the roles file from the new router config
+    Given cluster environment is
+    """
+    ROUTER_CONFIG=/spqr/test/feature/conf/router.yaml
+    """
+    Given cluster is up and running
+    When I write file "/tmp/reload-roles.yaml" on host "router"
+    """
+    table_groups:
+      - id: original
+        admins: [regress]
+    """
+    And I replace "(?m)^log_level: debug$" in router configuration on host "router"
+    """
+    log_level: debug
+    enable_role_system: true
+    roles_file: /tmp/reload-roles.yaml
+    """
+    And I reload configuration on host "router"
+    And I run command on host "router"
+    """
+    mv /tmp/reload-roles.yaml /tmp/reload-new-roles.yaml
+    """
+    Then command return code should be "0"
+    When I replace "(?m)^roles_file: /tmp/reload-roles.yaml$" in router configuration on host "router"
+    """
+    roles_file: /tmp/reload-new-roles.yaml
+    """
+    And I reload configuration on host "router"
+    And I run command on host "router"
+    """
+    rm /tmp/reload-new-roles.yaml
+    """
+    Then command return code should be "0"
+    When I replace "(?m)^enable_role_system: true$" in router configuration on host "router"
+    """
+    enable_role_system: false
+    """
+    And I reload configuration on host "router"
+    And I run SQL on host "router-admin"
+    """
+    SHOW file_settings WHERE name = '.EnableRoleSystem';
+    """
+    Then SQL result should match json_exactly
+    """
+    [{"name": ".EnableRoleSystem", "setting": "false", "applied": "true"}]
+    """

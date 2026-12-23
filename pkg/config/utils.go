@@ -18,10 +18,10 @@ import (
 )
 
 type loadedConfig struct {
-	path    string
-	current func() Config
-	reload  func() (Config, error)
-	store   func(Config)
+	current         func() Config
+	reload          func() (Config, error)
+	reloadDependent func(map[any]Config) (Config, error)
+	store           func(Config)
 }
 
 var (
@@ -160,13 +160,12 @@ func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[
 	defer mu.Unlock()
 	dst.Store(cfg)
 	loadedConfigs[dst] = loadedConfig{
-		path:    path,
 		current: func() Config { return P(dst.Load()) },
 		store:   func(c Config) { dst.Store(c.(P)) },
 		reload: func() (Config, error) {
 			next := new(T)
 			if err := read(dst.Load(), next); err != nil {
-				return nil, err
+				return nil, fmt.Errorf("reload %s: %w", path, err)
 			}
 			return P(next), nil
 		},
@@ -174,16 +173,39 @@ func loadRegistered[T any, P configPointer[T]](path string, dst *atomic.Pointer[
 	return string(configBytes), nil
 }
 
+func loadDependentRegistered[S any, SP configPointer[S], T any, TP configPointer[T]](
+	src *atomic.Pointer[S], dst *atomic.Pointer[T], read func(*S) (*T, error),
+) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if loadedConfigs[src].reload == nil || any(src) == any(dst) {
+		return fmt.Errorf("dependent config requires a distinct registered main config")
+	}
+	cfg, err := read(src.Load())
+	if err != nil {
+		return err
+	}
+	dst.Store(cfg)
+	loadedConfigs[dst] = loadedConfig{
+		current: func() Config { return TP(dst.Load()) },
+		store:   func(c Config) { dst.Store(c.(TP)) },
+		reloadDependent: func(pending map[any]Config) (Config, error) {
+			next, err := read(pending[src].(SP))
+			if err != nil {
+				return nil, err
+			}
+			return TP(next), nil
+		},
+	}
+	return nil
+}
+
 func RereadAllConfigs() error {
 	mu.Lock()
 	defer mu.Unlock()
-	pending := make(map[any]Config, len(loadedConfigs))
-	for dst, entry := range loadedConfigs {
-		cfg, err := entry.reload()
-		if err != nil {
-			return fmt.Errorf("reload %s: %w", entry.path, err)
-		}
-		pending[dst] = cfg
+	pending, err := stageConfigs()
+	if err != nil {
+		return err
 	}
 	for dst, cfg := range pending {
 		loadedConfigs[dst].store(cfg)
@@ -191,17 +213,41 @@ func RereadAllConfigs() error {
 	return nil
 }
 
-func ConfigChanges() ([]ConfigFieldState, error) {
-	mu.RLock()
-	defer mu.RUnlock()
-	changes := make([]ConfigFieldState, 0)
-
-	for _, d := range loadedConfigs {
-		c, err := d.reload()
+func stageConfigs() (map[any]Config, error) {
+	pending := make(map[any]Config, len(loadedConfigs))
+	for dst, entry := range loadedConfigs {
+		if entry.reload == nil {
+			continue
+		}
+		cfg, err := entry.reload()
 		if err != nil {
 			return nil, err
 		}
-		cfgChanges, err := CompareConfigs(d.current(), c)
+		pending[dst] = cfg
+	}
+	for dst, entry := range loadedConfigs {
+		if entry.reloadDependent == nil {
+			continue
+		}
+		cfg, err := entry.reloadDependent(pending)
+		if err != nil {
+			return nil, err
+		}
+		pending[dst] = cfg
+	}
+	return pending, nil
+}
+
+func ConfigChanges() ([]ConfigFieldState, error) {
+	mu.RLock()
+	defer mu.RUnlock()
+	pending, err := stageConfigs()
+	if err != nil {
+		return nil, err
+	}
+	changes := make([]ConfigFieldState, 0)
+	for dst, c := range pending {
+		cfgChanges, err := CompareConfigs(loadedConfigs[dst].current(), c)
 		if err != nil {
 			return nil, err
 		}

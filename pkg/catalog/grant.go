@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/pg-sharding/spqr/pkg/config"
 )
@@ -12,8 +13,14 @@ const (
 	RoleAdmin  = "admin"
 )
 
-// GC is a singleton object of GrantChecker.
-var GC GrantChecker = &FakeChecker{}
+var grantsChecker atomic.Pointer[GrantChecker]
+
+func CurrentGrantChecker() GrantChecker {
+	if checker := grantsChecker.Load(); checker != nil {
+		return *checker
+	}
+	return &FakeChecker{}
+}
 
 // Reload reloads the grants checker.
 //
@@ -24,12 +31,12 @@ var GC GrantChecker = &FakeChecker{}
 // Returns:
 //   - error: An error if any occurred during the reload process.
 func Reload(enableRoleSystem bool, tableGroups []config.TableGroup) error {
-	grantsChecker, err := NewGrantsChecker(enableRoleSystem, tableGroups)
+	checker, err := NewGrantsChecker(enableRoleSystem, tableGroups)
 	if err != nil {
 		return err
 	}
 
-	GC = grantsChecker
+	grantsChecker.Store(&checker)
 	return nil
 }
 

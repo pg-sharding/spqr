@@ -175,15 +175,8 @@ var runCmd = &cobra.Command{
 
 		topology.InitShardMapping(topology.DataShardMapFromConfig(config.RouterConfig().ShardMapping))
 
-		if config.RouterConfig().EnableRoleSystem {
-			if config.RouterConfig().RolesFile == "" {
-				return fmt.Errorf("role system enabled but no roles file specified, see `enable_role_system` and `roles_file` in config")
-			}
-			rolesCfgStr, err := config.LoadRolesCfg(config.RouterConfig().RolesFile)
-			if err != nil {
-				return err
-			}
-			log.Println("Running roles config:", rolesCfgStr)
+		if err := config.LoadRouterRolesCfg(); err != nil {
+			return err
 		}
 
 		lcfgStr, err := config.LoadLoggerCfg(lcfgPath)
