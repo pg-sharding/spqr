@@ -50,94 +50,6 @@ func TestTranEntityDelBefore(t *testing.T) {
 	is.Equal(expectedDeleted, list.DeletedItems())
 }
 
-func TestTranGetDistribution(t *testing.T) {
-	is := assert.New(t)
-
-	t.Run("test with save changes", func(_ *testing.T) {
-		ctx := context.Background()
-		memqdb, err := prepareDB(ctx)
-		assert.NoError(t, err)
-		mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
-		ds0 := distributions.NewDistribution("ds0", []string{"integer"})
-		statements, err := mngr.CreateDistribution(ctx, ds0)
-		is.NoError(err)
-		err = memqdb.ExecNoTransaction(ctx, statements)
-		is.NoError(err)
-
-		tranMngr := meta.NewTranEntityManager(mngr)
-
-		ds1 := distributions.NewDistribution("ds1", []string{"integer"})
-		ds2 := distributions.NewDistribution("ds2", []string{"integer"})
-		err = tranMngr.CreateDistribution(ctx, ds1)
-		is.NoError(err)
-		//NO COMMIT QDB!!!
-		err = tranMngr.CreateDistribution(ctx, ds2)
-		is.NoError(err)
-		//NO COMMIT QDB!!!
-
-		//check List
-		actualList, err := tranMngr.ListDistributions(ctx)
-		is.NoError(err)
-		is.Len(actualList, 3)
-		is.Equal(map[string]*distributions.Distribution{"ds1": ds1, "ds2": ds2, "ds0": ds0},
-			map[string]*distributions.Distribution{
-				actualList[0].Id: actualList[0], actualList[1].Id: actualList[1], actualList[2].Id: actualList[2]})
-
-		//check Get
-		actual1, err := tranMngr.GetDistribution(ctx, "ds1")
-		is.NoError(err)
-		is.Equal(ds1, actual1)
-		actual0, err := tranMngr.GetDistribution(ctx, "ds0")
-		is.NoError(err)
-		is.Equal(ds0, actual0)
-		_, err = tranMngr.GetDistribution(ctx, "ds-1")
-		is.EqualError(err, "distribution \"ds-1\" not found")
-	})
-
-	t.Run("test with delete changes", func(_ *testing.T) {
-		ctx := context.Background()
-		memqdb, err := prepareDB(ctx)
-		assert.NoError(t, err)
-		mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
-		ds0 := distributions.NewDistribution("ds0", []string{"integer"})
-		statements, err := mngr.CreateDistribution(ctx, ds0)
-		is.NoError(err)
-		err = memqdb.ExecNoTransaction(ctx, statements)
-		is.NoError(err)
-
-		tranMngr := meta.NewTranEntityManager(mngr)
-
-		ds1 := distributions.NewDistribution("ds1", []string{"integer"})
-		ds2 := distributions.NewDistribution("ds2", []string{"integer"})
-		err = tranMngr.CreateDistribution(ctx, ds1)
-		is.NoError(err)
-		//NO COMMIT QDB!!!
-		err = tranMngr.CreateDistribution(ctx, ds2)
-		is.NoError(err)
-		//NO COMMIT QDB!!!
-		err = tranMngr.DropDistribution(ctx, "ds2")
-		is.NoError(err)
-		//NO COMMIT QDB!!!
-		err = tranMngr.DropDistribution(ctx, "ds0")
-		is.NoError(err)
-		//NO COMMIT QDB!!!
-
-		//check List
-		actualList, err := tranMngr.ListDistributions(ctx)
-		is.NoError(err)
-		is.Equal([]*distributions.Distribution{ds1}, actualList)
-
-		//check Get
-		_, err = tranMngr.GetDistribution(ctx, "ds2")
-		is.EqualError(err, "distribution \"ds2\" not found")
-		_, err = tranMngr.GetDistribution(ctx, "ds0")
-		is.EqualError(err, "distribution \"ds0\" not found")
-
-		actualQdb, err := mngr.GetDistribution(ctx, "ds0")
-		is.NoError(err)
-		is.Equal(ds0, actualQdb)
-	})
-}
 func TestTranGetKeyRange(t *testing.T) {
 	is := assert.New(t)
 
@@ -198,16 +110,13 @@ func TestTranGetKeyRange(t *testing.T) {
 func TestTranState(t *testing.T) {
 	t.Run("setTransaction happy path", func(_ *testing.T) {
 		is := assert.New(t)
-		distribution := &proto.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"integer"},
-		}
+		seqName := "something"
 		transactionId1, err := uuid.Parse("6ca41a0b-8446-4098-abcf-d9802bea3447")
 		is.NoError(err)
 		chunk := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: seqName,
 				},
 			},
 		},
@@ -224,18 +133,14 @@ func TestTranState(t *testing.T) {
 	})
 	t.Run("setTransaction tran over tran fails", func(_ *testing.T) {
 		is := assert.New(t)
-		distribution := &proto.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"integer"},
-		}
 		transactionId1, err := uuid.Parse("6ca41a0b-8446-4098-abcf-d9802bea3447")
 		is.NoError(err)
 		transactionId2, err := uuid.Parse("7ca41a0b-8446-4098-abcf-d9802bea3447")
 		is.NoError(err)
 		chunk := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq1",
 				},
 			},
 		},
@@ -258,16 +163,12 @@ func TestTranState(t *testing.T) {
 	})
 	t.Run("setTransaction tran over chunk fails", func(_ *testing.T) {
 		is := assert.New(t)
-		distribution := &proto.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"integer"},
-		}
 		transactionId2, err := uuid.Parse("7ca41a0b-8446-4098-abcf-d9802bea3447")
 		is.NoError(err)
 		chunk := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq1",
 				},
 			},
 		},
@@ -281,8 +182,8 @@ func TestTranState(t *testing.T) {
 		state := meta.NewTransactionState()
 		err = state.Append([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq1",
 				},
 			},
 		})
@@ -292,16 +193,12 @@ func TestTranState(t *testing.T) {
 	})
 	t.Run("append chunk for tran success", func(_ *testing.T) {
 		is := assert.New(t)
-		distribution := &proto.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"integer"},
-		}
 		transactionId2, err := uuid.Parse("7ca41a0b-8446-4098-abcf-d9802bea3447")
 		is.NoError(err)
 		chunk := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq1",
 				},
 			},
 		},
@@ -319,8 +216,8 @@ func TestTranState(t *testing.T) {
 
 		err = state.Append([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq2",
 				},
 			},
 		})
@@ -330,21 +227,19 @@ func TestTranState(t *testing.T) {
 
 	t.Run("append chunk for chunk success", func(_ *testing.T) {
 		is := assert.New(t)
-		distribution1 := &proto.Distribution{Id: "ds1", ColumnTypes: []string{"integer"}}
-		distribution2 := &proto.Distribution{Id: "ds2", ColumnTypes: []string{"integer"}}
 
 		chunk1 := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution1},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq1",
 				},
 			},
 		},
 		)
 		chunk2 := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution2},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq2",
 				},
 			},
 		},
@@ -358,13 +253,13 @@ func TestTranState(t *testing.T) {
 		is.NoError(err)
 		expected := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution1},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq1",
 				},
 			},
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution2},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: "seq2",
 				},
 			},
 		},
@@ -380,8 +275,8 @@ func TestTranState(t *testing.T) {
 		mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 		tranMngr := meta.NewTranEntityManager(mngr)
 
-		ds1 := distributions.NewDistribution("new_ds", []string{"integer"})
-		err = tranMngr.CreateDistribution(ctx, ds1)
+		ds1 := "seq1"
+		err = tranMngr.CreateSequence(ctx, ds1, 1)
 		is.NoError(err)
 		err = tranMngr.ExecNoTran(ctx)
 		is.NoError(err)
@@ -397,8 +292,7 @@ func TestTranState(t *testing.T) {
 		tranMngr := meta.NewTranEntityManager(mngr)
 		err = tranMngr.BeginTran(ctx)
 		is.NoError(err)
-		ds1 := distributions.NewDistribution("new_ds", []string{"integer"})
-		err = tranMngr.CreateDistribution(ctx, ds1)
+		err = tranMngr.CreateSequence(ctx, "seq1", 1)
 		is.NoError(err)
 		err = tranMngr.CommitTran(ctx)
 		is.NoError(err)

@@ -118,20 +118,6 @@ func (t *TranEntityManager) CommitTran(ctx context.Context) error {
 	return fmt.Errorf("can't double transaction")
 }
 
-// CreateDistribution implements [EntityMgr].
-func (t *TranEntityManager) CreateDistribution(_ context.Context, ds *distributions.Distribution) error {
-	commands := []*proto.MetaTransactionGossipCommand{
-		{CreateDistribution: &proto.CreateDistributionGossip{
-			Distributions: []*proto.Distribution{distributions.DistributionToProto(ds)},
-		}},
-	}
-	if err := t.state.Append(commands); err != nil {
-		return err
-	}
-	t.distributions.Save(ds.Id, ds)
-	return nil
-}
-
 func (t *TranEntityManager) DropKeyRange(_ context.Context, idKeyRange string) error {
 	commands := []*proto.MetaTransactionGossipCommand{
 		{DropKeyRange: &proto.DropKeyRangeGossip{
