@@ -32,7 +32,7 @@ type shardHostPool struct {
 	host string
 	az   string
 
-	discardCount int64
+	discardCount atomic.Int64
 	acquireCount int64
 	reuseCount   int64
 
@@ -101,7 +101,7 @@ func (h *shardHostPool) View() Statistics {
 		UsedConnections:   int64(len(h.active)),
 		IdleConnections:   int64(len(h.pool)),
 		QueueResidualSize: int64(len(h.queue)),
-		DiscardCount:      h.discardCount,
+		DiscardCount:      h.discardCount.Load(),
 		AcquireCount:      h.acquireCount,
 		ReuseCount:        h.reuseCount,
 	}
@@ -250,7 +250,7 @@ func (h *shardHostPool) Discard(sh shard.ShardHostInstance) error {
 		Int64("sync count", sh.Sync()).
 		Msg("discard connection to hostname from pool")
 
-	h.discardCount++
+	h.discardCount.Add(1)
 
 	/* do not hold mutex while cleanup server connection */
 	err := sh.Close()
