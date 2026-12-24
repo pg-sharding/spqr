@@ -1682,8 +1682,7 @@ func (q *MemQDB) AlterSequenceAttach(_ context.Context, seqName string, relation
 
 	key := fmt.Sprintf("%s_%s", relationFQN, colName)
 	return []QdbStatement{
-		NewQdbStatementExt(CmdPut, key, seqName, MapColumnSequence).
-			WithCondition(ConditionKeyAbsent, key, "", fmt.Sprintf("column sequence \"%s\"", key)),
+		NewQdbStatementExt(CmdPut, key, seqName, MapColumnSequence),
 		NewQdbStatementExt(CmdNoop, "", "", MapSequences).
 			WithCondition(ConditionKeyPresent, seqName, "", fmt.Sprintf("sequence \"%s\"", seqName)),
 	}, nil
