@@ -304,7 +304,7 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
     
 (1 row)
 
-INSERT INTO r_p(i, id) VALUES ('a', 1), ('b', 1);
+INSERT INTO r_p(i, id) VALUES ('a', -1), ('b', -4);
 NOTICE: auto-linearize query dispatch because of hazard upsert
 NOTICE: start implicit transaction because of multishard modify plan
 NOTICE: dispatch prefetching results from shard sh1
@@ -314,7 +314,7 @@ SELECT max(id) FROM r_p;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  max 
 -----
-   1
+  -1
 (1 row)
 
 INSERT INTO r_p(i, id) VALUES ('c', 2), ('b', 14);
@@ -406,13 +406,13 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  2026-12-20 14:30:00
 (1 row)
 
-INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('2026-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
+INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('0001-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
 NOTICE: send query to shard(s) : sh4
 SELECT min(t) FROM r_ppp;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
          min         
 ---------------------
- 2026-12-20 14:30:00
+ 0001-12-21 14:30:00
 (1 row)
 
 TRUNCATE r_ppp;
@@ -422,6 +422,15 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  max 
 -----
  
+(1 row)
+
+INSERT INTO r_ppp(i, t) VALUES ('z', TO_TIMESTAMP('0001-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
+NOTICE: send query to shard(s) : sh4
+SELECT max(t) FROM r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+         max         
+---------------------
+ 0001-12-24 14:30:00
 (1 row)
 
 INSERT INTO r_ppp(i, t) VALUES ('a', TO_TIMESTAMP('2026-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp), ('b', TO_TIMESTAMP('2026-12-20 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
@@ -472,13 +481,13 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  2026-12-20 14:30:00
 (1 row)
 
-INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('2026-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
+INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('0001-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
 NOTICE: send query to shard(s) : sh4
 SELECT min(t) FROM r_ppp;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
          min         
 ---------------------
- 2026-12-20 14:30:00
+ 0001-12-21 14:30:00
 (1 row)
 
 TRUNCATE r_ppp;
@@ -490,6 +499,15 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  
 (1 row)
 
+INSERT INTO r_ppp(i, t) VALUES ('z', TO_TIMESTAMP('0001-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
+NOTICE: send query to shard(s) : sh4
+SELECT max(t) FROM r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+         max          
+----------------------
+ 0001-12-24 14:30:00Z
+(1 row)
+
 INSERT INTO r_ppp(i, t) VALUES ('a', TO_TIMESTAMP('2026-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')), ('b', TO_TIMESTAMP('2026-12-20 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
 NOTICE: auto-linearize query dispatch because of hazard upsert
 NOTICE: start implicit transaction because of multishard modify plan
@@ -498,18 +516,18 @@ NOTICE: dispatch prefetching results from shard sh3
 NOTICE: send query to shard(s) : sh1,sh3
 SELECT max(t) FROM r_ppp;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
-         max         
----------------------
- 2026-12-24 14:30:00
+         max          
+----------------------
+ 2026-12-24 14:30:00Z
 (1 row)
 
 INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('2026-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
 NOTICE: send query to shard(s) : sh4
 SELECT max(t) FROM r_ppp;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
-         max         
----------------------
- 2026-12-24 14:30:00
+         max          
+----------------------
+ 2026-12-24 14:30:00Z
 (1 row)
 
 DROP TABLE r_ppp;

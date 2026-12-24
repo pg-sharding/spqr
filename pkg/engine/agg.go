@@ -184,13 +184,12 @@ func (s *MaxAggregate) Init(oid int) error {
 	switch oid {
 	case catalog.INT4OID, catalog.INT8OID: /* #no-spell-check-line */
 		s.internal = &MaxIntAggregate{}
-		return nil
 	case catalog.TIMESTAMPOID, catalog.TIMESTAMPTZOID: /* #no-spell-check-line */
 		s.internal = &MaxTimestampAggregate{}
-		return nil
 	default:
 		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "max result type %d is not supported", oid)
 	}
+	return s.internal.Init(oid)
 }
 
 /* XXX: we need a more flexible representation here to support new types */
@@ -213,8 +212,9 @@ func (s *MaxAggregate) Finalize() any {
 var _ AggregateState = &MaxAggregate{}
 
 type MaxTimestampAggregate struct {
-	oid    int
-	maxVal time.Time
+	oid         int
+	maxVal      time.Time
+	initialized bool
 }
 
 // Aggregate implements [MaxTypeAggregate].
@@ -228,6 +228,10 @@ func (m *MaxTimestampAggregate) Aggregate(value []byte) error {
 	for _, layout := range layouts {
 		t, err := time.Parse(layout, s)
 		if err == nil {
+			if !m.initialized {
+				m.initialized = true
+				m.maxVal = t
+			}
 			if t.After(m.maxVal) {
 				m.maxVal = t
 			}
@@ -264,8 +268,9 @@ func (m *MaxTimestampAggregate) iMaxAgg() {}
 var _ MaxTypeAggregate = &MaxTimestampAggregate{}
 
 type MaxIntAggregate struct {
-	oid      int
-	maxValue int64
+	oid         int
+	maxValue    int64
+	initialized bool
 }
 
 // Aggregate implements [MaxTypeAggregate].
@@ -277,6 +282,10 @@ func (m *MaxIntAggregate) Aggregate(v []byte) error {
 	n, err := strconv.ParseInt(string(v), 10, bitSize)
 	if err != nil {
 		return err
+	}
+	if !m.initialized {
+		m.initialized = true
+		m.maxValue = n
 	}
 	m.maxValue = max(m.maxValue, n)
 	return nil

@@ -69,7 +69,7 @@ SELECT NOT EXISTS(SELECT 1 FROM r_p WHERE id = 2);
 TRUNCATE r_p;
 
 SELECT max(id) FROM r_p;
-INSERT INTO r_p(i, id) VALUES ('a', 1), ('b', 1);
+INSERT INTO r_p(i, id) VALUES ('a', -1), ('b', -4);
 SELECT max(id) FROM r_p;
 INSERT INTO r_p(i, id) VALUES ('c', 2), ('b', 14);
 SELECT max(id) FROM r_p;
@@ -91,11 +91,13 @@ CREATE TABLE r_ppp(i TEXT, t TIMESTAMP WITHOUT TIME ZONE);
 SELECT min(t) FROM r_ppp;
 INSERT INTO r_ppp(i, t) VALUES ('a', TO_TIMESTAMP('2026-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp), ('b', TO_TIMESTAMP('2026-12-20 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
 SELECT min(t) FROM r_ppp;
-INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('2026-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
+INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('0001-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
 SELECT min(t) FROM r_ppp;
 
 TRUNCATE r_ppp;
 
+SELECT max(t) FROM r_ppp;
+INSERT INTO r_ppp(i, t) VALUES ('z', TO_TIMESTAMP('0001-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
 SELECT max(t) FROM r_ppp;
 INSERT INTO r_ppp(i, t) VALUES ('a', TO_TIMESTAMP('2026-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp), ('b', TO_TIMESTAMP('2026-12-20 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
 SELECT max(t) FROM r_ppp;
@@ -109,11 +111,13 @@ CREATE TABLE r_ppp(i TEXT, t TIMESTAMP WITH TIME ZONE);
 SELECT min(t) FROM r_ppp;
 INSERT INTO r_ppp(i, t) VALUES ('a', TO_TIMESTAMP('2026-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')), ('b', TO_TIMESTAMP('2026-12-20 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
 SELECT min(t) FROM r_ppp;
-INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('2026-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
+INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('0001-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
 SELECT min(t) FROM r_ppp;
 
 TRUNCATE r_ppp;
 
+SELECT max(t) FROM r_ppp;
+INSERT INTO r_ppp(i, t) VALUES ('z', TO_TIMESTAMP('0001-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
 SELECT max(t) FROM r_ppp;
 INSERT INTO r_ppp(i, t) VALUES ('a', TO_TIMESTAMP('2026-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')), ('b', TO_TIMESTAMP('2026-12-20 14:30:00', 'YYYY-MM-DD HH24:MI:SS'));
 SELECT max(t) FROM r_ppp;
