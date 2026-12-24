@@ -1281,32 +1281,23 @@ func (q *EtcdQDB) DropShard(ctx context.Context, id string) error {
 // ==============================================================================
 
 // CreateReferenceRelation implements XQDB.
-func (q *EtcdQDB) CreateReferenceRelation(ctx context.Context, r *ReferenceRelation) error {
+func (q *EtcdQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("tablename", r.TableName).
 		Msg("etcdqdb: create reference relation")
 
 	rrJson, err := json.Marshal(r)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	key := referenceRelationNodePath(&rfqn.RelationFQN{
 		RelationName: r.TableName,
 		SchemaName:   r.SchemaName,
 	})
-	resp, err := q.cli.Txn(ctx).If(clientv3util.KeyMissing(key)).Then(clientv3.OpPut(key, string(rrJson))).Commit()
-	if err != nil {
-		return err
-	}
-	if !resp.Succeeded {
-		return fmt.Errorf("reference relation %s already exists", r.TableName)
-	}
-
-	spqrlog.Zero.Trace().
-		Interface("response", resp).
-		Msg("etcdqdb: create reference relation response")
-
-	return nil
+	return []QdbStatement{
+		NewQdbStatement(CmdPut, key, string(rrJson)).
+			WithCondition(ConditionKeyAbsent, key, "", fmt.Sprintf("reference relation \"%s\"", r.TableName)),
+	}, nil
 }
 
 // GetReferenceRelation implements XQDB.
@@ -2768,15 +2759,11 @@ func (q *EtcdQDB) DeleteKeyRangeMove(ctx context.Context, moveId string, force b
 	return nil
 }
 
-func (q *EtcdQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
-
-	resp, err := q.cli.Put(ctx, columnSequenceMappingNodePath(relationFQN, colName), seqName)
-	spqrlog.Zero.Trace().
-		Str("column", colName).
-		Interface("response", resp).
-		Err(err).
-		Msg("etcdqdb: attach column to sequence")
-	return err
+func (q *EtcdQDB) AlterSequenceAttach(_ context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]QdbStatement, error) {
+	return []QdbStatement{
+		NewQdbStatement(CmdPut, columnSequenceMappingNodePath(relationFQN, colName), seqName).
+			WithCondition(ConditionKeyPresent, sequenceNodePath(seqName), "", fmt.Sprintf("sequence \"%s\"", seqName)),
+	}, nil
 }
 
 func (q *EtcdQDB) AlterSequenceDetachRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
