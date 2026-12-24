@@ -231,7 +231,8 @@ SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distri
  REPLICATED      |              | not exists
  ds1             | integer      | not exists
  ds2             | uinteger     | not exists
-(3 rows)
+ ds3             | integer      | not exists
+(4 rows)
 
 DROP DISTRIBUTION ALL CASCADE;
  distribution_id 
