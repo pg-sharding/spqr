@@ -36,7 +36,7 @@ type CountAggregate struct {
 // Aggregate implements [AggregateState].
 func (c *CountAggregate) Aggregate(v []byte) error {
 	switch c.oid {
-	case catalog.INT4OID, catalog.INT8OID:
+	case catalog.INT4OID, catalog.INT8OID: /* #no-spell-check-line */
 		n, err := strconv.ParseInt(string(v), 10, 64)
 		if err != nil {
 			return err
@@ -122,7 +122,7 @@ type SumAggregate struct {
 func (s *SumAggregate) Init(oid int) error {
 	*s = SumAggregate{oid: oid}
 	switch oid {
-	case catalog.INT4OID, catalog.INT8OID:
+	case catalog.INT4OID, catalog.INT8OID: /* #no-spell-check-line */
 		return nil
 	default:
 		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "sum result type %d is not supported", oid)
@@ -137,7 +137,7 @@ func (s *SumAggregate) Aggregate(v []byte) error {
 	s.seen = true
 
 	bitSize := 64
-	if s.oid == catalog.INT4OID {
+	if s.oid == catalog.INT4OID { /* #no-spell-check-line */
 		bitSize = 32
 	}
 	n, err := strconv.ParseInt(string(v), 10, bitSize)
@@ -146,7 +146,7 @@ func (s *SumAggregate) Aggregate(v []byte) error {
 	}
 	maxValue := int64(1<<63 - 1)
 	minValue := int64(-1 << 63)
-	if s.oid == catalog.INT4OID {
+	if s.oid == catalog.INT4OID { /* #no-spell-check-line */
 		maxValue = 1<<31 - 1
 		minValue = -1 << 31
 	}
@@ -161,7 +161,7 @@ func (s *SumAggregate) Finalize() any {
 	if !s.seen {
 		return nil
 	}
-	if s.oid == catalog.INT4OID {
+	if s.oid == catalog.INT4OID { /* #no-spell-check-line */
 		return int32(s.intSum)
 	}
 	return s.intSum
@@ -182,10 +182,10 @@ type MaxAggregate struct {
 func (s *MaxAggregate) Init(oid int) error {
 	*s = MaxAggregate{}
 	switch oid {
-	case catalog.INT4OID, catalog.INT8OID:
+	case catalog.INT4OID, catalog.INT8OID: /* #no-spell-check-line */
 		s.internal = &MaxIntAggregate{}
 		return nil
-	case catalog.TIMESTAMPOID, catalog.TIMESTAMPTZOID:
+	case catalog.TIMESTAMPOID, catalog.TIMESTAMPTZOID: /* #no-spell-check-line */
 		s.internal = &MaxTimestampAggregate{}
 		return nil
 	default:
@@ -240,7 +240,7 @@ func (m *MaxTimestampAggregate) Aggregate(value []byte) error {
 // Finalize implements [MaxTypeAggregate].
 func (m *MaxTimestampAggregate) Finalize() any {
 	layout := "2006-01-02 15:04:05.999999999"
-	if m.oid == catalog.TIMESTAMPTZOID {
+	if m.oid == catalog.TIMESTAMPTZOID { /* #no-spell-check-line */
 		layout = "2006-01-02 15:04:05.999999999Z07:00"
 	}
 	return m.maxVal.Format(layout)
@@ -248,7 +248,7 @@ func (m *MaxTimestampAggregate) Finalize() any {
 
 // Init implements [MaxTypeAggregate].
 func (m *MaxTimestampAggregate) Init(oid int) error {
-	if oid != catalog.TIMESTAMPOID && oid != catalog.TIMESTAMPTZOID {
+	if oid != catalog.TIMESTAMPOID && oid != catalog.TIMESTAMPTZOID { /* #no-spell-check-line */
 		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "invalid type %d in MaxTimestampAggregate", oid)
 	}
 	*m = MaxTimestampAggregate{
@@ -271,7 +271,7 @@ type MaxIntAggregate struct {
 // Aggregate implements [MaxTypeAggregate].
 func (m *MaxIntAggregate) Aggregate(v []byte) error {
 	bitSize := 64
-	if m.oid == catalog.INT4OID {
+	if m.oid == catalog.INT4OID { /* #no-spell-check-line */
 		bitSize = 32
 	}
 	n, err := strconv.ParseInt(string(v), 10, bitSize)
@@ -284,7 +284,7 @@ func (m *MaxIntAggregate) Aggregate(v []byte) error {
 
 // Finalize implements [MaxTypeAggregate].
 func (m *MaxIntAggregate) Finalize() any {
-	if m.oid == catalog.INT4OID {
+	if m.oid == catalog.INT4OID { /* #no-spell-check-line */
 		return int32(m.maxValue)
 	}
 	return m.maxValue
@@ -292,7 +292,7 @@ func (m *MaxIntAggregate) Finalize() any {
 
 // Init implements [MaxTypeAggregate].
 func (m *MaxIntAggregate) Init(oid int) error {
-	if oid != catalog.INT4OID && oid != catalog.INT8OID {
+	if oid != catalog.INT4OID && oid != catalog.INT8OID { /* #no-spell-check-line */
 		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "invalid type %d in MaxIntAggregate", oid)
 	}
 	*m = MaxIntAggregate{
@@ -320,10 +320,10 @@ type MinAggregate struct {
 func (s *MinAggregate) Init(oid int) error {
 	*s = MinAggregate{}
 	switch oid {
-	case catalog.INT4OID, catalog.INT8OID:
+	case catalog.INT4OID, catalog.INT8OID: /* #no-spell-check-line */
 		s.internal = &MinIntAggregate{}
 		return nil
-	case catalog.TIMESTAMPOID, catalog.TIMESTAMPTZOID:
+	case catalog.TIMESTAMPOID, catalog.TIMESTAMPTZOID: /* #no-spell-check-line */
 		s.internal = &MinTimestampAggregate{}
 		return nil
 	default:
@@ -384,7 +384,7 @@ func (m *MinTimestampAggregate) Aggregate(value []byte) error {
 // Finalize implements [MinTypeAggregate].
 func (m *MinTimestampAggregate) Finalize() any {
 	layout := "2006-01-02 15:04:05.999999999"
-	if m.oid == catalog.TIMESTAMPTZOID {
+	if m.oid == catalog.TIMESTAMPTZOID { /* #no-spell-check-line */
 		layout = "2006-01-02 15:04:05.999999999Z07:00"
 	}
 	return m.minVal.Format(layout)
@@ -392,7 +392,7 @@ func (m *MinTimestampAggregate) Finalize() any {
 
 // Init implements [MinTypeAggregate].
 func (m *MinTimestampAggregate) Init(oid int) error {
-	if oid != catalog.TIMESTAMPOID && oid != catalog.TIMESTAMPTZOID {
+	if oid != catalog.TIMESTAMPOID && oid != catalog.TIMESTAMPTZOID { /* #no-spell-check-line */
 		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "invalid type %d in MinTimestampAggregate", oid)
 	}
 	*m = MinTimestampAggregate{
@@ -416,7 +416,7 @@ type MinIntAggregate struct {
 // Aggregate implements [MinTypeAggregate].
 func (m *MinIntAggregate) Aggregate(v []byte) error {
 	bitSize := 64
-	if m.oid == catalog.INT4OID {
+	if m.oid == catalog.INT4OID { /* #no-spell-check-line */
 		bitSize = 32
 	}
 	n, err := strconv.ParseInt(string(v), 10, bitSize)
@@ -433,7 +433,7 @@ func (m *MinIntAggregate) Aggregate(v []byte) error {
 
 // Finalize implements [MinTypeAggregate].
 func (m *MinIntAggregate) Finalize() any {
-	if m.oid == catalog.INT4OID {
+	if m.oid == catalog.INT4OID { /* #no-spell-check-line */
 		return int32(m.minValue)
 	}
 	return m.minValue
@@ -441,7 +441,7 @@ func (m *MinIntAggregate) Finalize() any {
 
 // Init implements [MinTypeAggregate].
 func (m *MinIntAggregate) Init(oid int) error {
-	if oid != catalog.INT4OID && oid != catalog.INT8OID {
+	if oid != catalog.INT4OID && oid != catalog.INT8OID { /* #no-spell-check-line */
 		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "invalid type %d in MinIntAggregate", oid)
 	}
 	*m = MinIntAggregate{
