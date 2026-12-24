@@ -614,11 +614,12 @@ func (mr *MockQDBMockRecorder) AddMoveTaskGroupStopFlag(ctx, id, immediate any) 
 }
 
 // AlterDistributedRelation mocks base method.
-func (m *MockQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) error {
+func (m *MockQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributedRelation", ctx, id, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributedRelation indicates an expected call of AlterDistributedRelation.
@@ -2459,11 +2460,12 @@ func (mr *MockXQDBMockRecorder) AddShard(ctx, shard any) *gomock.Call {
 }
 
 // AlterDistributedRelation mocks base method.
-func (m *MockXQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) error {
+func (m *MockXQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributedRelation", ctx, id, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributedRelation indicates an expected call of AlterDistributedRelation.
@@ -4062,11 +4064,12 @@ func (mr *MockStateKeeperQDBMockRecorder) AddShard(ctx, shard any) *gomock.Call 
 }
 
 // AlterDistributedRelation mocks base method.
-func (m *MockStateKeeperQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) error {
+func (m *MockStateKeeperQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributedRelation", ctx, id, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributedRelation indicates an expected call of AlterDistributedRelation.

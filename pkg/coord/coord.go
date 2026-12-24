@@ -293,21 +293,21 @@ func (lc *Coordinator) AlterDistributedRelation(ctx context.Context, id string, 
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "sequences are supported for replicated relations only")
 	}
 	qdbRel := distributions.DistributedRelationToDB(rel)
-	if err := lc.qdb.AlterDistributedRelation(ctx, id, qdbRel); err != nil {
+	stmts, err := lc.qdb.AlterDistributedRelation(ctx, id, qdbRel)
+	if err != nil {
 		return err
 	}
 
+	qualifiedName := rel.QualifiedName()
 	for colName, seqName := range rel.ColumnSequenceMapping {
-		qualifiedName := rel.QualifiedName()
-		stmts, err := lc.qdb.AlterSequenceAttach(ctx, seqName, &qualifiedName, colName)
+		attachSeqStmts, err := lc.qdb.AlterSequenceAttach(ctx, seqName, &qualifiedName, colName)
 		if err != nil {
 			return err
 		}
-		if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
-			return err
-		}
+		stmts = append(stmts, attachSeqStmts...)
 	}
-	return nil
+
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // AlterDistributedRelationDistributionKey implements meta.EntityMgr.
@@ -1133,12 +1133,12 @@ func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions
 			if err != nil {
 				return nil, err
 			}
-			stmts = append(stmts, createSeqStmts...)
 			qualifiedName := rel.QualifiedName()
 			seqAttachStmts, err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
 			if err != nil {
 				return nil, err
 			}
+			stmts = append(stmts, createSeqStmts...)
 			stmts = append(stmts, seqAttachStmts...)
 		}
 	}

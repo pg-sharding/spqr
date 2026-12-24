@@ -120,7 +120,7 @@ type QDB interface {
 	// Update distribution
 	AlterDistributionAttach(ctx context.Context, id string, rels []*DistributedRelation) error
 	AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error
-	AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) error
+	AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error)
 	AlterDistributedRelationSchema(ctx context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error
 	AlterDistributedRelationDistributionKey(ctx context.Context, id string, relation *rfqn.RelationFQN, distributionKey []DistributionKeyEntry) error
 	AlterReplicatedRelationSchema(ctx context.Context, dsID string, relation *rfqn.RelationFQN, schemaName string) error

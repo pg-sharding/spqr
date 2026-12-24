@@ -1647,35 +1647,31 @@ func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relati
 }
 
 // TODO : unit tests
-func (q *EtcdQDB) AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) error {
+func (q *EtcdQDB) AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Msg("etcdqdb: alter distributed table")
 
 	distribution, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	distribution.Version++
 
 	if dsRel, ok := distribution.Relations[rel.Name]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else {
 		rel.Version = dsRel.Version + 1
 	}
 	distribution.Relations[rel.Name] = rel
 	qname := rel.QualifiedName()
 	if ds, err := q.GetRelationDistribution(ctx, qname); err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else if ds.ID != id {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", rel.Name, ds.ID, id)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", rel.Name, ds.ID, id)
 	}
 
-	if operations, err := q.putDistribution(ctx, distribution); err != nil {
-		return err
-	} else {
-		return q.ExecNoTransaction(ctx, operations)
-	}
+	return q.putDistribution(ctx, distribution)
 }
 
 // TODO : unit tests

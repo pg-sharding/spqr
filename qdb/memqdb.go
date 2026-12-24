@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -1076,29 +1077,35 @@ func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relatio
 }
 
 // TODO : unit tests
-func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *DistributedRelation) error {
+func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: alter distributed relation")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
 	ds, ok := q.State.Distributions[id]
 	if !ok {
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
+		return nil, spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
 	}
 	ds.Version++
 	if dsID, ok := q.State.RelationDistribution[rel.Name]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else if dsID != id {
-		return spqrerror.Newf(
+		return nil, spqrerror.Newf(
 			spqrerror.SPQR_INVALID_REQUEST,
 			"relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"",
 			rel.QualifiedName().String(), dsID, id)
 	}
 
+	newDs := *ds
+	newDs.Relations = maps.Clone(ds.Relations)
 	rel.Version = ds.Relations[rel.Name].Version + 1
-	ds.Relations[rel.Name] = rel
+	newDs.Relations[rel.Name] = rel
 
-	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Distributions, id, ds), NewUpdateCommand(q.State.RelationDistribution, rel.Name, id))
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, id, ds, MapDistributions).
+			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
+		NewQdbStatementExt(CmdPut, rel.Name, id, MapRelationDistribution),
+	}, nil
 }
 
 // TODO : unit tests
