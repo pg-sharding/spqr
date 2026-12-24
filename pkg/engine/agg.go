@@ -306,6 +306,143 @@ func (m *MaxIntAggregate) iMaxAgg() {}
 
 var _ MaxTypeAggregate = &MaxIntAggregate{}
 
+type MinTypeAggregate interface {
+	AggregateState
+	iMinAgg()
+}
+
+type MinAggregate struct {
+	internal MinTypeAggregate
+	seen     bool
+}
+
+func (s *MinAggregate) Init(oid int) error {
+	*s = MinAggregate{}
+	switch oid {
+	case catalog.INT4OID, catalog.INT8OID:
+		return nil
+	case catalog.TIMESTAMPOID:
+		s.internal = &MinTimestampAggregate{}
+		return nil
+	default:
+		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "sum result type %d is not supported", oid)
+	}
+}
+
+/* XXX: we need a more flexible representation here to support new types */
+func (s *MinAggregate) Aggregate(v []byte) error {
+	if v == nil {
+		return nil
+	}
+	s.seen = true
+
+	return s.internal.Aggregate(v)
+}
+
+func (s *MinAggregate) Finalize() any {
+	if !s.seen {
+		return nil
+	}
+	return s.internal.Finalize()
+}
+
+var _ AggregateState = &MinAggregate{}
+
+type MinTimestampAggregate struct {
+	oid    int
+	minVal time.Time
+}
+
+// Aggregate implements [MinTypeAggregate].
+func (m *MinTimestampAggregate) Aggregate(value []byte) error {
+	layouts := []string{
+		"2006-01-02 15:04:05.999999999Z07:00",
+		"2006-01-02 15:04:05.999999999Z07",
+		"2006-01-02 15:04:05.999999999",
+	}
+	s := string(value)
+	for _, layout := range layouts {
+		t, err := time.Parse(layout, s)
+		if err == nil {
+			if t.Before(m.minVal) {
+				m.minVal = t
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("failed to parse timestamp \"%s\"", value)
+}
+
+// Finalize implements [MinTypeAggregate].
+func (m *MinTimestampAggregate) Finalize() any {
+	layout := "2006-01-02 15:04:05.999999999"
+	if m.oid == catalog.TIMESTAMPTZOID {
+		layout = "2006-01-02 15:04:05.999999999Z07:00"
+	}
+	return m.minVal.Format(layout)
+}
+
+// Init implements [MinTypeAggregate].
+func (m *MinTimestampAggregate) Init(oid int) error {
+	if oid != catalog.TIMESTAMPOID && oid != catalog.TIMESTAMPTZOID {
+		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "invalid type %d in MinTimestampAggregate", oid)
+	}
+	*m = MinTimestampAggregate{
+		oid:    oid,
+		minVal: time.Time{},
+	}
+	return nil
+}
+
+// Init implements [MinTypeAggregate].
+func (m *MinTimestampAggregate) iMinAgg() {}
+
+var _ MinTypeAggregate = &MinTimestampAggregate{}
+
+type MinIntAggregate struct {
+	oid      int
+	minValue int64
+}
+
+// Aggregate implements [MinTypeAggregate].
+func (m *MinIntAggregate) Aggregate(v []byte) error {
+	bitSize := 64
+	if m.oid == catalog.INT4OID {
+		bitSize = 32
+	}
+	n, err := strconv.ParseInt(string(v), 10, bitSize)
+	if err != nil {
+		return err
+	}
+	m.minValue = min(m.minValue, n)
+	return nil
+}
+
+// Finalize implements [MinTypeAggregate].
+func (m *MinIntAggregate) Finalize() any {
+	if m.oid == catalog.INT4OID {
+		return int32(m.minValue)
+	}
+	return m.minValue
+}
+
+// Init implements [MinTypeAggregate].
+func (m *MinIntAggregate) Init(oid int) error {
+	if oid != catalog.INT4OID && oid != catalog.INT8OID {
+		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "invalid type %d in MinIntAggregate", oid)
+	}
+	*m = MinIntAggregate{
+		oid:      oid,
+		minValue: 0,
+	}
+	return nil
+}
+
+// iMinAgg implements [MinTypeAggregate].
+func (m *MinIntAggregate) iMinAgg() {}
+
+var _ MinTypeAggregate = &MinIntAggregate{}
+
 func EngineV2AggregateFunction(n string) bool {
 	switch strings.ToLower(n) {
 	case CountAgg, MaxAgg, MinAgg, SumAgg, ExistsAgg:
@@ -325,6 +462,8 @@ func CreateAggregate(name string, _ []lyx.Node) (AggregateState, *spqrerror.Spqr
 		return &SumAggregate{}, nil
 	case MaxAgg:
 		return &MaxAggregate{}, nil
+	case MinAgg:
+		return &MinAggregate{}, nil
 	default:
 		return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "not supported aggregate %s", name)
 	}
