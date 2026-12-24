@@ -293,7 +293,7 @@ func (h *shardHostPool) Put(sh shard.ShardHostInstance) error {
 		Str("host", sh.Instance().Hostname()).
 		Msg("put connection back to pool")
 
-	if sh.TxStatus() != txstatus.TXIDLE || sh.Sync() != 0 || sh.DataPending() {
+	if sh.TxStatus() != txstatus.TXIDLE || !shard.IsSynchronized(sh) {
 		return h.Discard(sh)
 	}
 
