@@ -29,6 +29,8 @@ const (
 	MapKrVersions           = "KrVersions"
 	MapSequences            = "Sequences"
 	MapSequenceToValues     = "SequenceToValues"
+	MapReferenceRelations   = "ReferenceRelations"
+	MapColumnSequence       = "ColumnSequence"
 )
 
 type MemQDBState struct {
@@ -869,14 +871,11 @@ func (q *MemQDB) DropShard(_ context.Context, id string) error {
 // ==============================================================================
 
 // CreateReferenceRelation implements XQDB.
-func (q *MemQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if _, ok := q.State.ReferenceRelations[r.TableName]; ok {
-		return fmt.Errorf("reference relation %s already exists", r.TableName)
-	}
-	q.State.ReferenceRelations[r.TableName] = r
-	return nil
+func (q *MemQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) ([]QdbStatement, error) {
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, r.TableName, r, MapReferenceRelations).
+			WithCondition(ConditionKeyAbsent, r.TableName, "", fmt.Sprintf("reference relation \"%s\"", r.TableName)),
+	}, nil
 }
 
 // GetReferenceRelation implements XQDB.
@@ -1675,19 +1674,19 @@ func (q *MemQDB) CheckSequence(_ context.Context, seqName string) (bool, error) 
 	return ok, nil
 }
 
-func (q *MemQDB) AlterSequenceAttach(_ context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
+func (q *MemQDB) AlterSequenceAttach(_ context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().
 		Str("sequence", seqName).
 		Str("relation", relationFQN.RelationName).
 		Str("column", colName).Msg("memqdb: alter sequence attach")
 
-	if _, ok := q.State.Sequences[seqName]; !ok {
-		return fmt.Errorf("sequence %s does not exist", seqName)
-	}
-
 	key := fmt.Sprintf("%s_%s", relationFQN, colName)
-	q.State.ColumnSequence[key] = seqName
-	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.ColumnSequence, key, seqName))
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, key, seqName, MapColumnSequence).
+			WithCondition(ConditionKeyAbsent, key, "", fmt.Sprintf("column sequence \"%s\"", key)),
+		NewQdbStatementExt(CmdNoop, "", "", MapSequences).
+			WithCondition(ConditionKeyPresent, seqName, "", fmt.Sprintf("sequence \"%s\"", seqName)),
+	}, nil
 }
 
 func (q *MemQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) error {
@@ -1860,6 +1859,8 @@ func (q *MemQDB) memqdbExtensions() map[string]memqdbExtension {
 		MapKrVersions:           typedMap(func() map[string]int { return q.State.KrVersions }, passValue[int]),
 		MapSequences:            typedMap(func() map[string]bool { return q.State.Sequences }, passValue[bool]),
 		MapSequenceToValues:     typedMap(func() map[string]int64 { return q.State.SequenceToValues }, passValue[int64]),
+		MapColumnSequence:       typedMap(func() map[string]string { return q.State.ColumnSequence }, passValue[string]),
+		MapReferenceRelations:   typedMap(func() map[string]*ReferenceRelation { return q.State.ReferenceRelations }, passValue[*ReferenceRelation]),
 	}
 }
 

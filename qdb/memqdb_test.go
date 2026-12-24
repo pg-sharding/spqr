@@ -309,8 +309,9 @@ func TestDropReferenceRelation(t *testing.T) {
 		ColumnSequenceMapping: map[string]string{"id": "test2_id"},
 		ShardIDs:              []string{"sh1", "sh2"},
 	}
-	err = memqdb.CreateReferenceRelation(ctx, referenceRelation)
+	stmts, err := memqdb.CreateReferenceRelation(ctx, referenceRelation)
 	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 	err = memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "test2"})
 	assert.NoError(err)
 	_, err = memqdb.GetReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "test2"})
@@ -475,8 +476,9 @@ func TestMemQDB_NextVal(t *testing.T) {
 	err = memqdb.ExecNoTransaction(context.TODO(), statements)
 	assert.NoError(err)
 
-	err = memqdb.AlterSequenceAttach(ctx, "seq", &rfqn.RelationFQN{RelationName: "test"}, "id")
+	stmts, err := memqdb.AlterSequenceAttach(ctx, "seq", &rfqn.RelationFQN{RelationName: "test"}, "id")
 	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	// Test concurrency
 	var wg sync.WaitGroup
@@ -977,8 +979,13 @@ func TestDropReferenceRelation_PrefixNameBug(t *testing.T) {
 		ShardIDs:      []string{},
 	}
 
-	assert.NoError(memqdb.CreateReferenceRelation(ctx, rrPrefixName))
-	assert.NoError(memqdb.CreateReferenceRelation(ctx, rrWithPrefixName))
+	stmts, err := memqdb.CreateReferenceRelation(ctx, rrPrefixName)
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
+
+	stmts, err = memqdb.CreateReferenceRelation(ctx, rrWithPrefixName)
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	rrs, err := memqdb.ListReferenceRelations(ctx)
 	assert.NoError(err)
@@ -1009,9 +1016,11 @@ func TestDropReferenceRelation_PrefixNameBug_BothOrders(t *testing.T) {
 		ctx := context.TODO()
 
 		for _, name := range []string{"a", "ab", "abc"} {
-			assert.NoError(memqdb.CreateReferenceRelation(ctx, &qdb.ReferenceRelation{
+			stmts, err := memqdb.CreateReferenceRelation(ctx, &qdb.ReferenceRelation{
 				TableName: name, SchemaVersion: 1, ShardIDs: []string{},
-			}))
+			})
+			assert.NoError(err)
+			assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 		}
 
 		for _, name := range []string{"a", "ab", "abc"} {
@@ -1030,9 +1039,11 @@ func TestDropReferenceRelation_PrefixNameBug_BothOrders(t *testing.T) {
 		ctx := context.TODO()
 
 		for _, name := range []string{"a", "ab", "abc"} {
-			assert.NoError(memqdb.CreateReferenceRelation(ctx, &qdb.ReferenceRelation{
+			stmts, err := memqdb.CreateReferenceRelation(ctx, &qdb.ReferenceRelation{
 				TableName: name, SchemaVersion: 1, ShardIDs: []string{},
-			}))
+			})
+			assert.NoError(err)
+			assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 		}
 
 		for _, name := range []string{"abc", "ab", "a"} {

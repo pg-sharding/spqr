@@ -92,7 +92,11 @@ func (lc *LocalInstanceMetadataMgr) AlterDistributedRelation(ctx context.Context
 			return err
 		}
 		qualifiedName := rel.QualifiedName()
-		if err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName); err != nil {
+		stmts, err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
+		if err != nil {
+			return err
+		}
+		if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
 			return err
 		}
 	}
