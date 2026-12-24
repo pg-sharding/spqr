@@ -1129,11 +1129,12 @@ func (mr *MockCoordinatorMockRecorder) QDB() *gomock.Call {
 }
 
 // RebalanceDistribution mocks base method.
-func (m *MockCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) error {
+func (m *MockCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RebalanceDistribution", ctx, req)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(*kr.RebalanceDistributionReply)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // RebalanceDistribution indicates an expected call of RebalanceDistribution.

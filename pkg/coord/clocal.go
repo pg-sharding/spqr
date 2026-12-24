@@ -165,8 +165,8 @@ func (lc *LocalInstanceMetadataMgr) RedistributeKeyRange(_ context.Context, _ *k
 	return ErrNotCoordinator
 }
 
-func (lc *LocalInstanceMetadataMgr) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) error {
-	return ErrNotCoordinator
+func (lc *LocalInstanceMetadataMgr) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
+	return nil, ErrNotCoordinator
 }
 
 // TODO : unit tests
