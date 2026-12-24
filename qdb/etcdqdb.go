@@ -1281,7 +1281,7 @@ func (q *EtcdQDB) DropShard(ctx context.Context, id string) error {
 // ==============================================================================
 
 // CreateReferenceRelation implements XQDB.
-func (q *EtcdQDB) CreateReferenceRelation(ctx context.Context, r *ReferenceRelation) ([]QdbStatement, error) {
+func (q *EtcdQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("tablename", r.TableName).
 		Msg("etcdqdb: create reference relation")
@@ -2759,7 +2759,7 @@ func (q *EtcdQDB) DeleteKeyRangeMove(ctx context.Context, moveId string, force b
 	return nil
 }
 
-func (q *EtcdQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]QdbStatement, error) {
+func (q *EtcdQDB) AlterSequenceAttach(_ context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]QdbStatement, error) {
 	return []QdbStatement{
 		NewQdbStatement(CmdPut, columnSequenceMappingNodePath(relationFQN, colName), seqName).
 			WithCondition(ConditionKeyPresent, sequenceNodePath(seqName), "", fmt.Sprintf("sequence \"%s\"", seqName)),
