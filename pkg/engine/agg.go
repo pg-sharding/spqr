@@ -351,8 +351,8 @@ func (s *MinAggregate) Finalize() any {
 var _ AggregateState = &MinAggregate{}
 
 type MinTimestampAggregate struct {
-	oid    int
-	minVal time.Time
+	oid         int
+	minVal      time.Time
 	initialized bool
 }
 
@@ -364,7 +364,7 @@ func (m *MinTimestampAggregate) Aggregate(value []byte) error {
 		"2006-01-02 15:04:05.999999999",
 	}
 	s := string(value)
-	
+
 	for _, layout := range layouts {
 		t, err := time.Parse(layout, s)
 		if err == nil {
@@ -408,8 +408,8 @@ func (m *MinTimestampAggregate) iMinAgg() {}
 var _ MinTypeAggregate = &MinTimestampAggregate{}
 
 type MinIntAggregate struct {
-	oid      int
-	minValue int64
+	oid         int
+	minValue    int64
 	initialized bool
 }
 
