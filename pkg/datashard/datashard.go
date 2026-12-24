@@ -5,6 +5,7 @@ import (
 	"net"
 	"runtime"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -50,8 +51,9 @@ type Conn struct {
 
 	status txstatus.TXStatus
 
-	stmtDef  map[uint64]*prepstatement.PreparedStatementDefinition
-	stmtDesc map[uint64]*prepstatement.PreparedStatementDescriptor
+	stmtDefMu sync.Mutex
+	stmtDef   map[uint64]*prepstatement.PreparedStatementDefinition
+	stmtDesc  map[uint64]*prepstatement.PreparedStatementDescriptor
 }
 
 // MarkStale implements shard.ShardHostInstance.
@@ -65,8 +67,10 @@ func (sh *Conn) IsStale() bool {
 
 // ListPreparedStatements implements shard.Shard.
 func (sh *Conn) ListPreparedStatements() []shard.PreparedStatementsMgrDescriptor {
-	ret := make([]shard.PreparedStatementsMgrDescriptor, 0)
+	sh.stmtDefMu.Lock()
+	defer sh.stmtDefMu.Unlock()
 
+	ret := make([]shard.PreparedStatementsMgrDescriptor, 0, len(sh.stmtDef))
 	for hash, def := range sh.stmtDef {
 
 		ret = append(ret,
@@ -678,8 +682,10 @@ func (sh *Conn) StorePrepareStatement(hash uint64, shardId uint, def *prepstatem
 	if shardId != id {
 		return spqrerror.Newf(spqrerror.SPQR_ROUTING_ERROR, "Cannot store stmt for shard \"%d\" in shard \"%d\"", shardId, id)
 	}
-	sh.stmtDef[hash] = def
 	sh.stmtDesc[hash] = rd
+	sh.stmtDefMu.Lock()
+	sh.stmtDef[hash] = def
+	sh.stmtDefMu.Unlock()
 	return nil
 }
 
