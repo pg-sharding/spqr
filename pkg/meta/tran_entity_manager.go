@@ -171,22 +171,6 @@ func (t *TranEntityManager) ExecNoTran(ctx context.Context) error {
 	return fmt.Errorf("can't double execute chunk")
 }
 
-// GetDistribution implements [EntityMgr].
-func (t *TranEntityManager) GetDistribution(ctx context.Context, id string) (*distributions.Distribution, error) {
-	if _, ok := t.distributions.DeletedItems()[id]; ok {
-		return nil, spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "distribution \"%s\" not found", id)
-	}
-	if savedDs, ok := t.distributions.Items()[id]; ok {
-		return savedDs, nil
-	}
-
-	if distribution, err := t.EntityMgr.GetDistribution(ctx, id); err != nil {
-		return nil, err
-	} else {
-		return distribution, nil
-	}
-}
-
 // GetKeyRange implements [EntityMgr].
 func (t *TranEntityManager) GetKeyRange(ctx context.Context, krId string) (*kr.KeyRange, error) {
 	if _, ok := t.keyRanges.DeletedItems()[krId]; ok {

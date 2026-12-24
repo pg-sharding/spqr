@@ -115,7 +115,7 @@ func (rec *RecordingEntityMgr) CommitTran(ctx context.Context, transaction *tran
 	return
 }
 
-func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distributions.Distribution) (qa1 []qdb.QdbStatement, err error) {
+func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distributions.Distribution) (err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "CreateDistribution is not supported in a transaction")
 	return
 }
@@ -222,7 +222,7 @@ func (rec *RecordingEntityMgr) NextRange(ctx context.Context, seqName string, ra
 	return
 }
 
-func (rec *RecordingEntityMgr) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (res *kr.RebalanceDistributionReply, err error) {
+func (rec *RecordingEntityMgr) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (rp1 *kr.RebalanceDistributionReply, err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution is not supported in a transaction")
 	return
 }

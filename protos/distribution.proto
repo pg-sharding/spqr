@@ -16,7 +16,7 @@ message CreateDistributionRequest{
 }
 
 message CreateDistributionReply{
-  repeated MetaTransactionGossipCommand metaCmdList = 1;
+  reserved 1;
 }
 
 message ListDistributionsReply {

@@ -739,8 +739,8 @@ func (a *Adapter) ListDistributions(ctx context.Context) ([]*distributions.Distr
 }
 
 // DEPRECATED
-func (a *Adapter) CreateDistribution(_ context.Context, _ *distributions.Distribution) ([]qdb.QdbStatement, error) {
-	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (CreateDistribution in Adapter). Use ExecuteNoTran or CommitTran")
+func (a *Adapter) CreateDistribution(_ context.Context, _ *distributions.Distribution) error {
+	return spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (CreateDistribution in Adapter). Use ExecuteNoTran or CommitTran")
 }
 
 // TODO : unit tests

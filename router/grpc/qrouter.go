@@ -8,6 +8,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/client"
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/meta"
+	"github.com/pg-sharding/spqr/pkg/models"
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	"github.com/pg-sharding/spqr/pkg/models/rrelation"
@@ -191,8 +192,17 @@ func (l *LocalQrouterServer) GetShard(ctx context.Context, request *protos.Shard
 }
 
 // CreateDistribution creates distribution in QDB
-func (l *LocalQrouterServer) CreateDistribution(_ context.Context, _ *protos.CreateDistributionRequest) (*protos.CreateDistributionReply, error) {
-	return nil, fmt.Errorf("DEPRECATED (CreateDistribution), remove after meta transaction implementation")
+func (l *LocalQrouterServer) CreateDistribution(ctx context.Context, req *protos.CreateDistributionRequest) (*protos.CreateDistributionReply, error) {
+	distributions, err := models.ConvertManyWithError(req.Distributions, distributions.DistributionFromProto)
+	if err != nil {
+		return nil, err
+	}
+	for _, dist := range distributions {
+		if err := l.mgr.CreateDistribution(ctx, dist); err != nil {
+			return nil, err
+		}
+	}
+	return nil, nil
 }
 
 // DropDistribution deletes distribution from QDB
