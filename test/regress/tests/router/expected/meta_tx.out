@@ -29,6 +29,12 @@ BEGIN;
  Begin
 (1 row)
 
+CREATE DISTRIBUTION ds3 COLUMN TYPES integer;
+    add distribution    
+------------------------
+ distribution id -> ds3
+(1 row)
+
 ALTER SYSTEM MIGRATION RESET meta_tx_unsupported;
 ERROR:  ResetMigration is not supported in a transaction
 CREATE KEY RANGE kr3 FROM -100 ROUTE TO sh1 FOR DISTRIBUTION ds1;
@@ -107,7 +113,8 @@ SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distri
  REPLICATED      |              | not exists
  ds1             | integer      | not exists
  ds2             | uinteger     | not exists
-(3 rows)
+ ds3             | integer      | not exists
+(4 rows)
 
 SHOW RELATIONS(relation_name, distribution_id, distribution_key, schema_name) ORDER BY relation_name;
  relation_name | distribution_id | distribution_key | schema_name 
@@ -141,6 +148,12 @@ BEGIN;
  begin 
 -------
  Begin
+(1 row)
+
+CREATE DISTRIBUTION ds4 COLUMN TYPES integer;
+    add distribution    
+------------------------
+ distribution id -> ds4
 (1 row)
 
 DROP UNIQUE INDEX ui;
@@ -181,7 +194,8 @@ SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distri
  REPLICATED      |              | not exists
  ds1             | integer      | not exists
  ds2             | uinteger     | not exists
-(3 rows)
+ ds3             | integer      | not exists
+(4 rows)
 
 SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relation_name;
  relation_name | distribution_id | distribution_key 
@@ -211,11 +225,20 @@ SHOW reference_relations;
  rf         | public      | 1              | [sh1]  | map[]
 (1 row)
 
+SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
+ distribution_id | column_types | default_shard 
+-----------------+--------------+---------------
+ REPLICATED      |              | not exists
+ ds1             | integer      | not exists
+ ds2             | uinteger     | not exists
+(3 rows)
+
 DROP DISTRIBUTION ALL CASCADE;
  distribution_id 
 -----------------
  REPLICATED
  ds1
  ds2
-(3 rows)
+ ds3
+(4 rows)
 

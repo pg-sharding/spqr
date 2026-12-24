@@ -116,8 +116,10 @@ func (rec *RecordingEntityMgr) CommitTran(ctx context.Context, transaction *tran
 }
 
 func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distributions.Distribution) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "CreateDistribution is not supported in a transaction")
-	return
+	if err := rec.EntityMgr.CreateDistribution(ctx, ds); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateDistribution", ds)
 }
 
 func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
