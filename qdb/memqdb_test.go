@@ -243,7 +243,9 @@ func TestDistributions(t *testing.T) {
 		relation,
 	}))
 
-	assert.NoError(memqdb.AlterDistributionDetach(ctx, "ds1", &rfqn.RelationFQN{RelationName: "r1"}))
+	stmts, err := memqdb.AlterDistributionDetach(ctx, "ds1", &rfqn.RelationFQN{RelationName: "r1"})
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 	_, err = memqdb.GetRelationDistribution(ctx, qualifiedName)
 	assert.Error(err)
 
@@ -744,8 +746,8 @@ func TestDropDistribution_NonExistent(t *testing.T) {
 	ctx := context.TODO()
 
 	stmts, err := memqdb.DropDistribution(ctx, "nonexistent")
-	assert.Error(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
+	assert.NoError(err)
+	assert.Error(memqdb.ExecNoTransaction(ctx, stmts))
 }
 
 func TestDropDistribution_Empty(t *testing.T) {
@@ -863,8 +865,8 @@ func TestDropDistribution_Twice(t *testing.T) {
 	assert.NoError(err)
 	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 	stmts, err = memqdb.DropDistribution(ctx, "ds1")
-	assert.Error(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
+	assert.NoError(err)
+	assert.Error(memqdb.ExecNoTransaction(ctx, stmts))
 }
 
 func TestDropDistribution_DoesNotAffectOtherDistributions(t *testing.T) {

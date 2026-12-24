@@ -23,9 +23,10 @@ const (
 const DefaultMaxTxnSize uint16 = 128 // like ETCD max-txn-ops default value
 
 type QdbCmd struct {
-	Type  int32
-	Key   string
-	Value any
+	Type       int32
+	Key        string
+	Value      any
+	WithPrefix bool
 }
 
 type QdbCondition struct {
@@ -62,6 +63,11 @@ type QdbStatement struct {
 
 func (stmt QdbStatement) WithCondition(condType int32, key string, value any, subject string) QdbStatement {
 	stmt.Conditions = append(stmt.Conditions, NewQdbCondition(condType, key, value, subject))
+	return stmt
+}
+
+func (stmt QdbStatement) WithPrefix() QdbStatement {
+	stmt.Cmd.WithPrefix = true
 	return stmt
 }
 

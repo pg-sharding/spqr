@@ -119,7 +119,7 @@ type QDB interface {
 
 	// Update distribution
 	AlterDistributionAttach(ctx context.Context, id string, rels []*DistributedRelation) error
-	AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error
+	AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error)
 	AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error)
 	AlterDistributedRelationSchema(ctx context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error
 	AlterDistributedRelationDistributionKey(ctx context.Context, id string, relation *rfqn.RelationFQN, distributionKey []DistributionKeyEntry) error
@@ -182,7 +182,7 @@ type QDB interface {
 	CurrVal(ctx context.Context, seqName string) (int64, error)
 	DropSequence(ctx context.Context, seqName string, force bool) error
 	GetSequenceRelations(ctx context.Context, seqName string) ([]*rfqn.RelationFQN, error)
-	AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error
+	AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) ([]QdbStatement, error)
 }
 
 type TwoPhaseTxState string

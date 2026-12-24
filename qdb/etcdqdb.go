@@ -1571,7 +1571,7 @@ func (q *EtcdQDB) AlterDistributionAttach(ctx context.Context, id string, rels [
 }
 
 // TODO: unit tests
-func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relation *rfqn.RelationFQN) error {
+func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relation *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Str("relation", relation.String()).
@@ -1579,24 +1579,23 @@ func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relati
 
 	distribution, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	distribution.Version++
 
-	if err := q.AlterSequenceDetachRelation(ctx, relation); err != nil {
-		return err
+	stmts, err := q.AlterSequenceDetachRelation(ctx, relation)
+	if err != nil {
+		return nil, err
 	}
 
 	delete(distribution.Relations, relation.RelationName)
-	var operations []QdbStatement
-	if operations, err = q.putDistribution(ctx, distribution); err != nil {
-		return err
+	putDistStmts, err := q.putDistribution(ctx, distribution)
+	if err != nil {
+		return nil, err
 	}
-	if err = q.ExecNoTransaction(ctx, operations); err != nil {
-		return err
-	}
-	_, err = q.cli.Delete(ctx, relationMappingNodePath(relation))
-	return err
+	stmts = append(stmts, putDistStmts...)
+	stmts = append(stmts, NewQdbStatement(CmdDelete, relationMappingNodePath(relation), ""))
+	return stmts, nil
 }
 
 // TODO : unit tests
@@ -2715,15 +2714,10 @@ func (q *EtcdQDB) AlterSequenceAttach(_ context.Context, seqName string, relatio
 	}, nil
 }
 
-func (q *EtcdQDB) AlterSequenceDetachRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
-
-	resp, err := q.cli.Delete(ctx, relationSequenceMappingNodePath(relationFQN), clientv3.WithPrefix())
-	spqrlog.Zero.Trace().
-		Str("relation", relationFQN.RelationName).
-		Interface("response", resp).
-		Err(err).
-		Msg("etcdqdb: detach relation from sequence")
-	return err
+func (q *EtcdQDB) AlterSequenceDetachRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
+	return []QdbStatement{
+		NewQdbStatement(CmdDelete, relationSequenceMappingNodePath(relationFQN), "").WithPrefix(),
+	}, nil
 }
 
 func (q *EtcdQDB) GetRelationSequence(ctx context.Context, relationFQN *rfqn.RelationFQN) (map[string]string, error) {
@@ -2939,7 +2933,11 @@ func qdbCmdToEtcd(cmd QdbCmd) (clientv3.Op, error) {
 		}
 		return clientv3.OpPut(cmd.Key, val), nil
 	case CmdDelete:
-		return clientv3.OpDelete(cmd.Key), nil
+		opts := []clientv3.OpOption{}
+		if cmd.WithPrefix {
+			opts = append(opts, clientv3.WithPrefix())
+		}
+		return clientv3.OpDelete(cmd.Key, opts...), nil
 	default:
 		return clientv3.Op{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed operation type: %d", cmd.Type)
 	}

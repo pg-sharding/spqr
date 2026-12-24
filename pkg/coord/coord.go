@@ -463,10 +463,12 @@ func (lc *Coordinator) DropReferenceRelation(ctx context.Context, relationFQN *r
 	if err != nil {
 		return err
 	}
-	if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
+	detachStmts, err := lc.qdb.AlterDistributionDetach(ctx, distributions.REPLICATED, relationFQN)
+	if err != nil {
 		return err
 	}
-	return lc.AlterDistributionDetach(ctx, distributions.REPLICATED, relationFQN)
+	stmts = append(stmts, detachStmts...)
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // DropSequence implements meta.EntityMgr.
@@ -1184,7 +1186,11 @@ func (lc *Coordinator) AlterDistributionDetach(ctx context.Context, id string, r
 	if len(rel.UniqueIndexesByColumn) > 0 {
 		return fmt.Errorf("cannot detach relation \"%s\" because there are unique indexes depending on it\nHINT: Use DROP ... CASCADE to drop unique indexes automatically", relationFQN.RelationName)
 	}
-	return lc.qdb.AlterDistributionDetach(ctx, id, relationFQN)
+	stmts, err := lc.qdb.AlterDistributionDetach(ctx, id, relationFQN)
+	if err != nil {
+		return err
+	}
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // ShareKeyRange shares a key range with the LocalCoordinator.
@@ -1594,7 +1600,11 @@ func (lc *Coordinator) GetSequenceRelations(ctx context.Context, seqName string)
 }
 
 func (lc *Coordinator) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error {
-	return lc.qdb.AlterSequenceDetachRelation(ctx, rel)
+	stmts, err := lc.qdb.AlterSequenceDetachRelation(ctx, rel)
+	if err != nil {
+		return err
+	}
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 func (lc *Coordinator) ExecNoTran(ctx context.Context, chunk *mtran.MetaTransactionChunk) error {
