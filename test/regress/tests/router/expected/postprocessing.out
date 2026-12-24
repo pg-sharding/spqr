@@ -43,6 +43,13 @@ CREATE DISTRIBUTED RELATION r_p (i HASH MURMUR) FOR DISTRIBUTION ds1;
  distribution id -> ds1
 (2 rows)
 
+CREATE DISTRIBUTED RELATION r_ppp (i HASH MURMUR) FOR DISTRIBUTION ds1;
+       attach table       
+--------------------------
+ relation name   -> r_ppp
+ distribution id -> ds1
+(2 rows)
+
 \c regress
 SET search_path TO 'public';
 CREATE TABLE r_pp(i TEXT, id INT);
@@ -288,6 +295,160 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  t
 (1 row)
 
+TRUNCATE r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+SELECT max(id) FROM r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ max 
+-----
+    
+(1 row)
+
+INSERT INTO r_p(i, id) VALUES ('a', 1), ('b', 1);
+NOTICE: auto-linearize query dispatch because of hazard upsert
+NOTICE: start implicit transaction because of multishard modify plan
+NOTICE: dispatch prefetching results from shard sh1
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: send query to shard(s) : sh1,sh3
+SELECT max(id) FROM r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ max 
+-----
+   1
+(1 row)
+
+INSERT INTO r_p(i, id) VALUES ('c', 2), ('b', 14);
+NOTICE: auto-linearize query dispatch because of hazard upsert
+NOTICE: start implicit transaction because of multishard modify plan
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: dispatch prefetching results from shard sh4
+NOTICE: send query to shard(s) : sh3,sh4
+SELECT max(id) FROM r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ max 
+-----
+  14
+(1 row)
+
+DELETE FROM r_p WHERE i = 'b';
+NOTICE: send query to shard(s) : sh3
+SELECT max(id) FROM r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ max 
+-----
+   2
+(1 row)
+
+TRUNCATE r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+SELECT min(id) FROM r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ min 
+-----
+    
+(1 row)
+
+INSERT INTO r_p(i, id) VALUES ('a', 10), ('b', 2);
+NOTICE: auto-linearize query dispatch because of hazard upsert
+NOTICE: start implicit transaction because of multishard modify plan
+NOTICE: dispatch prefetching results from shard sh1
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: send query to shard(s) : sh1,sh3
+SELECT min(id) FROM r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ min 
+-----
+   2
+(1 row)
+
+INSERT INTO r_p(i, id) VALUES ('c', 1), ('b', 0);
+NOTICE: auto-linearize query dispatch because of hazard upsert
+NOTICE: start implicit transaction because of multishard modify plan
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: dispatch prefetching results from shard sh4
+NOTICE: send query to shard(s) : sh3,sh4
+SELECT min(id) FROM r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ min 
+-----
+   0
+(1 row)
+
+DELETE FROM r_p WHERE i = 'b';
+NOTICE: send query to shard(s) : sh3
+SELECT min(id) FROM r_p;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ min 
+-----
+   1
+(1 row)
+
+CREATE TABLE r_ppp(i TEXT, t TIMESTAMP WITHOUT TIME ZONE);
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+SELECT min(t) FROM r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ min 
+-----
+ 
+(1 row)
+
+INSERT INTO r_ppp(i, t) VALUES ('a', TO_TIMESTAMP('2026-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp), ('b', TO_TIMESTAMP('2026-12-20 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
+NOTICE: auto-linearize query dispatch because of hazard upsert
+NOTICE: start implicit transaction because of multishard modify plan
+NOTICE: dispatch prefetching results from shard sh1
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: send query to shard(s) : sh1,sh3
+SELECT min(t) FROM r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+         min         
+---------------------
+ 2026-12-20 14:30:00
+(1 row)
+
+INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('2026-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
+NOTICE: send query to shard(s) : sh4
+SELECT min(t) FROM r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+         min         
+---------------------
+ 2026-12-20 14:30:00
+(1 row)
+
+TRUNCATE r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+SELECT max(t) FROM r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ max 
+-----
+ 
+(1 row)
+
+INSERT INTO r_ppp(i, t) VALUES ('a', TO_TIMESTAMP('2026-12-24 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp), ('b', TO_TIMESTAMP('2026-12-20 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
+NOTICE: auto-linearize query dispatch because of hazard upsert
+NOTICE: start implicit transaction because of multishard modify plan
+NOTICE: dispatch prefetching results from shard sh1
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: send query to shard(s) : sh1,sh3
+SELECT max(t) FROM r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+         max         
+---------------------
+ 2026-12-24 14:30:00
+(1 row)
+
+INSERT INTO r_ppp(i, t) VALUES ('c', TO_TIMESTAMP('2026-12-21 14:30:00', 'YYYY-MM-DD HH24:MI:SS')::timestamp);
+NOTICE: send query to shard(s) : sh4
+SELECT max(t) FROM r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+         max         
+---------------------
+ 2026-12-24 14:30:00
+(1 row)
+
+DROP TABLE r_ppp;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 DROP TABLE r_pp;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
