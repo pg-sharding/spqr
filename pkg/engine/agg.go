@@ -183,6 +183,7 @@ func (s *MaxAggregate) Init(oid int) error {
 	*s = MaxAggregate{}
 	switch oid {
 	case catalog.INT4OID, catalog.INT8OID:
+		s.internal = &MaxIntAggregate{}
 		return nil
 	case catalog.TIMESTAMPOID:
 		s.internal = &MaxTimestampAggregate{}
@@ -320,6 +321,7 @@ func (s *MinAggregate) Init(oid int) error {
 	*s = MinAggregate{}
 	switch oid {
 	case catalog.INT4OID, catalog.INT8OID:
+		s.internal = &MinIntAggregate{}
 		return nil
 	case catalog.TIMESTAMPOID:
 		s.internal = &MinTimestampAggregate{}
@@ -351,6 +353,7 @@ var _ AggregateState = &MinAggregate{}
 type MinTimestampAggregate struct {
 	oid    int
 	minVal time.Time
+	initialized bool
 }
 
 // Aggregate implements [MinTypeAggregate].
@@ -361,9 +364,14 @@ func (m *MinTimestampAggregate) Aggregate(value []byte) error {
 		"2006-01-02 15:04:05.999999999",
 	}
 	s := string(value)
+	
 	for _, layout := range layouts {
 		t, err := time.Parse(layout, s)
 		if err == nil {
+			if !m.initialized {
+				m.initialized = true
+				m.minVal = t
+			}
 			if t.Before(m.minVal) {
 				m.minVal = t
 			}
@@ -402,6 +410,7 @@ var _ MinTypeAggregate = &MinTimestampAggregate{}
 type MinIntAggregate struct {
 	oid      int
 	minValue int64
+	initialized bool
 }
 
 // Aggregate implements [MinTypeAggregate].
@@ -413,6 +422,10 @@ func (m *MinIntAggregate) Aggregate(v []byte) error {
 	n, err := strconv.ParseInt(string(v), 10, bitSize)
 	if err != nil {
 		return err
+	}
+	if !m.initialized {
+		m.initialized = true
+		m.minValue = n
 	}
 	m.minValue = min(m.minValue, n)
 	return nil
