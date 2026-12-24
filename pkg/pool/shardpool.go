@@ -276,7 +276,7 @@ func (h *shardHostPool) Discard(sh shard.ShardHostInstance) error {
 }
 
 // Put puts the given shard back into the shard pool.
-// It first checks if the shard's transaction status is idle.
+// It first checks if the shard is idle and synchronized.
 // If not, it discards the shard.
 // Then, it removes the shard from the active map and adds it back to the pool.
 //
@@ -293,7 +293,7 @@ func (h *shardHostPool) Put(sh shard.ShardHostInstance) error {
 		Str("host", sh.Instance().Hostname()).
 		Msg("put connection back to pool")
 
-	if sh.TxStatus() != txstatus.TXIDLE {
+	if sh.TxStatus() != txstatus.TXIDLE || !shard.IsSynchronized(sh) {
 		return h.Discard(sh)
 	}
 
