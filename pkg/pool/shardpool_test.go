@@ -106,9 +106,13 @@ func TestShardPoolConnectionAcquireDiscard(t *testing.T) {
 	assert.Equal(int64(0), statistics.IdleConnections)
 	assert.Equal(int64(0), statistics.QueueResidualSize)
 
-	assert.NoError(shp.Discard(shardconn))
+	var wg sync.WaitGroup
+	wg.Go(func() { assert.NoError(shp.Discard(shardconn)) })
+	shp.View()
+	wg.Wait()
 
 	statistics = shp.View()
+	assert.Equal(int64(1), statistics.DiscardCount)
 	assert.Equal(int64(1), statistics.QueueResidualSize)
 	assert.Equal(int64(0), statistics.IdleConnections)
 }
