@@ -355,10 +355,14 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 
 		/* XXX: Retries? */
 
+		var checkoutStart time.Time
+		if s.recheckTCP {
+			checkoutStart = time.Now()
+		}
 		var sh shard.ShardHostInstance
 		var err error
 
-		for retry := 0; retry < s.AcquireRetryCount; retry++ {
+		for retry := 0; retry < s.AcquireRetryCount; {
 			sh, err = s.pool.ConnectionHost(params.Clid, key, host)
 			if err != nil {
 				sh = nil
@@ -373,6 +377,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 					Uint("client", params.Clid).
 					Int("retry", retry).
 					Msg("failed to get connection to host for client")
+				retry++
 				continue
 			}
 
@@ -384,24 +389,29 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 			/* recheck connection */
 			if netutil.TCPCheckAliveness(sh.Instance().Conn()) {
 				break
-			} else {
-				spqrlog.Zero.Error().
-					Str("reason", "tcp_not_established").
-					Str("host", host.Address).
-					Str("az", host.AZ).
-					Uint("client", params.Clid).
-					Int("retry", retry).
-					Msg("rechecking connection unsuccessful, dropping")
-				if err := s.pool.Discard(sh); err != nil {
-					/* Uhh, this may be fatal.. */
-					return nil
-				}
-				sh = nil
+			}
+
+			/* Bound retries even if the peer immediately drops every new connection. */
+			fresh := !sh.CreatedAt().Before(checkoutStart)
+			/* Uhh, this may be fatal.. */
+			closeErr := s.pool.Discard(sh)
+			sh = nil
+			spqrlog.Zero.Error().
+				Err(closeErr).
+				Str("reason", "tcp_not_established").
+				Str("host", host.Address).
+				Str("az", host.AZ).
+				Uint("client", params.Clid).
+				Int("retry", retry).
+				Msg("rechecking connection unsuccessful, dropping")
+			if fresh {
+				retry++
 			}
 		}
 		/* sh == nil should be equivalent for err != nil check here
 		* err != nil means we got error acquiring connections every of
 		* `AcquireRetryCount` times  */
+		/* With TCP rechecks, a new socket can fail even when err == nil. */
 		if sh == nil {
 			continue
 		}
