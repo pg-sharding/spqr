@@ -365,8 +365,6 @@ func CmpRangesLessEqual(bound KeyRangeBound, key KeyRangeBound, types []string) 
 //
 // Returns:
 //   - *KeyRange: A pointer to the new KeyRange object.
-//
-// TODO : unit tests
 func KeyRangeFromDB(krdb *qdb.KeyRange, colTypes []string) (*KeyRange, error) {
 	kr := &KeyRange{
 		ShardID:      krdb.ShardID,
