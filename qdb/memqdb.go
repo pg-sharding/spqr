@@ -1099,7 +1099,7 @@ func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *Dis
 	newDs.Relations[rel.Name] = rel
 
 	return []QdbStatement{
-		NewQdbStatementExt(CmdPut, id, ds, MapDistributions).
+		NewQdbStatementExt(CmdPut, id, newDs, MapDistributions).
 			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
 		NewQdbStatementExt(CmdPut, rel.Name, id, MapRelationDistribution),
 	}, nil
