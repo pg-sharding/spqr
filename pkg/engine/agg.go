@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pg-sharding/lyx/lyx"
 	"github.com/pg-sharding/spqr/pkg/catalog"
@@ -168,6 +169,143 @@ func (s *SumAggregate) Finalize() any {
 
 var _ AggregateState = &SumAggregate{}
 
+type MaxTypeAggregate interface {
+	AggregateState
+	iMaxAgg()
+}
+
+type MaxAggregate struct {
+	internal MaxTypeAggregate
+	seen     bool
+}
+
+func (s *MaxAggregate) Init(oid int) error {
+	*s = MaxAggregate{}
+	switch oid {
+	case catalog.INT4OID, catalog.INT8OID:
+		return nil
+	case catalog.TIMESTAMPOID:
+		s.internal = &MaxTimestampAggregate{}
+		return nil
+	default:
+		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "sum result type %d is not supported", oid)
+	}
+}
+
+/* XXX: we need a more flexible representation here to support new types */
+func (s *MaxAggregate) Aggregate(v []byte) error {
+	if v == nil {
+		return nil
+	}
+	s.seen = true
+
+	return s.internal.Aggregate(v)
+}
+
+func (s *MaxAggregate) Finalize() any {
+	if !s.seen {
+		return nil
+	}
+	return s.internal.Finalize()
+}
+
+var _ AggregateState = &MaxAggregate{}
+
+type MaxTimestampAggregate struct {
+	oid    int
+	maxVal time.Time
+}
+
+// Aggregate implements [MaxTypeAggregate].
+func (m *MaxTimestampAggregate) Aggregate(value []byte) error {
+	layouts := []string{
+		"2006-01-02 15:04:05.999999999Z07:00",
+		"2006-01-02 15:04:05.999999999Z07",
+		"2006-01-02 15:04:05.999999999",
+	}
+	s := string(value)
+	for _, layout := range layouts {
+		t, err := time.Parse(layout, s)
+		if err == nil {
+			if t.After(m.maxVal) {
+				m.maxVal = t
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("failed to parse timestamp \"%s\"", value)
+}
+
+// Finalize implements [MaxTypeAggregate].
+func (m *MaxTimestampAggregate) Finalize() any {
+	layout := "2006-01-02 15:04:05.999999999"
+	if m.oid == catalog.TIMESTAMPTZOID {
+		layout = "2006-01-02 15:04:05.999999999Z07:00"
+	}
+	return m.maxVal.Format(layout)
+}
+
+// Init implements [MaxTypeAggregate].
+func (m *MaxTimestampAggregate) Init(oid int) error {
+	if oid != catalog.TIMESTAMPOID && oid != catalog.TIMESTAMPTZOID {
+		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "invalid type %d in MaxTimestampAggregate", oid)
+	}
+	*m = MaxTimestampAggregate{
+		oid:    oid,
+		maxVal: time.Time{},
+	}
+	return nil
+}
+
+// Init implements [MaxTypeAggregate].
+func (m *MaxTimestampAggregate) iMaxAgg() {}
+
+var _ MaxTypeAggregate = &MaxTimestampAggregate{}
+
+type MaxIntAggregate struct {
+	oid      int
+	maxValue int64
+}
+
+// Aggregate implements [MaxTypeAggregate].
+func (m *MaxIntAggregate) Aggregate(v []byte) error {
+	bitSize := 64
+	if m.oid == catalog.INT4OID {
+		bitSize = 32
+	}
+	n, err := strconv.ParseInt(string(v), 10, bitSize)
+	if err != nil {
+		return err
+	}
+	m.maxValue = max(m.maxValue, n)
+	return nil
+}
+
+// Finalize implements [MaxTypeAggregate].
+func (m *MaxIntAggregate) Finalize() any {
+	if m.oid == catalog.INT4OID {
+		return int32(m.maxValue)
+	}
+	return m.maxValue
+}
+
+// Init implements [MaxTypeAggregate].
+func (m *MaxIntAggregate) Init(oid int) error {
+	if oid != catalog.INT4OID && oid != catalog.INT8OID {
+		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "invalid type %d in MaxIntAggregate", oid)
+	}
+	*m = MaxIntAggregate{
+		oid:      oid,
+		maxValue: 0,
+	}
+	return nil
+}
+
+// iMaxAgg implements [MaxTypeAggregate].
+func (m *MaxIntAggregate) iMaxAgg() {}
+
+var _ MaxTypeAggregate = &MaxIntAggregate{}
+
 func EngineV2AggregateFunction(n string) bool {
 	switch strings.ToLower(n) {
 	case CountAgg, MaxAgg, MinAgg, SumAgg, ExistsAgg:
@@ -185,6 +323,8 @@ func CreateAggregate(name string, _ []lyx.Node) (AggregateState, *spqrerror.Spqr
 		return &ExistsAggregate{}, nil
 	case SumAgg:
 		return &SumAggregate{}, nil
+	case MaxAgg:
+		return &MaxAggregate{}, nil
 	default:
 		return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "not supported aggregate %s", name)
 	}

@@ -20,5 +20,11 @@ const INT4OID = 23 /* #no-spell-check-line */
 // BOOLOID https://github.com/postgres/postgres/blob/master/src/include/catalog/pg_type.dat#L34 /* #no-spell-check-line */
 const BOOLOID = 16 /* #no-spell-check-line */
 
+// TIMESTAMPOID https://github.com/postgres/postgres/blob/1e03d6cf85d296bfad1a2d2c11334aa51b6071f9/src/include/catalog/pg_type.dat#L299 /* #no-spell-check-line */
+const TIMESTAMPOID = 1114 /* #no-spell-check-line */
+
+// TIMESTAMPTZOID https://github.com/postgres/postgres/blob/1e03d6cf85d296bfad1a2d2c11334aa51b6071f9/src/include/catalog/pg_type.dat#L305 /* #no-spell-check-line */
+const TIMESTAMPTZOID = 1184
+
 // INTERVALOID https://github.com/postgres/postgres/blob/master/src/include/catalog/pg_type.dat#L312 /* #no-spell-check-line */
 const INTERVALOID = 1186
