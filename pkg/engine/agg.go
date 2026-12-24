@@ -185,11 +185,11 @@ func (s *MaxAggregate) Init(oid int) error {
 	case catalog.INT4OID, catalog.INT8OID:
 		s.internal = &MaxIntAggregate{}
 		return nil
-	case catalog.TIMESTAMPOID:
+	case catalog.TIMESTAMPOID, catalog.TIMESTAMPTZOID:
 		s.internal = &MaxTimestampAggregate{}
 		return nil
 	default:
-		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "sum result type %d is not supported", oid)
+		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "max result type %d is not supported", oid)
 	}
 }
 
@@ -323,11 +323,11 @@ func (s *MinAggregate) Init(oid int) error {
 	case catalog.INT4OID, catalog.INT8OID:
 		s.internal = &MinIntAggregate{}
 		return nil
-	case catalog.TIMESTAMPOID:
+	case catalog.TIMESTAMPOID, catalog.TIMESTAMPTZOID:
 		s.internal = &MinTimestampAggregate{}
 		return nil
 	default:
-		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "sum result type %d is not supported", oid)
+		return spqrerror.Newf(spqrerror.SPQR_NOT_IMPLEMENTED, "min result type %d is not supported", oid)
 	}
 }
 
