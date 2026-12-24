@@ -920,11 +920,12 @@ func (mr *MockQDBMockRecorder) DropBalancerTask(ctx any) *gomock.Call {
 }
 
 // DropDistribution mocks base method.
-func (m *MockQDB) DropDistribution(ctx context.Context, id string) error {
+func (m *MockQDB) DropDistribution(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropDistribution", ctx, id)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropDistribution indicates an expected call of DropDistribution.
@@ -1005,11 +1006,12 @@ func (mr *MockQDBMockRecorder) DropRedistributeTask(ctx, task any) *gomock.Call 
 }
 
 // DropReferenceRelation mocks base method.
-func (m *MockQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
+func (m *MockQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropReferenceRelation", ctx, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropReferenceRelation indicates an expected call of DropReferenceRelation.
@@ -2879,11 +2881,12 @@ func (mr *MockXQDBMockRecorder) DropBalancerTask(ctx any) *gomock.Call {
 }
 
 // DropDistribution mocks base method.
-func (m *MockXQDB) DropDistribution(ctx context.Context, id string) error {
+func (m *MockXQDB) DropDistribution(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropDistribution", ctx, id)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropDistribution indicates an expected call of DropDistribution.
@@ -2978,11 +2981,12 @@ func (mr *MockXQDBMockRecorder) DropRedistributeTaskLock(ctx, id any) *gomock.Ca
 }
 
 // DropReferenceRelation mocks base method.
-func (m *MockXQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
+func (m *MockXQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropReferenceRelation", ctx, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropReferenceRelation indicates an expected call of DropReferenceRelation.
@@ -4512,11 +4516,12 @@ func (mr *MockStateKeeperQDBMockRecorder) DropBalancerTask(ctx any) *gomock.Call
 }
 
 // DropDistribution mocks base method.
-func (m *MockStateKeeperQDB) DropDistribution(ctx context.Context, id string) error {
+func (m *MockStateKeeperQDB) DropDistribution(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropDistribution", ctx, id)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropDistribution indicates an expected call of DropDistribution.
@@ -4611,11 +4616,12 @@ func (mr *MockStateKeeperQDBMockRecorder) DropRedistributeTaskLock(ctx, id any) 
 }
 
 // DropReferenceRelation mocks base method.
-func (m *MockStateKeeperQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
+func (m *MockStateKeeperQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropReferenceRelation", ctx, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropReferenceRelation indicates an expected call of DropReferenceRelation.

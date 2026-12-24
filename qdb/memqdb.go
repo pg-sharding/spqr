@@ -909,16 +909,14 @@ func (q *MemQDB) AlterReferenceRelationStorage(_ context.Context, relationFQN *r
 }
 
 // DropReferenceRelation implements XQDB.
-func (q *MemQDB) DropReferenceRelation(_ context.Context, relationFQN *rfqn.RelationFQN) error {
+func (q *MemQDB) DropReferenceRelation(_ context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("rfqn", relationFQN.String()).Msg("memqdb: drop reference table")
+
 	tableName := relationFQN.RelationName
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if _, ok := q.State.ReferenceRelations[tableName]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "reference relation \"%s\" not found", tableName)
-	}
-	delete(q.State.ReferenceRelations, tableName)
-	return nil
+	return []QdbStatement{
+		NewQdbStatementExt(CmdDelete, tableName, "", MapReferenceRelations).
+			WithCondition(ConditionKeyPresent, tableName, "", fmt.Sprintf("reference relation \"%s\"", tableName)),
+	}, nil
 }
 
 // ListReferenceRelations implements XQDB.
@@ -972,24 +970,22 @@ func (q *MemQDB) ListDistributions(_ context.Context) ([]*Distribution, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) DropDistribution(_ context.Context, id string) error {
+func (q *MemQDB) DropDistribution(_ context.Context, id string) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: delete distribution")
-	q.mu.Lock()
-	defer q.mu.Unlock()
 
-	if _, ok := q.State.Distributions[id]; !ok {
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
-	}
-
+	statements := make([]QdbStatement, 0)
 	for t, ds := range q.State.RelationDistribution {
 		if ds == id {
-			if err := ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.RelationDistribution, t)); err != nil {
-				return err
-			}
+			statements = append(statements,
+				NewQdbStatementExt(CmdDelete, t, "", MapRelationDistribution),
+			)
 		}
 	}
-
-	return ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.Distributions, id))
+	statements = append(statements,
+		NewQdbStatementExt(CmdDelete, id, "", MapDistributions).
+			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
+	)
+	return statements, nil
 }
 
 // TODO : unit tests

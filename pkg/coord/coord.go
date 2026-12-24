@@ -406,18 +406,26 @@ func (lc *Coordinator) CurrVal(ctx context.Context, seqName string) (int64, erro
 
 // DropDistribution implements meta.EntityMgr.
 func (lc *Coordinator) DropDistribution(ctx context.Context, id string) error {
+	stmts := make([]qdb.QdbStatement, 0)
 	if id == distributions.REPLICATED {
 		ds, err := lc.qdb.GetDistribution(ctx, id)
 		if err != nil {
 			return err
 		}
 		for _, r := range ds.Relations {
-			if err := lc.qdb.DropReferenceRelation(ctx, r.QualifiedName()); err != nil {
+			dropRefRelStmts, err := lc.qdb.DropReferenceRelation(ctx, r.QualifiedName())
+			if err != nil {
 				return err
 			}
+			stmts = append(stmts, dropRefRelStmts...)
 		}
 	}
-	return lc.qdb.DropDistribution(ctx, id)
+	dropDistStmts, err := lc.qdb.DropDistribution(ctx, id)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, dropDistStmts...)
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // DropKeyRange implements meta.EntityMgr.
@@ -451,8 +459,11 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 
 // DropReferenceRelation implements meta.EntityMgr.
 func (lc *Coordinator) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
-	err := lc.qdb.DropReferenceRelation(ctx, relationFQN)
+	stmts, err := lc.qdb.DropReferenceRelation(ctx, relationFQN)
 	if err != nil {
+		return err
+	}
+	if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
 		return err
 	}
 	return lc.AlterDistributionDetach(ctx, distributions.REPLICATED, relationFQN)

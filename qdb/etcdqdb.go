@@ -1374,44 +1374,18 @@ func (q *EtcdQDB) AlterReferenceRelationStorage(ctx context.Context, relation *r
 }
 
 // DropReferenceRelation implements XQDB.
-func (q *EtcdQDB) DropReferenceRelation(ctx context.Context, relation *rfqn.RelationFQN) error {
+func (q *EtcdQDB) DropReferenceRelation(ctx context.Context, relation *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("tablename", relation.String()).
 		Msg("etcdqdb: drop reference relation")
 
 	nodePath := referenceRelationNodePath(relation)
 
-	resp, err := q.cli.Get(ctx, nodePath)
-	if err != nil {
-		return err
-	}
-	matched := exactMatchedKVs(resp, nodePath)
-
-	switch len(matched) {
-	case 0:
-		return spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "reference relation \"%s\" not found", relation)
-	case 1:
-
-		var rrs *ReferenceRelation
-		if err := json.Unmarshal(matched[0].Value, &rrs); err != nil {
-			return err
-		}
-
-		resp, err := q.cli.Delete(ctx, nodePath)
-
-		spqrlog.Zero.Trace().
-			Interface("response", resp).
-			Msg("etcdqdb: drop reference relation")
-
-		if err != nil {
-			return err
-		}
-		/* Drop all related mappings */
-		_, err = q.cli.Delete(ctx, relationMappingNodePath(relation))
-		return err
-	default:
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "too much reference relations matched: %d", len(matched))
-	}
+	return []QdbStatement{
+		NewQdbStatement(CmdDelete, nodePath, "").
+			WithCondition(ConditionKeyPresent, nodePath, "", fmt.Sprintf("reference relation \"%s\"", relation.String())),
+		NewQdbStatement(CmdDelete, relationMappingNodePath(relation), ""),
+	}, nil
 }
 
 // ListReferenceRelations implements XQDB.
@@ -1508,48 +1482,27 @@ func (q *EtcdQDB) ListDistributions(ctx context.Context) ([]*Distribution, error
 	return dds, nil
 }
 
-func (q *EtcdQDB) DropDistribution(ctx context.Context, id string) error {
+func (q *EtcdQDB) DropDistribution(ctx context.Context, id string) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Msg("etcdqdb: drop distribution")
 
-	resp, err := q.cli.Get(ctx, distributionNodePath(id))
+	distr, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	matched := exactMatchedKVs(resp, distributionNodePath(id))
 
-	switch len(matched) {
-	case 0:
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution present in qdb")
-	case 1:
-
-		var distrib *Distribution
-		if err := json.Unmarshal(matched[0].Value, &distrib); err != nil {
-			return err
-		}
-
-		resp, err := q.cli.Delete(ctx, distributionNodePath(id))
-
-		spqrlog.Zero.Trace().
-			Interface("response", resp).
-			Msg("etcdqdb: drop distribution")
-
-		if err != nil {
-			return err
-		}
-
-		for _, r := range distrib.Relations {
-			_, err := q.cli.Delete(ctx, relationMappingNodePath(r.QualifiedName()))
-			if err != nil {
-				return err
-			}
-		}
-
-		return nil
-	default:
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "too much distributions matched: %d", len(matched))
+	stmts := []QdbStatement{
+		NewQdbStatement(CmdDelete, distributionNodePath(id), "").
+			WithCondition(ConditionKeyPresent, distributionNodePath(id), "", fmt.Sprintf("distribution \"%s\"", id)),
 	}
+	for _, rel := range distr.Relations {
+		stmts = append(stmts,
+			NewQdbStatement(CmdDelete, relationMappingNodePath(rel.QualifiedName()), ""),
+		)
+	}
+
+	return stmts, nil
 }
 
 // TODO : unit tests
