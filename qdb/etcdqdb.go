@@ -1374,7 +1374,7 @@ func (q *EtcdQDB) AlterReferenceRelationStorage(ctx context.Context, relation *r
 }
 
 // DropReferenceRelation implements XQDB.
-func (q *EtcdQDB) DropReferenceRelation(ctx context.Context, relation *rfqn.RelationFQN) ([]QdbStatement, error) {
+func (q *EtcdQDB) DropReferenceRelation(_ context.Context, relation *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("tablename", relation.String()).
 		Msg("etcdqdb: drop reference relation")
@@ -2714,7 +2714,7 @@ func (q *EtcdQDB) AlterSequenceAttach(_ context.Context, seqName string, relatio
 	}, nil
 }
 
-func (q *EtcdQDB) AlterSequenceDetachRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
+func (q *EtcdQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
 	return []QdbStatement{
 		NewQdbStatement(CmdDelete, relationSequenceMappingNodePath(relationFQN), "").WithPrefix(),
 	}, nil
