@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caio/go-tdigest"
 	"github.com/pg-sharding/spqr/pkg/errcounter"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/prepstatement"
@@ -111,8 +110,8 @@ type PsqlClient struct {
 
 	cacheCC pgproto3.CommandComplete
 
-	RouterTime *tdigest.TDigest
-	ShardTime  *tdigest.TDigest
+	RouterTime statistics.TimeDigest
+	ShardTime  statistics.TimeDigest
 
 	TimeData *statistics.StartTimes
 
@@ -169,16 +168,8 @@ func (cl *PsqlClient) GetTimeQuantile(statType statistics.StatisticsType, q floa
 
 	switch statType {
 	case statistics.StatisticsTypeRouter:
-		if cl.RouterTime.Count() == 0 {
-			return 0
-		}
-
 		return cl.RouterTime.Quantile(q)
 	case statistics.StatisticsTypeShard:
-		if cl.ShardTime.Count() == 0 {
-			return 0
-		}
-
 		return cl.ShardTime.Quantile(q)
 	default:
 		return 0
@@ -235,9 +226,6 @@ func NewPsqlClient(pgconn conn.RawConn, pt port.RouterPortType, showNoticeMessag
 	cl.id = spqrlog.GetPointer(cl)
 
 	cl.serverP.Store(nil)
-
-	cl.RouterTime, _ = tdigest.New()
-	cl.ShardTime, _ = tdigest.New()
 
 	return cl
 }

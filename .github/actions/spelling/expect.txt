@@ -598,6 +598,7 @@ subselects
 SVFOP
 SVGID
 syscache
+synctest
 tablesample
 targ
 taskgroup
