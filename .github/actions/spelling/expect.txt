@@ -245,7 +245,6 @@ innerres
 inputdir
 installable
 interactor
-INTERVALOID
 IPrepare
 IReload
 IRun
@@ -494,6 +493,7 @@ retst
 reuseport
 rfqn
 RFQNIs
+rfseq
 rgrpc
 Rjaken
 RJj
