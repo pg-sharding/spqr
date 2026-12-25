@@ -70,13 +70,8 @@ func EtcdReBootstrap(ctx context.Context, mngr meta.EntityMgr, qdbAddrs []string
 			if d.ID == distributions.REPLICATED {
 				continue
 			}
-			tranMngr := meta.NewTranEntityManager(mngr)
-			if err = tranMngr.CreateDistribution(ctx, distributions.DistributionFromDB(d)); err != nil {
+			if err = mngr.CreateDistribution(ctx, distributions.DistributionFromDB(d)); err != nil {
 				spqrlog.Zero.Error().Err(err).Msg("failed to initialize instance (prepare phase)")
-				return err
-			}
-			if err = tranMngr.ExecNoTran(ctx); err != nil {
-				spqrlog.Zero.Error().Err(err).Msg("failed to initialize instance (exec phase)")
 				return err
 			}
 

@@ -192,28 +192,6 @@ func (t *TranEntityManager) GetShard(ctx context.Context, shardID string) (*topo
 	return t.EntityMgr.GetShard(ctx, shardID)
 }
 
-// ListDistributions implements [EntityMgr].
-func (t *TranEntityManager) ListDistributions(ctx context.Context) ([]*distributions.Distribution, error) {
-	if list, err := t.EntityMgr.ListDistributions(ctx); err != nil {
-		return nil, err
-	} else {
-		result := make([]*distributions.Distribution, 0, len(list)+len(t.distributions.Items()))
-		for _, distribution := range t.distributions.Items() {
-			result = append(result, distribution)
-		}
-		for _, distribution := range list {
-			if _, ok := t.distributions.DeletedItems()[distribution.Id]; ok {
-				continue
-			}
-			if _, ok := t.distributions.Items()[distribution.Id]; ok {
-				continue
-			}
-			result = append(result, distribution)
-		}
-		return result, nil
-	}
-}
-
 // ListKeyRanges implements [EntityMgr].
 func (t *TranEntityManager) ListKeyRanges(ctx context.Context, distribution string) ([]*kr.KeyRange, error) {
 	list, err := t.EntityMgr.ListKeyRanges(ctx, distribution)
