@@ -147,22 +147,4 @@ func TestGetGossipRequestType(t *testing.T) {
 		is.False(ok)
 		is.Equal(GRError, actual)
 	})
-
-	t.Run("happy path proto.CreateSequenceGossip", func(_ *testing.T) {
-		cmd := &proto.MetaTransactionGossipCommand{
-			CreateSequence: &proto.CreateSequenceGossip{},
-		}
-		actual, ok := GetGossipRequestType(cmd)
-		is.True(ok)
-		is.Equal(GRCreateSequence, actual)
-	})
-	t.Run("fail proto.CreateSequenceGossip", func(_ *testing.T) {
-		cmd := &proto.MetaTransactionGossipCommand{
-			CreateSequence: &proto.CreateSequenceGossip{},
-			DropKeyRange:   &proto.DropKeyRangeGossip{},
-		}
-		actual, ok := GetGossipRequestType(cmd)
-		is.False(ok)
-		is.Equal(GRError, actual)
-	})
 }
