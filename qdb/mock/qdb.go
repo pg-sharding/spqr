@@ -712,11 +712,12 @@ func (mr *MockQDBMockRecorder) AlterReplicatedRelationSchema(ctx, dsID, relation
 }
 
 // AlterSequenceAttach mocks base method.
-func (m *MockQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
+func (m *MockQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterSequenceAttach", ctx, seqName, relationFQN, colName)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterSequenceAttach indicates an expected call of AlterSequenceAttach.
@@ -845,11 +846,12 @@ func (mr *MockQDBMockRecorder) CreateRedistributeTask(ctx, task any) *gomock.Cal
 }
 
 // CreateReferenceRelation mocks base method.
-func (m *MockQDB) CreateReferenceRelation(ctx context.Context, r *qdb.ReferenceRelation) error {
+func (m *MockQDB) CreateReferenceRelation(ctx context.Context, r *qdb.ReferenceRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateReferenceRelation", ctx, r)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // CreateReferenceRelation indicates an expected call of CreateReferenceRelation.
@@ -2555,11 +2557,12 @@ func (mr *MockXQDBMockRecorder) AlterReplicatedRelationSchema(ctx, dsID, relatio
 }
 
 // AlterSequenceAttach mocks base method.
-func (m *MockXQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
+func (m *MockXQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterSequenceAttach", ctx, seqName, relationFQN, colName)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterSequenceAttach indicates an expected call of AlterSequenceAttach.
@@ -2759,11 +2762,12 @@ func (mr *MockXQDBMockRecorder) CreateRedistributeTask(ctx, task any) *gomock.Ca
 }
 
 // CreateReferenceRelation mocks base method.
-func (m *MockXQDB) CreateReferenceRelation(ctx context.Context, r *qdb.ReferenceRelation) error {
+func (m *MockXQDB) CreateReferenceRelation(ctx context.Context, r *qdb.ReferenceRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateReferenceRelation", ctx, r)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // CreateReferenceRelation indicates an expected call of CreateReferenceRelation.
@@ -4156,11 +4160,12 @@ func (mr *MockStateKeeperQDBMockRecorder) AlterReplicatedRelationSchema(ctx, dsI
 }
 
 // AlterSequenceAttach mocks base method.
-func (m *MockStateKeeperQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
+func (m *MockStateKeeperQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterSequenceAttach", ctx, seqName, relationFQN, colName)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterSequenceAttach indicates an expected call of AlterSequenceAttach.
@@ -4389,11 +4394,12 @@ func (mr *MockStateKeeperQDBMockRecorder) CreateRedistributeTask(ctx, task any) 
 }
 
 // CreateReferenceRelation mocks base method.
-func (m *MockStateKeeperQDB) CreateReferenceRelation(ctx context.Context, r *qdb.ReferenceRelation) error {
+func (m *MockStateKeeperQDB) CreateReferenceRelation(ctx context.Context, r *qdb.ReferenceRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateReferenceRelation", ctx, r)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // CreateReferenceRelation indicates an expected call of CreateReferenceRelation.

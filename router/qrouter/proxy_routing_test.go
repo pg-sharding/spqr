@@ -734,7 +734,7 @@ func TestReferenceRelationSequenceRouting(t *testing.T) {
 	err = db.ExecNoTransaction(context.TODO(), chunk)
 	assert.NoError(err)
 
-	_ = db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
+	stmts, err := db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
 		TableName: "test_ref_rel",
 		ColumnSequenceMapping: map[string]string{
 			"id1": "s1",
@@ -743,6 +743,8 @@ func TestReferenceRelationSequenceRouting(t *testing.T) {
 			"sh1", "sh2",
 		},
 	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(context.TODO(), stmts))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -835,10 +837,12 @@ func TestReferenceRelationRouting(t *testing.T) {
 	err = db.ExecNoTransaction(context.TODO(), chunk)
 	assert.NoError(err)
 
-	_ = db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
+	stmts, err := db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
 		TableName: "test_ref_rel",
 		ShardIDs:  []string{"sh1", "sh2"},
 	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(context.TODO(), stmts))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
