@@ -1057,6 +1057,7 @@ func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relatio
 		return nil, spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "distribution \"%s\" not found", id)
 	}
 	newDs := *ds
+	newDs.Relations = maps.Clone(ds.Relations)
 	newDs.Version++
 
 	stmts, err := q.AlterSequenceDetachRelation(ctx, relationFQN)
