@@ -127,7 +127,7 @@ SHOW reference_relations;
 (1 row)
 
 BEGIN;
-CREATE DISTRIBUTION ds3 COLUMN TYPES integer;
+CREATE DISTRIBUTION ds4 COLUMN TYPES integer;
 ERROR:  CreateDistribution is not supported in a transaction
 ERROR:  Transactions are not supported in clustered coordinator
 DROP UNIQUE INDEX ui;
