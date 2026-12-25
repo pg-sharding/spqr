@@ -80,7 +80,6 @@ type MetaTransactionChunk struct {
 const (
 	GRError = iota - 1
 	GRUnknown
-	GRCreateDistributionRequest
 	GRDropKeyRange
 	GRUpdateKeyRange
 	GRCreateSequence
@@ -146,9 +145,6 @@ func checkCommandPart(part googleProto.Message, current int, target int) int {
 // - type is recognized
 func GetGossipRequestType(request *proto.MetaTransactionGossipCommand) (int, bool) {
 	result := GRUnknown
-	if request.CreateDistribution != nil {
-		result = GRCreateDistributionRequest
-	}
 	result = checkCommandPart(request.DropKeyRange, result, GRDropKeyRange)
 	result = checkCommandPart(request.UpdateKeyRange, result, GRUpdateKeyRange)
 	result = checkCommandPart(request.CreateSequence, result, GRCreateSequence)

@@ -11,10 +11,6 @@ import "protos/distribution_entities.proto";
 import "protos/key_range.proto";
 
 
-message CreateDistributionGossip {
-  repeated Distribution distributions = 1;
-}
-
 message DropKeyRangeGossip {
   repeated string id = 1;
 }
@@ -33,7 +29,6 @@ message CreateSequenceGossip {
 message MetaTransactionGossipCommand {
   reserved 2;
 
-  CreateDistributionGossip createDistribution = 1;
   DropKeyRangeGossip dropKeyRange = 3;
   UpdateKeyRangeGossip updateKeyRange = 4;
   CreateSequenceGossip createSequence = 5;

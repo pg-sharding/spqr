@@ -349,12 +349,11 @@ func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation
 
 	statements := make([]qdb.QdbStatement, 0)
 	if _, err := lc.GetDistribution(ctx, selectedDistribId); err != nil {
-		createDistrStmts, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
+		err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
 		if err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return err
 		}
-		statements = append(statements, createDistrStmts...)
 	}
 
 	ret := map[string]string{}
@@ -1135,21 +1134,21 @@ func (lc *Coordinator) ListDistributions(ctx context.Context) ([]*distributions.
 	return res, nil
 }
 
-func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) ([]qdb.QdbStatement, error) {
+func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) error {
 	if len(ds.ColTypes) == 0 && ds.Id != distributions.REPLICATED {
-		return nil, fmt.Errorf("empty distributions are disallowed")
+		return fmt.Errorf("empty distributions are disallowed")
 	}
 	stmts := make([]qdb.QdbStatement, 0)
 	for _, rel := range ds.Relations {
 		for colName, SeqName := range rel.ColumnSequenceMapping {
 			createSeqStmts, err := lc.qdb.CreateSequence(ctx, SeqName, 0)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			qualifiedName := rel.QualifiedName()
 			seqAttachStmts, err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			stmts = append(stmts, createSeqStmts...)
 			stmts = append(stmts, seqAttachStmts...)
@@ -1157,10 +1156,10 @@ func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions
 	}
 	createDistrStmts, err := lc.qdb.CreateDistribution(ctx, distributions.DistributionToDB(ds))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	stmts = append(stmts, createDistrStmts...)
-	return stmts, nil
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // TODO : unit tests
