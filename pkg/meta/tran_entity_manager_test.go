@@ -108,15 +108,15 @@ func TestTranGetKeyRange(t *testing.T) {
 }
 
 func TestTranState(t *testing.T) {
+	krName := "something"
 	t.Run("setTransaction happy path", func(_ *testing.T) {
 		is := assert.New(t)
-		seqName := "something"
 		transactionId1, err := uuid.Parse("6ca41a0b-8446-4098-abcf-d9802bea3447")
 		is.NoError(err)
 		chunk := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: seqName,
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		},
@@ -139,8 +139,8 @@ func TestTranState(t *testing.T) {
 		is.NoError(err)
 		chunk := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq1",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		},
@@ -167,8 +167,8 @@ func TestTranState(t *testing.T) {
 		is.NoError(err)
 		chunk := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq1",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		},
@@ -182,8 +182,8 @@ func TestTranState(t *testing.T) {
 		state := meta.NewTransactionState()
 		err = state.Append([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq1",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		})
@@ -197,8 +197,8 @@ func TestTranState(t *testing.T) {
 		is.NoError(err)
 		chunk := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq1",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		},
@@ -216,8 +216,8 @@ func TestTranState(t *testing.T) {
 
 		err = state.Append([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq2",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		})
@@ -230,16 +230,16 @@ func TestTranState(t *testing.T) {
 
 		chunk1 := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq1",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		},
 		)
 		chunk2 := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq2",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		},
@@ -253,13 +253,13 @@ func TestTranState(t *testing.T) {
 		is.NoError(err)
 		expected := mtran.NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq1",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 			{
-				CreateSequence: &proto.CreateSequenceGossip{
-					SeqName: "seq2",
+				DropKeyRange: &proto.DropKeyRangeGossip{
+					Id: []string{krName},
 				},
 			},
 		},
