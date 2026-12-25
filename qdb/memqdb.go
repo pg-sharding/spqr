@@ -1069,7 +1069,7 @@ func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relatio
 
 	delete(newDs.Relations, relationFQN.RelationName)
 	stmts = append(stmts,
-		NewQdbStatementExt(CmdPut, id, ds, MapDistributions).
+		NewQdbStatementExt(CmdPut, id, &newDs, MapDistributions).
 			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
 	)
 	stmts = append(stmts, NewQdbStatementExt(CmdDelete, relationFQN.RelationName, "", MapRelationDistribution))
@@ -1102,7 +1102,7 @@ func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *Dis
 	newDs.Relations[rel.Name] = rel
 
 	return []QdbStatement{
-		NewQdbStatementExt(CmdPut, id, newDs, MapDistributions).
+		NewQdbStatementExt(CmdPut, id, &newDs, MapDistributions).
 			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
 		NewQdbStatementExt(CmdPut, rel.Name, id, MapRelationDistribution),
 	}, nil
