@@ -972,6 +972,8 @@ func (q *MemQDB) ListDistributions(_ context.Context) ([]*Distribution, error) {
 // TODO : unit tests
 func (q *MemQDB) DropDistribution(_ context.Context, id string) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: delete distribution")
+	q.mu.Lock()
+	defer q.mu.Unlock()
 
 	statements := make([]QdbStatement, 0)
 	for t, ds := range q.State.RelationDistribution {
@@ -1084,7 +1086,6 @@ func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *Dis
 	if !ok {
 		return nil, spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
 	}
-	ds.Version++
 	if dsID, ok := q.State.RelationDistribution[rel.Name]; !ok {
 		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else if dsID != id {
@@ -1095,6 +1096,7 @@ func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *Dis
 	}
 
 	newDs := *ds
+	newDs.Version++
 	newDs.Relations = maps.Clone(ds.Relations)
 	rel.Version = ds.Relations[rel.Name].Version + 1
 	newDs.Relations[rel.Name] = rel
