@@ -222,7 +222,7 @@ func (rec *RecordingEntityMgr) NextRange(ctx context.Context, seqName string, ra
 	return
 }
 
-func (rec *RecordingEntityMgr) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (err error) {
+func (rec *RecordingEntityMgr) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (res *kr.RebalanceDistributionReply, err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution is not supported in a transaction")
 	return
 }

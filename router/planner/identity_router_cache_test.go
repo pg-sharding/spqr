@@ -24,9 +24,11 @@ func TestStepOne(t *testing.T) {
 	err = db.ExecNoTransaction(context.TODO(), statements)
 	assert.NoError(err)
 
-	_ = db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
+	stmts, err := db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
 		TableName: "test_ref_rel",
 	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, stmts))
 
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 	var seqMngr sequences.SequenceMgr = lc
@@ -54,9 +56,11 @@ func TestStepFive(t *testing.T) {
 	err = db.ExecNoTransaction(context.TODO(), statements)
 	assert.NoError(err)
 
-	_ = db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
+	stmts, err := db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
 		TableName: "test_ref_rel",
 	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, stmts))
 
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 	var seqMngr sequences.SequenceMgr = lc
@@ -103,9 +107,11 @@ func TestStepOne_concurrent(t *testing.T) {
 	err = db.ExecNoTransaction(context.TODO(), statements)
 	assert.NoError(err)
 
-	_ = db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
+	stmts, err := db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
 		TableName: "test_ref_rel",
 	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, stmts))
 
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 	var seqMngr sequences.SequenceMgr = lc
@@ -145,9 +151,11 @@ func TestStepFive_concurrent(t *testing.T) {
 	err = db.ExecNoTransaction(context.TODO(), statements)
 	assert.NoError(err)
 
-	_ = db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
+	stmts, err := db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
 		TableName: "test_ref_rel",
 	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, stmts))
 
 	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 	var seqMngr sequences.SequenceMgr = lc

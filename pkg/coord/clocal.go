@@ -92,7 +92,11 @@ func (lc *LocalInstanceMetadataMgr) AlterDistributedRelation(ctx context.Context
 			return err
 		}
 		qualifiedName := rel.QualifiedName()
-		if err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName); err != nil {
+		stmts, err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
+		if err != nil {
+			return err
+		}
+		if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
 			return err
 		}
 	}
@@ -165,8 +169,8 @@ func (lc *LocalInstanceMetadataMgr) RedistributeKeyRange(_ context.Context, _ *k
 	return ErrNotCoordinator
 }
 
-func (lc *LocalInstanceMetadataMgr) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) error {
-	return ErrNotCoordinator
+func (lc *LocalInstanceMetadataMgr) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
+	return nil, ErrNotCoordinator
 }
 
 // TODO : unit tests

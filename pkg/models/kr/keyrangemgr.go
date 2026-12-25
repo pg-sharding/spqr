@@ -57,6 +57,17 @@ type RebalanceDistribution struct {
 	DryRun         bool
 }
 
+type DataMoveUnit struct {
+	LowerBound       KeyRangeBound
+	UpperBound       KeyRangeBound
+	SourceShard      string
+	DestinationShard string
+}
+
+type RebalanceDistributionReply struct {
+	Moves []DataMoveUnit
+}
+
 type KeyRangeMgr interface {
 	//meta:read
 	GetKeyRange(ctx context.Context, krid string) (*KeyRange, error)
@@ -78,7 +89,7 @@ type KeyRangeMgr interface {
 	DropKeyRangeAll(ctx context.Context) error
 	BatchMoveKeyRange(ctx context.Context, req *BatchMoveKeyRange, issuer *tasks.MoveTaskGroupIssuer, ch icp.ICPContextHolder) error
 	RedistributeKeyRange(ctx context.Context, req *RedistributeKeyRange, ch icp.ICPContextHolder) error
-	RebalanceDistribution(ctx context.Context, req *RebalanceDistribution) error
+	RebalanceDistribution(ctx context.Context, req *RebalanceDistribution) (*RebalanceDistributionReply, error)
 	//meta:write
 	RenameKeyRange(ctx context.Context, krid, kridNew string) error
 }

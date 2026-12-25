@@ -299,7 +299,11 @@ func (lc *Coordinator) AlterDistributedRelation(ctx context.Context, id string, 
 
 	for colName, seqName := range rel.ColumnSequenceMapping {
 		qualifiedName := rel.QualifiedName()
-		if err := lc.qdb.AlterSequenceAttach(ctx, seqName, &qualifiedName, colName); err != nil {
+		stmts, err := lc.qdb.AlterSequenceAttach(ctx, seqName, &qualifiedName, colName)
+		if err != nil {
+			return err
+		}
+		if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
 			return err
 		}
 	}
@@ -343,16 +347,14 @@ func (lc *Coordinator) Cache() *cache.SchemaCache {
 func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, entry []*rrelation.AutoIncrementEntry) error {
 	selectedDistribId := distributions.REPLICATED
 
+	statements := make([]qdb.QdbStatement, 0)
 	if _, err := lc.GetDistribution(ctx, selectedDistribId); err != nil {
-		statements, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
+		createDistrStmts, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
 		if err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return err
 		}
-		if err = lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (exec phase)")
-			return err
-		}
+		statements = append(statements, createDistrStmts...)
 	}
 
 	ret := map[string]string{}
@@ -364,22 +366,28 @@ func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation
 	r.ColumnSequenceMapping = ret
 
 	// Claim the relation first: its sequences must not be created or attached for a relation that already exists.
-	if err := lc.qdb.CreateReferenceRelation(ctx, rrelation.RefRelationToDB(r)); err != nil {
+	createRefRelStmts, err := lc.qdb.CreateReferenceRelation(ctx, rrelation.RefRelationToDB(r))
+	if err != nil {
 		return err
 	}
+	statements = append(statements, createRefRelStmts...)
 
 	for _, entry := range entry {
 		seqName := ret[entry.Column]
-		statements, err := lc.qdb.CreateSequence(ctx, seqName, int64(entry.Start))
+		createSeqStmts, err := lc.qdb.CreateSequence(ctx, seqName, int64(entry.Start))
 		if err != nil {
 			return err
 		}
-		if err := lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
+		statements = append(statements, createSeqStmts...)
+		seqAttachStmts, err := lc.qdb.AlterSequenceAttach(ctx, seqName, r.RelationName, entry.Column)
+		if err != nil {
 			return err
 		}
-		if err := lc.qdb.AlterSequenceAttach(ctx, seqName, r.RelationName, entry.Column); err != nil {
-			return err
-		}
+		statements = append(statements, seqAttachStmts...)
+	}
+
+	if err := lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
+		return err
 	}
 
 	return lc.AlterDistributionAttach(ctx, selectedDistribId, []*distributions.DistributedRelation{
@@ -620,8 +628,8 @@ func (lc *Coordinator) RedistributeKeyRange(_ context.Context, _ *kr.Redistribut
 	panic("unimplemented")
 }
 
-func (lc *Coordinator) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) error {
-	return spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution requires a clustered coordinator")
+func (lc *Coordinator) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
+	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution requires a clustered coordinator")
 }
 
 // RegisterRouter implements meta.EntityMgr.
@@ -1118,26 +1126,27 @@ func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions
 	if len(ds.ColTypes) == 0 && ds.Id != distributions.REPLICATED {
 		return nil, fmt.Errorf("empty distributions are disallowed")
 	}
+	stmts := make([]qdb.QdbStatement, 0)
 	for _, rel := range ds.Relations {
 		for colName, SeqName := range rel.ColumnSequenceMapping {
-			statements, err := lc.qdb.CreateSequence(ctx, SeqName, 0)
+			createSeqStmts, err := lc.qdb.CreateSequence(ctx, SeqName, 0)
 			if err != nil {
 				return nil, err
 			}
-			if err := lc.qdb.ExecNoTransaction(ctx, statements); err != nil {
-				return nil, err
-			}
+			stmts = append(stmts, createSeqStmts...)
 			qualifiedName := rel.QualifiedName()
-			err = lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
+			seqAttachStmts, err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
 			if err != nil {
 				return nil, err
 			}
+			stmts = append(stmts, seqAttachStmts...)
 		}
 	}
-	stmts, err := lc.qdb.CreateDistribution(ctx, distributions.DistributionToDB(ds))
+	createDistrStmts, err := lc.qdb.CreateDistribution(ctx, distributions.DistributionToDB(ds))
 	if err != nil {
 		return nil, err
 	}
+	stmts = append(stmts, createDistrStmts...)
 	return stmts, nil
 }
 

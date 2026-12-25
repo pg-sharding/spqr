@@ -544,6 +544,7 @@ func ShardToProto(sh shard.ShardHostCtl) *protos.BackendConnectionsInfo {
 		Sync:                sh.Sync(),
 		TxServed:            sh.TxServed(),
 		TxStatus:            int64(sh.TxStatus()),
+		IsAlive:             shard.BackendAlive(sh),
 	}
 	if owner, ok := sh.(shard.ClientOwner); ok {
 		shardInfo.OwnerClientId = owner.OwnerClientID()

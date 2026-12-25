@@ -221,6 +221,7 @@ type RebalanceDistribution struct {
 	Shards       []string
 	DataKeyRange *CustomDistributionRange
 	BatchSize    int
+	DryRun       bool
 }
 
 type StopRebalance struct{}
@@ -364,7 +365,8 @@ const (
 )
 
 type Invalidate struct {
-	Target InvalidateCacheTarget
+	Target   InvalidateCacheTarget
+	Hostname string
 }
 
 type SyncReferenceTables struct {

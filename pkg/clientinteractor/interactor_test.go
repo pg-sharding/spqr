@@ -335,7 +335,7 @@ func TestBackendConnections(t *testing.T) {
 			[]byte("10"),
 			[]byte("IDLE"),
 			[]byte("false"),
-			[]byte("1970-01-01T00:00:11Z"), nil,
+			[]byte("1970-01-01T00:00:11Z"), nil, nil,
 		},
 	}
 	secondRow := pgproto3.DataRow{
@@ -352,7 +352,7 @@ func TestBackendConnections(t *testing.T) {
 			[]byte("10"),
 			[]byte("IDLE"),
 			[]byte("false"),
-			[]byte("1970-01-01T00:00:11Z"), nil,
+			[]byte("1970-01-01T00:00:11Z"), nil, nil,
 		},
 	}
 	thirdRow := pgproto3.DataRow{
@@ -369,7 +369,7 @@ func TestBackendConnections(t *testing.T) {
 			[]byte("10"),
 			[]byte("IDLE"),
 			[]byte("false"),
-			[]byte("1970-01-01T00:00:11Z"), nil,
+			[]byte("1970-01-01T00:00:11Z"), nil, nil,
 		},
 	}
 
@@ -428,7 +428,7 @@ func TestBackendConnectionsWhere(t *testing.T) {
 			[]byte("10"),
 			[]byte("IDLE"),
 			[]byte("false"),
-			[]byte("1970-01-01T00:00:11Z"), nil,
+			[]byte("1970-01-01T00:00:11Z"), nil, nil,
 		},
 	}
 

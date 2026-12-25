@@ -6,6 +6,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func IsSynchronized(sh ShardHostInstance) bool {
+	return sh.Sync() == 0 && !sh.DataPending()
+}
+
 // ShardIDs returns a slice of shard IDs extracted from the given list of shards.
 // It takes a list of shards as input and returns a slice of shard IDs.
 //

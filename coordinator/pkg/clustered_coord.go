@@ -6,7 +6,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"math/big"
 	"net"
 	"slices"
 	"sort"
@@ -2546,8 +2548,271 @@ func (qc *ClusteredCoordinator) executeRedistributeTask(ctx context.Context, tas
 	}
 }
 
-func (qc *ClusteredCoordinator) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) error {
-	return spqrerror.NewByCode(spqrerror.SPQR_NOT_IMPLEMENTED)
+type keyMove struct {
+	keyCount    *big.Int
+	SourceShard string
+	DestShard   string
+}
+
+func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
+	if !req.DryRun {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance distribution is supported in CHECK mode only")
+	}
+	if req.DataRange != nil {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "BETWEEN option is currently unsupported in rebalance")
+	}
+	allShards, err := qc.ListShards(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var shards []*topology.DataShard
+	if len(req.Shards) == 1 && req.Shards[0] == "*" {
+		shards = allShards
+	} else {
+		shards = make([]*topology.DataShard, 0, len(req.Shards))
+		shardIdSet := make(map[string]struct{})
+		for _, shardID := range req.Shards {
+			shardIdSet[shardID] = struct{}{}
+		}
+		for _, shard := range allShards {
+			if _, ok := shardIdSet[shard.ID]; ok {
+				shards = append(shards, shard)
+			}
+		}
+	}
+	if len(shards) == 0 {
+		return nil, spqrerror.New(spqrerror.SPQR_TRANSFER_ERROR, "cannot perform rebalance with no shards")
+	}
+	ds, err := qc.GetDistribution(ctx, req.DistributionID)
+	if err != nil {
+		return nil, err
+	}
+	if len(ds.ColTypes) != 1 {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance only supported for single dimension distribution key")
+	}
+	totalKeyCount, err := qc.getTotalKeyCount(ds.ColTypes[0])
+	if err != nil {
+		return nil, err
+	}
+	targetKeyCount := totalKeyCount.Div(totalKeyCount, big.NewInt(int64(len(shards))))
+	moveOps := []kr.DataMoveUnit{}
+	keyRanges, err := qc.ListKeyRanges(ctx, ds.Id)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(keyRanges, func(l, r *kr.KeyRange) int {
+		if kr.CmpRangesLess(l.LowerBound, r.LowerBound, ds.ColTypes) {
+			return -1
+		}
+		return 1
+	})
+	shardCountMap := make(map[string]*big.Int)
+	for _, shard := range shards {
+		count, err := qc.getKeyCountOnShard(shard, ds, keyRanges)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", shard.ID, err)
+		}
+		shardCountMap[shard.ID] = count
+	}
+	moves, err := qc.getMoveMap(shardCountMap, targetKeyCount)
+	if err != nil {
+		return nil, err
+	}
+	for moveNum, move := range moves {
+		for i, keyRange := range keyRanges {
+			if move.keyCount.Cmp(big.NewInt(0)) == 0 {
+				break
+			}
+			if keyRange.ShardID != move.SourceShard {
+				continue
+			}
+			var upperBound kr.KeyRangeBound
+			lastKeyRange := i == len(keyRanges)-1
+			if !lastKeyRange {
+				upperBound = keyRanges[i+1].LowerBound
+			} else {
+				var err error
+				upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
+				if err != nil {
+					return nil, err
+				}
+			}
+			keyRangeCount, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound, lastKeyRange)
+			if err != nil {
+				return nil, err
+			}
+			if move.keyCount.Cmp(keyRangeCount) >= 0 {
+				// move the whole key range
+				ub := upperBound
+				if lastKeyRange {
+					ub = nil
+				}
+				moveOps = append(moveOps, kr.DataMoveUnit{
+					// TODO: mb add key range id?
+					LowerBound:       keyRange.LowerBound,
+					UpperBound:       ub,
+					SourceShard:      move.SourceShard,
+					DestinationShard: move.DestShard,
+				})
+				move.keyCount.Sub(move.keyCount, keyRangeCount)
+				keyRange.ShardID = move.DestShard
+				continue
+			}
+			splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, move.keyCount, lastKeyRange)
+			if err != nil {
+				return nil, fmt.Errorf("failed to calculate split bound: %w", err)
+			}
+			ub := upperBound
+			if lastKeyRange {
+				ub = nil
+			}
+			moveOps = append(moveOps, kr.DataMoveUnit{
+				LowerBound:       splitBound,
+				UpperBound:       ub,
+				SourceShard:      move.SourceShard,
+				DestinationShard: move.DestShard,
+			})
+			keyRanges = slices.Insert(keyRanges, i+1, &kr.KeyRange{ID: fmt.Sprintf("proposed_kr_move_%d", moveNum), ShardID: move.DestShard, LowerBound: splitBound, ColumnTypes: ds.ColTypes, Distribution: ds.Id})
+			break
+		}
+	}
+	return &kr.RebalanceDistributionReply{Moves: moveOps}, nil
+}
+
+func (qc *ClusteredCoordinator) getTotalKeyCount(colType string) (*big.Int, error) {
+	switch colType {
+	case qdb.ColumnTypeUUID:
+		val := big.NewInt(0)
+		val.SetBit(val, 128, 1)
+		return val, nil
+	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
+		val := big.NewInt(0).SetInt64(1 << 32)
+		return val, nil
+	default:
+		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
+	}
+}
+
+func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBound, error) {
+	switch colType {
+	case qdb.ColumnTypeUUID:
+		return kr.KeyRangeBound{"ffffffff-ffff-ffff-ffff-ffffffffffff"}, nil
+	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
+		return kr.KeyRangeBound{uint64(1<<32 - 1)}, nil
+	default:
+		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
+	}
+}
+
+func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, upperBound kr.KeyRangeBound, inclusiveUpperBound bool) (*big.Int, error) {
+	lVal, err := kr.KeyRangeBoundValue(colType, lowerBound)
+	if err != nil {
+		return nil, err
+	}
+	rVal, err := kr.KeyRangeBoundValue(colType, upperBound)
+	if err != nil {
+		return nil, err
+	}
+	if inclusiveUpperBound {
+		rVal.Add(rVal, big.NewInt(1))
+	}
+	return big.NewInt(0).Sub(rVal, lVal), nil
+}
+
+func (qc *ClusteredCoordinator) getKeyCountOnShard(shard *topology.DataShard, ds *distributions.Distribution, sortedKeyRanges []*kr.KeyRange) (*big.Int, error) {
+	total := big.NewInt(0)
+	for i, keyRange := range sortedKeyRanges {
+		if keyRange.ShardID != shard.ID {
+			continue
+		}
+		var upperBound kr.KeyRangeBound
+		if i < len(sortedKeyRanges)-1 {
+			upperBound = sortedKeyRanges[i+1].LowerBound
+		} else {
+			var err error
+			upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
+			if err != nil {
+				return nil, err
+			}
+		}
+		count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound, i == len(sortedKeyRanges)-1)
+		if err != nil {
+			return nil, err
+		}
+		total.Add(total, count)
+	}
+	return total, nil
+}
+
+func (qc *ClusteredCoordinator) getSplitBound(colType string, upperBound kr.KeyRangeBound, keyCount *big.Int, inclusive bool) (kr.KeyRangeBound, error) {
+	upperBoundVal, err := kr.KeyRangeBoundValue(colType, upperBound)
+	if err != nil {
+		return nil, err
+	}
+	if inclusive {
+		upperBoundVal.Add(upperBoundVal, big.NewInt(1))
+	}
+	splitBoundVal := big.NewInt(0).Sub(upperBoundVal, keyCount)
+	splitBound, err := kr.KeyRangeBoundFromValue(colType, splitBoundVal)
+	if err != nil {
+		return nil, err
+	}
+	return splitBound, nil
+}
+
+func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, targetKeyCount *big.Int) ([]*keyMove, error) {
+	availableShards := map[string]struct{}{}
+	res := make([]*keyMove, 0)
+	shardIDs := slices.Sorted(maps.Keys(shardKeyCount))
+
+	const thresholdRelative = 0.1 // TODO: move to dedicated place + add adjustments
+	a := big.NewFloat(thresholdRelative + 1)
+	a.Mul(a, big.NewFloat(0).SetInt(targetKeyCount))
+	thresholdAbsInt, _ := a.Int(nil)
+
+	for id, count := range shardKeyCount {
+		if count.Cmp(targetKeyCount) < 0 {
+			availableShards[id] = struct{}{}
+		}
+	}
+
+	for _, id := range shardIDs {
+		if _, ok := availableShards[id]; ok {
+			continue
+		}
+		count, ok := shardKeyCount[id]
+		if !ok {
+			return nil, fmt.Errorf("shard \"%s\" not found in shardKeyCount", id)
+		}
+		for count.Cmp(thresholdAbsInt) > 0 {
+			keysToTransfer := big.NewInt(0).Sub(count, targetKeyCount)
+			for _, availableShardID := range shardIDs {
+				if _, ok := availableShards[availableShardID]; !ok {
+					continue
+				}
+				if count.Cmp(targetKeyCount) <= 0 {
+					break
+				}
+				availableShardCount := shardKeyCount[availableShardID]
+				availableSpace := big.NewInt(0).Sub(targetKeyCount, availableShardCount)
+				if keysToTransfer.Cmp(availableSpace) >= 0 {
+					res = append(res, &keyMove{SourceShard: id, DestShard: availableShardID, keyCount: availableSpace})
+					keysToTransfer.Sub(keysToTransfer, availableSpace)
+					count.Sub(count, availableSpace)
+					shardKeyCount[id] = count
+					shardKeyCount[availableShardID] = targetKeyCount
+					delete(availableShards, availableShardID)
+				} else {
+					res = append(res, &keyMove{SourceShard: id, DestShard: availableShardID, keyCount: keysToTransfer})
+					count.Sub(count, keysToTransfer)
+					shardKeyCount[id] = count
+					shardKeyCount[availableShardID] = availableShardCount.Add(availableShardCount, keysToTransfer)
+					break
+				}
+			}
+		}
+	}
+	return res, nil
 }
 
 // TODO : unit tests
