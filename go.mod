@@ -20,7 +20,7 @@ require (
 	github.com/jcmturner/gokrb5/v8 v8.4.4
 	github.com/lib/pq v1.12.3
 	github.com/libp2p/go-reuseport v0.4.0
-	github.com/pg-sharding/lyx v0.0.0-20261216173547-96fb72d7ade7
+	github.com/pg-sharding/lyx v0.0.0-20261225113918-ff977a919f3c
 	github.com/rs/zerolog v1.35.1
 	github.com/sethvargo/go-retry v0.7.0
 	github.com/sevlyar/go-daemon v0.1.7
