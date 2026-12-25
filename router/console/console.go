@@ -249,7 +249,7 @@ func (l *LocalInstanceConsole) Serve(ctx context.Context, rc rclient.RouterClien
 
 		switch v := msg.(type) {
 		case *pgproto3.Query:
-			if err := l.ProcessQuery(ctx, v.String, sess, rc, catalog.GC); err != nil {
+			if err := l.ProcessQuery(ctx, v.String, sess, rc, catalog.CurrentGrantChecker()); err != nil {
 				_ = rc.ReplyErr(err)
 				// continue to consume input
 			}

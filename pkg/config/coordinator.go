@@ -96,29 +96,50 @@ func (c *Coordinator) PostProcess() error {
 // Returns:
 //   - string: JSON-formatted config
 //   - error: An error if any occurred during the loading process.
-func LoadCoordinatorCfg(cfgPath string) (string, error) {
-	c := &Coordinator{}
-	configStr, err := LoadConfig(cfgPath, c)
+func LoadCoordinatorCfg(cfgPath string, overrides ...func(*Coordinator)) (string, error) {
+	cfgStr, err := loadRegistered(cfgPath, &cfgCoordinator, func(prev, c *Coordinator) error {
+		if prev != nil {
+			keepStartupSettings(prev, c)
+		}
+		for _, apply := range overrides {
+			apply(c)
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
 	}
 
-	loaded := *c
-	cfgCoordinator.Store(&loaded)
-	return configStr, nil
+	// Roles config file may be specified in both router and coordinator configs
+	// Router config should have priority over coordinator's one
+	mu.RLock()
+	_, routerRegistered := loadedConfigs[&cfgRouter]
+	mu.RUnlock()
+	if !routerRegistered {
+		if err := loadDependentRegistered(&cfgCoordinator, &cfgShards, func(c *Coordinator) (*DatatransferConnections, error) {
+			next := new(DatatransferConnections)
+			if c.ShardDataCfg != "" {
+				if err := readConfig(c.ShardDataCfg, next); err != nil {
+					return nil, fmt.Errorf("load shard data file %q: %w", c.ShardDataCfg, err)
+				}
+			}
+			return next, nil
+		}); err != nil {
+			return "", err
+		}
+	}
+
+	if err := loadDependentRegistered(&cfgCoordinator, &cfgRoles, func(c *Coordinator) (*Roles, error) {
+		return readRolesConfig(c.EnableRoleSystem, c.RolesFile)
+	}); err != nil {
+		return "", err
+	}
+
+	return cfgStr, nil
 }
 
-// ReloadCoordinatorCfg re-reads the configuration of a running coordinator.
 // Settings applied only at startup keep their values: the QDB lock is held under the startup address.
-func ReloadCoordinatorCfg(cfgPath string) (string, error) {
-	c := &Coordinator{}
-	configStr, err := LoadConfig(cfgPath, c)
-	if err != nil {
-		return "", err
-	}
-
-	loaded := *c
-	prev := cfgCoordinator.Load()
+func keepStartupSettings(prev, loaded *Coordinator) {
 	loaded.Host = prev.Host
 	loaded.CoordinatorPort = prev.CoordinatorPort
 	loaded.GrpcAPIPort = prev.GrpcAPIPort
@@ -128,8 +149,6 @@ func ReloadCoordinatorCfg(cfgPath string) (string, error) {
 	loaded.EtcdMaxSendBytes = prev.EtcdMaxSendBytes
 	loaded.EtcdMaxTxnOps = prev.EtcdMaxTxnOps
 	loaded.UseSystemdNotifier = prev.UseSystemdNotifier
-	cfgCoordinator.Store(&loaded)
-	return configStr, nil
 }
 
 // CoordinatorConfig returns a pointer to the Coordinator configuration.

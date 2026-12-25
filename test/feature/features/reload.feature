@@ -235,3 +235,90 @@ Feature: Config reloading works
     """
     SELECT 1 AS reload_log_marker
     """
+
+  Scenario: Reload reads shard data from the new coordinator config
+    Given cluster is up and running
+    When I replace "(?m)^log_level: debug$" in coordinator configuration on host "coordinator"
+    """
+    log_level: info
+    """
+    And I run command on host "coordinator"
+    """
+    sed '/^  sh1:$/,/^  sh2:$/s/usr: regress$/usr: reloaded/' /spqr/test/feature/conf/shard_data.yaml > /tmp/reload-shard-data.yaml
+    """
+    Then command return code should be "0"
+    When I replace "(?m)^shard_data:.*$" in coordinator configuration on host "coordinator"
+    """
+    shard_data: /tmp/reload-shard-data.yaml
+    """
+    When I run SQL on host "coordinator"
+    """
+    SHOW file_settings WHERE applied='false' ORDER BY name;
+    """
+    Then SQL result should match json_exactly
+    """
+    [
+      {"name": ".LogLevel", "setting": "info", "applied": "false"},
+      {"name": ".ShardDataCfg", "setting": "/tmp/reload-shard-data.yaml", "applied": "false"},
+      {"name": ".ShardsData.sh1.User", "setting": "reloaded", "applied": "false"}
+    ]
+    """
+    When I reload configuration on host "coordinator"
+    And I run SQL on host "coordinator"
+    """
+    SHOW file_settings WHERE applied='false';
+    """
+    Then command return code should be "0"
+    And SQL result should match json_exactly
+    """
+    []
+    """
+
+  @pure_pg
+  Scenario: Reload selects the roles file from the new router config
+    Given cluster environment is
+    """
+    ROUTER_CONFIG=/spqr/test/feature/conf/router.yaml
+    """
+    Given cluster is up and running
+    When I write file "/tmp/reload-roles.yaml" on host "router"
+    """
+    table_groups:
+      - id: original
+        admins: [regress]
+    """
+    And I replace "(?m)^log_level: debug$" in router configuration on host "router"
+    """
+    log_level: debug
+    enable_role_system: true
+    roles_file: /tmp/reload-roles.yaml
+    """
+    And I reload configuration on host "router"
+    And I run command on host "router"
+    """
+    mv /tmp/reload-roles.yaml /tmp/reload-new-roles.yaml
+    """
+    Then command return code should be "0"
+    When I replace "(?m)^roles_file: /tmp/reload-roles.yaml$" in router configuration on host "router"
+    """
+    roles_file: /tmp/reload-new-roles.yaml
+    """
+    And I reload configuration on host "router"
+    And I run command on host "router"
+    """
+    rm /tmp/reload-new-roles.yaml
+    """
+    Then command return code should be "0"
+    When I replace "(?m)^enable_role_system: true$" in router configuration on host "router"
+    """
+    enable_role_system: false
+    """
+    And I reload configuration on host "router"
+    And I run SQL on host "router-admin"
+    """
+    SHOW file_settings WHERE name = '.EnableRoleSystem';
+    """
+    Then SQL result should match json_exactly
+    """
+    [{"name": ".EnableRoleSystem", "setting": "false", "applied": "true"}]
+    """

@@ -1198,14 +1198,14 @@ func ProcMetadataCommand(ctx context.Context,
 	spqrlog.Zero.Debug().Interface("tstmt", tstmt).Type("type", tstmt).Msg("proc query")
 
 	if _, ok := tstmt.(*spqrparser.Show); ok {
-		if err := catalog.GC.CheckGrants(catalog.RoleReader, rule); err != nil {
+		if err := catalog.CurrentGrantChecker().CheckGrants(catalog.RoleReader, rule); err != nil {
 			return nil, err
 		}
 		return ProcessShow(ctx, tstmt.(*spqrparser.Show), mgr, ci, ro)
 	}
 
 	if _, ok := tstmt.(*spqrparser.Help); ok {
-		if err := catalog.GC.CheckGrants(catalog.RoleReader, rule); err != nil {
+		if err := catalog.CurrentGrantChecker().CheckGrants(catalog.RoleReader, rule); err != nil {
 			return nil, err
 		}
 		return ProcessHelp(ctx, tstmt.(*spqrparser.Help))
@@ -1215,7 +1215,7 @@ func ProcMetadataCommand(ctx context.Context,
 		return nil, fmt.Errorf("console is in read only mode")
 	}
 
-	if err := catalog.GC.CheckGrants(catalog.RoleAdmin, rule); err != nil {
+	if err := catalog.CurrentGrantChecker().CheckGrants(catalog.RoleAdmin, rule); err != nil {
 		return nil, err
 	}
 
