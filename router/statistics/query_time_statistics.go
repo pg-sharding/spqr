@@ -30,9 +30,9 @@ type Statistics struct {
 
 	RouterTime         map[uint]*tdigest.TDigest
 	ShardTime          map[uint]*tdigest.TDigest
-	RouterTimeTotal    *tdigest.TDigest
+	RouterTimeTotal    TimeDigest
 	RouterTimeTotalSum int64
-	ShardTimeTotal     *tdigest.TDigest
+	ShardTimeTotal     TimeDigest
 	ShardTimeTotalSum  int64
 	TimeData           map[uint]*StartTimes
 	Quantiles          []float64
@@ -43,13 +43,11 @@ type Statistics struct {
 }
 
 var QueryStatistics = Statistics{
-	totalRequests:   0,
-	RouterTime:      make(map[uint]*tdigest.TDigest),
-	ShardTime:       make(map[uint]*tdigest.TDigest),
-	RouterTimeTotal: nil,
-	ShardTimeTotal:  nil,
-	TimeData:        make(map[uint]*StartTimes),
-	lock:            sync.RWMutex{},
+	totalRequests: 0,
+	RouterTime:    make(map[uint]*tdigest.TDigest),
+	ShardTime:     make(map[uint]*tdigest.TDigest),
+	TimeData:      make(map[uint]*StartTimes),
+	lock:          sync.RWMutex{},
 }
 
 func InitStatistics(q []float64) {
@@ -75,9 +73,9 @@ func initStatsCommon() {
 	QueryStatistics.lock.Lock()
 	defer QueryStatistics.lock.Unlock()
 	QueryStatistics.NeedToCollectData = len(QueryStatistics.Quantiles) > 0
-	QueryStatistics.RouterTimeTotal, _ = tdigest.New()
+	QueryStatistics.RouterTimeTotal = TimeDigest{}
 	atomic.StoreInt64(&QueryStatistics.RouterTimeTotalSum, 0)
-	QueryStatistics.ShardTimeTotal, _ = tdigest.New()
+	QueryStatistics.ShardTimeTotal = TimeDigest{}
 	atomic.StoreInt64(&QueryStatistics.ShardTimeTotalSum, 0)
 }
 
@@ -98,6 +96,9 @@ func GetQuantilesStr() *[]string {
 }
 
 func GetTimeQuantile(statType StatisticsType, q float64, h StatHolder) float64 {
+	QueryStatistics.lock.Lock()
+	defer QueryStatistics.lock.Unlock()
+
 	if !QueryStatistics.NeedToCollectData {
 		return 0
 	}
@@ -118,13 +119,13 @@ func GetShardTimeTotalSum() float64 {
 func GetRouterTimeTotalCount() uint64 {
 	QueryStatistics.lock.Lock()
 	defer QueryStatistics.lock.Unlock()
-	return QueryStatistics.RouterTimeTotal.Count()
+	return QueryStatistics.RouterTimeTotal.count
 }
 
 func GetShardTimeTotalCount() uint64 {
 	QueryStatistics.lock.Lock()
 	defer QueryStatistics.lock.Unlock()
-	return QueryStatistics.ShardTimeTotal.Count()
+	return QueryStatistics.ShardTimeTotal.count
 }
 
 func GetTotalTimeQuantile(statType StatisticsType, q float64) float64 {
@@ -133,14 +134,8 @@ func GetTotalTimeQuantile(statType StatisticsType, q float64) float64 {
 
 	switch statType {
 	case StatisticsTypeRouter:
-		if QueryStatistics.RouterTimeTotal.Count() == 0 {
-			return 0
-		}
 		return QueryStatistics.RouterTimeTotal.Quantile(q)
 	case StatisticsTypeShard:
-		if QueryStatistics.ShardTimeTotal.Count() == 0 {
-			return 0
-		}
 		return QueryStatistics.ShardTimeTotal.Quantile(q)
 	default:
 		return 0

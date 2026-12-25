@@ -3,6 +3,7 @@ package statistics_test
 import (
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caio/go-tdigest"
@@ -182,4 +183,33 @@ func TestStatisticsInit(t *testing.T) {
 	assert.Equal(q[1], 0.999)
 
 	assert.ErrorContains(statistics.InitStatisticsStr([]string{"erroneous_str"}), "could not parse time quantile to float")
+}
+
+func TestTimeQuantileWindows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		statistics.InitStatistics([]float64{0.5})
+		cl := &client.PsqlClient{}
+		const router = statistics.StatisticsTypeRouter
+		record := func(ms time.Duration) {
+			now := time.Now()
+			statistics.RecordStartTime(router, now.Add(-ms), cl)
+			statistics.RecordFinishedTransaction(now, cl)
+		}
+		check := func(want float64) {
+			assert.Equal(t, want, statistics.GetTotalTimeQuantile(router, 0.5))
+			assert.Equal(t, want, statistics.GetTimeQuantile(router, 0.5, cl))
+		}
+
+		record(2 * time.Millisecond)
+		time.Sleep(3 * time.Second)
+		check(2)
+		record(8 * time.Millisecond)
+		check(5)
+		time.Sleep(3 * time.Second)
+		check(8)
+		time.Sleep(6 * time.Second)
+		check(0)
+		assert.Equal(t, uint64(2), statistics.GetRouterTimeTotalCount())
+		assert.Equal(t, 10.0, statistics.GetRouterTimeTotalSum())
+	})
 }
