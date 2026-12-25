@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -908,16 +909,14 @@ func (q *MemQDB) AlterReferenceRelationStorage(_ context.Context, relationFQN *r
 }
 
 // DropReferenceRelation implements XQDB.
-func (q *MemQDB) DropReferenceRelation(_ context.Context, relationFQN *rfqn.RelationFQN) error {
+func (q *MemQDB) DropReferenceRelation(_ context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("rfqn", relationFQN.String()).Msg("memqdb: drop reference table")
+
 	tableName := relationFQN.RelationName
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if _, ok := q.State.ReferenceRelations[tableName]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "reference relation \"%s\" not found", tableName)
-	}
-	delete(q.State.ReferenceRelations, tableName)
-	return nil
+	return []QdbStatement{
+		NewQdbStatementExt(CmdDelete, tableName, "", MapReferenceRelations).
+			WithCondition(ConditionKeyPresent, tableName, "", fmt.Sprintf("reference relation \"%s\"", tableName)),
+	}, nil
 }
 
 // ListReferenceRelations implements XQDB.
@@ -971,24 +970,24 @@ func (q *MemQDB) ListDistributions(_ context.Context) ([]*Distribution, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) DropDistribution(_ context.Context, id string) error {
+func (q *MemQDB) DropDistribution(_ context.Context, id string) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: delete distribution")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	if _, ok := q.State.Distributions[id]; !ok {
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
-	}
-
+	statements := make([]QdbStatement, 0)
 	for t, ds := range q.State.RelationDistribution {
 		if ds == id {
-			if err := ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.RelationDistribution, t)); err != nil {
-				return err
-			}
+			statements = append(statements,
+				NewQdbStatementExt(CmdDelete, t, "", MapRelationDistribution),
+			)
 		}
 	}
-
-	return ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.Distributions, id))
+	statements = append(statements,
+		NewQdbStatementExt(CmdDelete, id, "", MapDistributions).
+			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
+	)
+	return statements, nil
 }
 
 // TODO : unit tests
@@ -1050,55 +1049,63 @@ func (q *MemQDB) AlterDistributionAttach(_ context.Context, id string, rels []*D
 }
 
 // TODO: unit tests
-func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error {
+func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: detach table from distribution")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
 	ds, ok := q.State.Distributions[id]
 	if !ok {
-		return spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "distribution \"%s\" not found", id)
+		return nil, spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "distribution \"%s\" not found", id)
+	}
+	newDs := *ds
+	newDs.Relations = maps.Clone(ds.Relations)
+	newDs.Version++
+
+	stmts, err := q.AlterSequenceDetachRelation(ctx, relationFQN)
+	if err != nil {
+		return nil, err
 	}
 
-	ds.Version++
-
-	if err := q.AlterSequenceDetachRelation(ctx, relationFQN); err != nil {
-		return err
-	}
-
-	delete(ds.Relations, relationFQN.RelationName)
-	if err := ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Distributions, id, ds)); err != nil {
-		return err
-	}
-
-	err := ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.RelationDistribution, relationFQN.RelationName))
-	return err
+	delete(newDs.Relations, relationFQN.RelationName)
+	stmts = append(stmts,
+		NewQdbStatementExt(CmdPut, id, &newDs, MapDistributions).
+			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
+	)
+	stmts = append(stmts, NewQdbStatementExt(CmdDelete, relationFQN.RelationName, "", MapRelationDistribution))
+	return stmts, nil
 }
 
 // TODO : unit tests
-func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *DistributedRelation) error {
+func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: alter distributed relation")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
 	ds, ok := q.State.Distributions[id]
 	if !ok {
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
+		return nil, spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
 	}
-	ds.Version++
 	if dsID, ok := q.State.RelationDistribution[rel.Name]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else if dsID != id {
-		return spqrerror.Newf(
+		return nil, spqrerror.Newf(
 			spqrerror.SPQR_INVALID_REQUEST,
 			"relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"",
 			rel.QualifiedName().String(), dsID, id)
 	}
 
+	newDs := *ds
+	newDs.Version++
+	newDs.Relations = maps.Clone(ds.Relations)
 	rel.Version = ds.Relations[rel.Name].Version + 1
-	ds.Relations[rel.Name] = rel
+	newDs.Relations[rel.Name] = rel
 
-	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Distributions, id, ds), NewUpdateCommand(q.State.RelationDistribution, rel.Name, id))
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, id, &newDs, MapDistributions).
+			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
+		NewQdbStatementExt(CmdPut, rel.Name, id, MapRelationDistribution),
+	}, nil
 }
 
 // TODO : unit tests
@@ -1688,21 +1695,20 @@ func (q *MemQDB) AlterSequenceAttach(_ context.Context, seqName string, relation
 	}, nil
 }
 
-func (q *MemQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) error {
+func (q *MemQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().
 		Str("relation", relationFQN.RelationName).
 		Msg("memqdb: detach relation from sequence")
 
+	stmts := make([]QdbStatement, 0)
 	for col := range q.State.ColumnSequence {
 		rel := strings.Split(col, "_")[0]
 		if rel == relationFQN.RelationName {
-			if err := ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.ColumnSequence, col)); err != nil {
-				return err
-			}
+			stmts = append(stmts, NewQdbStatementExt(CmdDelete, col, "", MapColumnSequence))
 		}
 	}
 
-	return nil
+	return stmts, nil
 }
 
 func (q *MemQDB) GetSequenceRelations(_ context.Context, seqName string) ([]*rfqn.RelationFQN, error) {

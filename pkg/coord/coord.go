@@ -293,21 +293,21 @@ func (lc *Coordinator) AlterDistributedRelation(ctx context.Context, id string, 
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "sequences are supported for replicated relations only")
 	}
 	qdbRel := distributions.DistributedRelationToDB(rel)
-	if err := lc.qdb.AlterDistributedRelation(ctx, id, qdbRel); err != nil {
+	stmts, err := lc.qdb.AlterDistributedRelation(ctx, id, qdbRel)
+	if err != nil {
 		return err
 	}
 
+	qualifiedName := rel.QualifiedName()
 	for colName, seqName := range rel.ColumnSequenceMapping {
-		qualifiedName := rel.QualifiedName()
-		stmts, err := lc.qdb.AlterSequenceAttach(ctx, seqName, &qualifiedName, colName)
+		attachSeqStmts, err := lc.qdb.AlterSequenceAttach(ctx, seqName, &qualifiedName, colName)
 		if err != nil {
 			return err
 		}
-		if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
-			return err
-		}
+		stmts = append(stmts, attachSeqStmts...)
 	}
-	return nil
+
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // AlterDistributedRelationDistributionKey implements meta.EntityMgr.
@@ -406,18 +406,26 @@ func (lc *Coordinator) CurrVal(ctx context.Context, seqName string) (int64, erro
 
 // DropDistribution implements meta.EntityMgr.
 func (lc *Coordinator) DropDistribution(ctx context.Context, id string) error {
+	stmts := make([]qdb.QdbStatement, 0)
 	if id == distributions.REPLICATED {
 		ds, err := lc.qdb.GetDistribution(ctx, id)
 		if err != nil {
 			return err
 		}
 		for _, r := range ds.Relations {
-			if err := lc.qdb.DropReferenceRelation(ctx, r.QualifiedName()); err != nil {
+			dropRefRelStmts, err := lc.qdb.DropReferenceRelation(ctx, r.QualifiedName())
+			if err != nil {
 				return err
 			}
+			stmts = append(stmts, dropRefRelStmts...)
 		}
 	}
-	return lc.qdb.DropDistribution(ctx, id)
+	dropDistStmts, err := lc.qdb.DropDistribution(ctx, id)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, dropDistStmts...)
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // DropKeyRange implements meta.EntityMgr.
@@ -451,11 +459,16 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 
 // DropReferenceRelation implements meta.EntityMgr.
 func (lc *Coordinator) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
-	err := lc.qdb.DropReferenceRelation(ctx, relationFQN)
+	stmts, err := lc.qdb.DropReferenceRelation(ctx, relationFQN)
 	if err != nil {
 		return err
 	}
-	return lc.AlterDistributionDetach(ctx, distributions.REPLICATED, relationFQN)
+	detachStmts, err := lc.qdb.AlterDistributionDetach(ctx, distributions.REPLICATED, relationFQN)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, detachStmts...)
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // DropSequence implements meta.EntityMgr.
@@ -1133,12 +1146,12 @@ func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions
 			if err != nil {
 				return nil, err
 			}
-			stmts = append(stmts, createSeqStmts...)
 			qualifiedName := rel.QualifiedName()
 			seqAttachStmts, err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
 			if err != nil {
 				return nil, err
 			}
+			stmts = append(stmts, createSeqStmts...)
 			stmts = append(stmts, seqAttachStmts...)
 		}
 	}
@@ -1173,7 +1186,11 @@ func (lc *Coordinator) AlterDistributionDetach(ctx context.Context, id string, r
 	if len(rel.UniqueIndexesByColumn) > 0 {
 		return fmt.Errorf("cannot detach relation \"%s\" because there are unique indexes depending on it\nHINT: Use DROP ... CASCADE to drop unique indexes automatically", relationFQN.RelationName)
 	}
-	return lc.qdb.AlterDistributionDetach(ctx, id, relationFQN)
+	stmts, err := lc.qdb.AlterDistributionDetach(ctx, id, relationFQN)
+	if err != nil {
+		return err
+	}
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // ShareKeyRange shares a key range with the LocalCoordinator.
@@ -1583,7 +1600,11 @@ func (lc *Coordinator) GetSequenceRelations(ctx context.Context, seqName string)
 }
 
 func (lc *Coordinator) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error {
-	return lc.qdb.AlterSequenceDetachRelation(ctx, rel)
+	stmts, err := lc.qdb.AlterSequenceDetachRelation(ctx, rel)
+	if err != nil {
+		return err
+	}
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 func (lc *Coordinator) ExecNoTran(ctx context.Context, chunk *mtran.MetaTransactionChunk) error {

@@ -105,7 +105,7 @@ type QDB interface {
 	// Distribution management
 	CreateDistribution(ctx context.Context, distr *Distribution) ([]QdbStatement, error)
 	ListDistributions(ctx context.Context) ([]*Distribution, error)
-	DropDistribution(ctx context.Context, id string) error
+	DropDistribution(ctx context.Context, id string) ([]QdbStatement, error)
 	GetDistribution(ctx context.Context, id string) (*Distribution, error)
 	CheckDistribution(ctx context.Context, id string) (bool, error)
 	GetRelationDistribution(ctx context.Context, relation *rfqn.RelationFQN) (*Distribution, error)
@@ -115,12 +115,12 @@ type QDB interface {
 	GetReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (*ReferenceRelation, error)
 	AlterReferenceRelationStorage(ctx context.Context, relationFQN *rfqn.RelationFQN, shs []string) error
 	ListReferenceRelations(ctx context.Context) ([]*ReferenceRelation, error)
-	DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error
+	DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error)
 
 	// Update distribution
 	AlterDistributionAttach(ctx context.Context, id string, rels []*DistributedRelation) error
-	AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error
-	AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) error
+	AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error)
+	AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error)
 	AlterDistributedRelationSchema(ctx context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error
 	AlterDistributedRelationDistributionKey(ctx context.Context, id string, relation *rfqn.RelationFQN, distributionKey []DistributionKeyEntry) error
 	AlterReplicatedRelationSchema(ctx context.Context, dsID string, relation *rfqn.RelationFQN, schemaName string) error
@@ -182,7 +182,7 @@ type QDB interface {
 	CurrVal(ctx context.Context, seqName string) (int64, error)
 	DropSequence(ctx context.Context, seqName string, force bool) error
 	GetSequenceRelations(ctx context.Context, seqName string) ([]*rfqn.RelationFQN, error)
-	AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error
+	AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) ([]QdbStatement, error)
 }
 
 type TwoPhaseTxState string
