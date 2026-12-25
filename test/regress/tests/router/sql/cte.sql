@@ -61,6 +61,20 @@ SELECT * FROM table1 ORDER BY i /* __spqr__execute_on: sh2 */;
 SELECT * FROM table1 ORDER BY i /* __spqr__execute_on: sh3 */;
 SELECT * FROM table1 ORDER BY i /* __spqr__execute_on: sh4 */;
 
+SELECT q.queue_key
+FROM table1 t
+CROSS JOIN LATERAL (
+	WITH RECURSIVE nextQueue(queue_key) AS (
+		SELECT 10
+		UNION ALL
+		SELECT queue_key + 1
+		FROM nextQueue
+		WHERE queue_key < 11
+	)
+	SELECT queue_key FROM nextQueue
+) q
+ORDER BY q.queue_key;
+
 INSERT INTO table2 (a,b,c) VALUES (1, 22, 33);
 INSERT INTO table2 (a,b,c) VALUES (2, 22, 33);
 INSERT INTO table2 (a,b,c) VALUES (101, 22, 33);
