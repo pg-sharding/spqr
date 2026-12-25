@@ -3,6 +3,7 @@ package planner
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/pg-sharding/lyx/lyx"
@@ -90,6 +91,14 @@ func AdjustPlanStateForAutoLinearize(rm *rmeta.RoutingMetadataContext, p plan.Pl
 
 	if rm.HasHazardUpsert || rm.HasReferenceRelUpdate {
 		p.Opts().AutoLinearize = true
+	}
+
+	if sc, ok := p.(*plan.ScatterPlan); ok && rm.HasRowLocks() {
+		// IN lists can visit the same shards in opposite orders.
+		sort.Slice(sc.ExecTargets, func(i, j int) bool {
+			return sc.ExecTargets[i].Name < sc.ExecTargets[j].Name
+		})
+		sc.Opts().AutoLinearize = true
 	}
 
 	return nil

@@ -162,6 +162,10 @@ func (rm *RoutingMetadataContext) GetPrePlan(ctx context.Context) (plan.Plan, er
 				return nil, err
 			}
 			shs = r.ListStorageRoutes()
+			if rm.LocksReferenceRelation() && len(shs) > 1 {
+				// Lock the first copy in UPDATE order even if the transaction already uses another shard.
+				shs = shs[:1]
+			}
 		}
 
 		p = plan.Combine(p, &plan.RandomDispatchPlan{
