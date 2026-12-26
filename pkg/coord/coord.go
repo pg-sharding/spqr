@@ -607,10 +607,7 @@ func (lc *Coordinator) Move(ctx context.Context, req *kr.MoveKeyRange, _ icp.ICP
 	if err := meta.ValidateKeyRangeForModify(ctx, lc, reqKr); err != nil {
 		return err
 	}
-	if err := lc.UpdateKeyRange(ctx, reqKr); err != nil {
-		return err
-	}
-	return nil
+	return lc.UpdateKeyRange(ctx, reqKr)
 }
 
 // NextVal implements meta.EntityMgr.
@@ -1435,10 +1432,7 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 	if err := meta.ValidateKeyRangeForModify(ctx, lc, krBase); err != nil {
 		return err
 	}
-	if err := lc.UpdateKeyRange(ctx, krBase); err != nil {
-		return err
-	}
-	return nil
+	return lc.UpdateKeyRange(ctx, krBase)
 }
 
 // Caller should lock key range

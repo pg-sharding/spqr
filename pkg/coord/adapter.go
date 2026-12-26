@@ -302,7 +302,7 @@ func (a *Adapter) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
 }
 
 // DEPRECATED
-func (a *Adapter) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
+func (a *Adapter) UpdateKeyRange(_ context.Context, _ *kr.KeyRange) error {
 	return spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "UpdateKeyRange in Adapter")
 }
 
