@@ -192,7 +192,6 @@ goimports
 gokrb
 golangci
 gomaxprocs
-gset
 gomock
 gomod
 goooal
@@ -289,10 +288,10 @@ krkey
 krmoves
 krmv
 krproto
-krts
 krsqb
 krsqdb
 krsql
+krts
 ktadd
 KVs
 laooog
