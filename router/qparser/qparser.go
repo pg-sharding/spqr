@@ -1,6 +1,8 @@
 package qparser
 
 import (
+	"strings"
+
 	"github.com/pg-sharding/lyx/lyx"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
@@ -36,6 +38,65 @@ func (qp *QParser) SetStmts(stmts []lyx.Node) {
 	qp.stmts = stmts
 }
 
+func isIdentChar(c byte) bool {
+	return c == '_' || c >= 0x80 || '0' <= c && c <= '9' || 'a' <= c|0x20 && c|0x20 <= 'z'
+}
+
+func skipPast(query string, i int, delim string) int {
+	if n := strings.Index(query[i:], delim); n >= 0 {
+		return i + n + len(delim)
+	}
+	return len(query)
+}
+
+func skipToken(query string, i int) int {
+	switch query[i] {
+	case '"':
+		return skipPast(query, i+1, `"`)
+	case '\'':
+		// Only E'' strings treat backslash as an escape.
+		if i == 0 || query[i-1]|0x20 != 'e' || i > 1 && (isIdentChar(query[i-2]) || query[i-2] == '$') {
+			return skipPast(query, i+1, "'")
+		}
+		for j := i + 1; j < len(query); j++ {
+			if query[j] == '\\' || strings.HasPrefix(query[j:], "''") {
+				j++
+			} else if query[j] == '\'' {
+				return j + 1
+			}
+		}
+		return len(query)
+	case '-':
+		if query[i+1] == '-' {
+			if n := strings.IndexAny(query[i:], "\r\n"); n >= 0 {
+				return i + n
+			}
+			return len(query)
+		}
+	case '$':
+		// $ inside an identifier (a$b$) or before a digit ($1) does not open a string.
+		if i > 0 && isIdentChar(query[i-1]) || '0' <= query[i+1] && query[i+1] <= '9' {
+			return i + 1
+		}
+		j := i + 1
+		for j < len(query) && isIdentChar(query[j]) {
+			j++
+		}
+		if j < len(query) && query[j] == '$' {
+			return skipPast(query, j+1, query[i:j+1])
+		}
+	default:
+		if c := query[i]; c == '_' || c >= 0x80 || 'a' <= c|0x20 && c|0x20 <= 'z' {
+			j := i + 1
+			for j < len(query) && (isIdentChar(query[j]) || query[j] == '$') {
+				j++
+			}
+			return j
+		}
+	}
+	return i + 1
+}
+
 // TODO : unit tests
 func (qp *QParser) Parse(query string) ([]lyx.Node, []string, error) {
 	qp.query = query
@@ -45,7 +106,7 @@ func (qp *QParser) Parse(query string) ([]lyx.Node, []string, error) {
 	for i := 0; i < len(query)-4; {
 
 		if query[i] != '/' || query[i+1] != '*' {
-			i++
+			i = skipToken(query, i)
 			continue
 		}
 		j := i + 2
