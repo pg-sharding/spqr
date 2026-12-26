@@ -20,112 +20,6 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	MetaTransactionGossipService_ApplyMeta_FullMethodName = "/spqr.MetaTransactionGossipService/ApplyMeta"
-)
-
-// MetaTransactionGossipServiceClient is the client API for MetaTransactionGossipService service.
-//
-// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-type MetaTransactionGossipServiceClient interface {
-	ApplyMeta(ctx context.Context, in *MetaTransactionGossipRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-}
-
-type metaTransactionGossipServiceClient struct {
-	cc grpc.ClientConnInterface
-}
-
-func NewMetaTransactionGossipServiceClient(cc grpc.ClientConnInterface) MetaTransactionGossipServiceClient {
-	return &metaTransactionGossipServiceClient{cc}
-}
-
-func (c *metaTransactionGossipServiceClient) ApplyMeta(ctx context.Context, in *MetaTransactionGossipRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
-	err := c.cc.Invoke(ctx, MetaTransactionGossipService_ApplyMeta_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// MetaTransactionGossipServiceServer is the server API for MetaTransactionGossipService service.
-// All implementations must embed UnimplementedMetaTransactionGossipServiceServer
-// for forward compatibility.
-type MetaTransactionGossipServiceServer interface {
-	ApplyMeta(context.Context, *MetaTransactionGossipRequest) (*emptypb.Empty, error)
-	mustEmbedUnimplementedMetaTransactionGossipServiceServer()
-}
-
-// UnimplementedMetaTransactionGossipServiceServer must be embedded to have
-// forward compatible implementations.
-//
-// NOTE: this should be embedded by value instead of pointer to avoid a nil
-// pointer dereference when methods are called.
-type UnimplementedMetaTransactionGossipServiceServer struct{}
-
-func (UnimplementedMetaTransactionGossipServiceServer) ApplyMeta(context.Context, *MetaTransactionGossipRequest) (*emptypb.Empty, error) {
-	return nil, status.Error(codes.Unimplemented, "method ApplyMeta not implemented")
-}
-func (UnimplementedMetaTransactionGossipServiceServer) mustEmbedUnimplementedMetaTransactionGossipServiceServer() {
-}
-func (UnimplementedMetaTransactionGossipServiceServer) testEmbeddedByValue() {}
-
-// UnsafeMetaTransactionGossipServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to MetaTransactionGossipServiceServer will
-// result in compilation errors.
-type UnsafeMetaTransactionGossipServiceServer interface {
-	mustEmbedUnimplementedMetaTransactionGossipServiceServer()
-}
-
-func RegisterMetaTransactionGossipServiceServer(s grpc.ServiceRegistrar, srv MetaTransactionGossipServiceServer) {
-	// If the following call panics, it indicates UnimplementedMetaTransactionGossipServiceServer was
-	// embedded by pointer and is nil.  This will cause panics if an
-	// unimplemented method is ever invoked, so we test this at initialization
-	// time to prevent it from happening at runtime later due to I/O.
-	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
-		t.testEmbeddedByValue()
-	}
-	s.RegisterService(&MetaTransactionGossipService_ServiceDesc, srv)
-}
-
-func _MetaTransactionGossipService_ApplyMeta_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MetaTransactionGossipRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MetaTransactionGossipServiceServer).ApplyMeta(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MetaTransactionGossipService_ApplyMeta_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MetaTransactionGossipServiceServer).ApplyMeta(ctx, req.(*MetaTransactionGossipRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// MetaTransactionGossipService_ServiceDesc is the grpc.ServiceDesc for MetaTransactionGossipService service.
-// It's only intended for direct use with grpc.RegisterService,
-// and not to be introspected or modified (even as a copy)
-var MetaTransactionGossipService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "spqr.MetaTransactionGossipService",
-	HandlerType: (*MetaTransactionGossipServiceServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "ApplyMeta",
-			Handler:    _MetaTransactionGossipService_ApplyMeta_Handler,
-		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "protos/meta_transaction.proto",
-}
-
-const (
-	MetaTransactionService_ExecNoTran_FullMethodName    = "/spqr.MetaTransactionService/ExecNoTran"
-	MetaTransactionService_CommitTran_FullMethodName    = "/spqr.MetaTransactionService/CommitTran"
-	MetaTransactionService_BeginTran_FullMethodName     = "/spqr.MetaTransactionService/BeginTran"
 	MetaTransactionService_ApplyXRecords_FullMethodName = "/spqr.MetaTransactionService/ApplyXRecords"
 )
 
@@ -133,9 +27,6 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type MetaTransactionServiceClient interface {
-	ExecNoTran(ctx context.Context, in *ExecNoTranRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	CommitTran(ctx context.Context, in *MetaTransactionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	BeginTran(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*MetaTransactionReply, error)
 	ApplyXRecords(ctx context.Context, in *ApplyXRecordsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
@@ -145,36 +36,6 @@ type metaTransactionServiceClient struct {
 
 func NewMetaTransactionServiceClient(cc grpc.ClientConnInterface) MetaTransactionServiceClient {
 	return &metaTransactionServiceClient{cc}
-}
-
-func (c *metaTransactionServiceClient) ExecNoTran(ctx context.Context, in *ExecNoTranRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
-	err := c.cc.Invoke(ctx, MetaTransactionService_ExecNoTran_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *metaTransactionServiceClient) CommitTran(ctx context.Context, in *MetaTransactionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(emptypb.Empty)
-	err := c.cc.Invoke(ctx, MetaTransactionService_CommitTran_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *metaTransactionServiceClient) BeginTran(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*MetaTransactionReply, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MetaTransactionReply)
-	err := c.cc.Invoke(ctx, MetaTransactionService_BeginTran_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 func (c *metaTransactionServiceClient) ApplyXRecords(ctx context.Context, in *ApplyXRecordsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
@@ -191,9 +52,6 @@ func (c *metaTransactionServiceClient) ApplyXRecords(ctx context.Context, in *Ap
 // All implementations must embed UnimplementedMetaTransactionServiceServer
 // for forward compatibility.
 type MetaTransactionServiceServer interface {
-	ExecNoTran(context.Context, *ExecNoTranRequest) (*emptypb.Empty, error)
-	CommitTran(context.Context, *MetaTransactionRequest) (*emptypb.Empty, error)
-	BeginTran(context.Context, *emptypb.Empty) (*MetaTransactionReply, error)
 	ApplyXRecords(context.Context, *ApplyXRecordsRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedMetaTransactionServiceServer()
 }
@@ -205,15 +63,6 @@ type MetaTransactionServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedMetaTransactionServiceServer struct{}
 
-func (UnimplementedMetaTransactionServiceServer) ExecNoTran(context.Context, *ExecNoTranRequest) (*emptypb.Empty, error) {
-	return nil, status.Error(codes.Unimplemented, "method ExecNoTran not implemented")
-}
-func (UnimplementedMetaTransactionServiceServer) CommitTran(context.Context, *MetaTransactionRequest) (*emptypb.Empty, error) {
-	return nil, status.Error(codes.Unimplemented, "method CommitTran not implemented")
-}
-func (UnimplementedMetaTransactionServiceServer) BeginTran(context.Context, *emptypb.Empty) (*MetaTransactionReply, error) {
-	return nil, status.Error(codes.Unimplemented, "method BeginTran not implemented")
-}
 func (UnimplementedMetaTransactionServiceServer) ApplyXRecords(context.Context, *ApplyXRecordsRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ApplyXRecords not implemented")
 }
@@ -237,60 +86,6 @@ func RegisterMetaTransactionServiceServer(s grpc.ServiceRegistrar, srv MetaTrans
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&MetaTransactionService_ServiceDesc, srv)
-}
-
-func _MetaTransactionService_ExecNoTran_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ExecNoTranRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MetaTransactionServiceServer).ExecNoTran(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MetaTransactionService_ExecNoTran_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MetaTransactionServiceServer).ExecNoTran(ctx, req.(*ExecNoTranRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _MetaTransactionService_CommitTran_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MetaTransactionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MetaTransactionServiceServer).CommitTran(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MetaTransactionService_CommitTran_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MetaTransactionServiceServer).CommitTran(ctx, req.(*MetaTransactionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _MetaTransactionService_BeginTran_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(emptypb.Empty)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MetaTransactionServiceServer).BeginTran(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MetaTransactionService_BeginTran_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MetaTransactionServiceServer).BeginTran(ctx, req.(*emptypb.Empty))
-	}
-	return interceptor(ctx, in, info, handler)
 }
 
 func _MetaTransactionService_ApplyXRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -318,18 +113,6 @@ var MetaTransactionService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "spqr.MetaTransactionService",
 	HandlerType: (*MetaTransactionServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "ExecNoTran",
-			Handler:    _MetaTransactionService_ExecNoTran_Handler,
-		},
-		{
-			MethodName: "CommitTran",
-			Handler:    _MetaTransactionService_CommitTran_Handler,
-		},
-		{
-			MethodName: "BeginTran",
-			Handler:    _MetaTransactionService_BeginTran_Handler,
-		},
 		{
 			MethodName: "ApplyXRecords",
 			Handler:    _MetaTransactionService_ApplyXRecords_Handler,

@@ -23,7 +23,7 @@ const (
 	LockRetryStep = 500 * time.Millisecond
 )
 
-func ValidateKeyRangeForCreate(ctx context.Context, mngr EntityMgrReader, keyRange *kr.KeyRange) error {
+func ValidateKeyRangeForCreate(ctx context.Context, mngr EntityMgr, keyRange *kr.KeyRange) error {
 	if _, err := mngr.GetShard(ctx, keyRange.ShardID); err != nil {
 		return err
 	}
@@ -65,7 +65,7 @@ func ValidateKeyRangeForCreate(ctx context.Context, mngr EntityMgrReader, keyRan
 //
 // Returns:
 // - error: an error if validation is not passed
-func ValidateKeyRangeForModify(ctx context.Context, mngr EntityMgrReader, keyRange *kr.KeyRange) error {
+func ValidateKeyRangeForModify(ctx context.Context, mngr EntityMgr, keyRange *kr.KeyRange) error {
 	if _, err := mngr.GetShard(ctx, keyRange.ShardID); err != nil {
 		return err
 	}
@@ -206,17 +206,6 @@ func createKeyRangesForDistribution(ctx context.Context, sess *ConsoleSession, s
 	}
 
 	return createdKrs, nil
-}
-
-func dropKeyRange(ctx context.Context, mngr *TranEntityManager, id string) error {
-	if err := mngr.BeginTran(ctx); err != nil {
-		return err
-	}
-	if err := mngr.DropKeyRange(ctx, id); err != nil {
-		return err
-	}
-
-	return mngr.CommitTran(ctx)
 }
 
 // locks key range with retries

@@ -5,7 +5,6 @@ import (
 
 	"github.com/pg-sharding/spqr/pkg/icp"
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
-	"github.com/pg-sharding/spqr/qdb"
 )
 
 type SplitKeyRange struct {
@@ -79,13 +78,15 @@ type KeyRangeMgr interface {
 	ListKeyRangeLocks(ctx context.Context) ([]string, error)
 	//meta:write
 	CreateKeyRange(ctx context.Context, kr *KeyRange) error
-	UpdateKeyRange(ctx context.Context, kr *KeyRange) ([]qdb.QdbStatement, error)
+	//meta:write
+	UpdateKeyRange(ctx context.Context, kr *KeyRange) error
 	LockKeyRange(ctx context.Context, krid string) (*KeyRange, error)
 	UnlockKeyRange(ctx context.Context, krid string) error
 	Split(ctx context.Context, split *SplitKeyRange) error
 	Unite(ctx context.Context, unite *UniteKeyRange) error
 	Move(ctx context.Context, move *MoveKeyRange, ch icp.ICPContextHolder) error
-	DropKeyRange(ctx context.Context, krid string) ([]qdb.QdbStatement, error)
+	//meta:write
+	DropKeyRange(ctx context.Context, krid string) error
 	DropKeyRangeAll(ctx context.Context) error
 	BatchMoveKeyRange(ctx context.Context, req *BatchMoveKeyRange, issuer *tasks.MoveTaskGroupIssuer, ch icp.ICPContextHolder) error
 	RedistributeKeyRange(ctx context.Context, req *RedistributeKeyRange, ch icp.ICPContextHolder) error

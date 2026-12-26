@@ -302,8 +302,8 @@ func (a *Adapter) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
 }
 
 // DEPRECATED
-func (a *Adapter) UpdateKeyRange(_ context.Context, _ *kr.KeyRange) ([]qdb.QdbStatement, error) {
-	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (UpdateKeyRange in Adapter). Use ExecuteNoTran or CommitTran")
+func (a *Adapter) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
+	return spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "UpdateKeyRange in Adapter")
 }
 
 // TODO : unit tests
@@ -495,8 +495,12 @@ func (a *Adapter) RenameKeyRange(ctx context.Context, krId, krIdNew string) erro
 }
 
 // DEPRECATED
-func (a *Adapter) DropKeyRange(_ context.Context, _ string) ([]qdb.QdbStatement, error) {
-	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (DropKeyRange in Adapter). Use ExecuteNoTran or CommitTran")
+func (a *Adapter) DropKeyRange(ctx context.Context, krId string) error {
+	c := proto.NewKeyRangeServiceClient(a.conn)
+	_, err := c.DropKeyRange(ctx, &proto.DropKeyRangeRequest{
+		Id: []string{krId},
+	})
+	return spqrerror.CleanGrpcError(err)
 }
 
 // TODO : unit tests
@@ -1297,36 +1301,6 @@ func (a *Adapter) AlterSequenceDetachRelation(ctx context.Context, relationFQN *
 	}
 
 	return nil
-}
-
-func (a *Adapter) ExecNoTran(ctx context.Context, chunk *mtran.MetaTransactionChunk) error {
-	conn := proto.NewMetaTransactionServiceClient(a.conn)
-	request := &proto.ExecNoTranRequest{MetaCmdList: chunk.GossipRequests}
-	_, err := conn.ExecNoTran(ctx, request)
-	return spqrerror.CleanGrpcError(err)
-}
-
-func (a *Adapter) CommitTran(ctx context.Context, transaction *mtran.MetaTransaction) error {
-	conn := proto.NewMetaTransactionServiceClient(a.conn)
-	request := &proto.MetaTransactionRequest{
-		TransactionId: transaction.TransactionId.String(),
-		MetaCmdList:   transaction.Operations.GossipRequests,
-	}
-	_, err := conn.CommitTran(ctx, request)
-	return spqrerror.CleanGrpcError(err)
-}
-
-func (a *Adapter) BeginTran(ctx context.Context) (*mtran.MetaTransaction, error) {
-	conn := proto.NewMetaTransactionServiceClient(a.conn)
-	if transactionProto, err := conn.BeginTran(ctx, nil); err != nil {
-		return nil, spqrerror.CleanGrpcError(err)
-	} else {
-		if transactionMeta, err := mtran.TransactionFromProto(transactionProto); err != nil {
-			return nil, err
-		} else {
-			return transactionMeta, nil
-		}
-	}
 }
 
 func (a *Adapter) GetTxnBatchSize() uint16 {

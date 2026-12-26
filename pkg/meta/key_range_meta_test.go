@@ -145,25 +145,6 @@ func TestValidateKeyRangeForModify_happyPath(t *testing.T) {
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1Locked))
 }
 
-func TestValidateKeyRangeForModify_intersection(t *testing.T) {
-	is := assert.New(t)
-	ctx := context.TODO()
-	memqdb, err := prepareDbTestValidate(ctx)
-	assert.NoError(t, err)
-	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
-
-	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr2))
-	tranMngr2 := meta.NewTranEntityManager(mngr)
-	err = tranMngr2.CreateKeyRange(ctx, kr2)
-	is.NoError(err)
-	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1))
-	tranMngr1 := meta.NewTranEntityManager(mngr)
-	err = tranMngr1.CreateKeyRange(ctx, kr1)
-	is.NoError(err)
-
-	is.Error(meta.ValidateKeyRangeForModify(ctx, mngr, kr1Double))
-}
-
 func TestValidateKeyRangeForCreate_unknownShardReturnsHint(t *testing.T) {
 	is := assert.New(t)
 	ctx := context.TODO()

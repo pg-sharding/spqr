@@ -249,21 +249,6 @@ func (mr *MockEntityMgrMockRecorder) Begin(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Begin", reflect.TypeOf((*MockEntityMgr)(nil).Begin), ctx)
 }
 
-// BeginTran mocks base method.
-func (m *MockEntityMgr) BeginTran(ctx context.Context) (*transaction.MetaTransaction, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "BeginTran", ctx)
-	ret0, _ := ret[0].(*transaction.MetaTransaction)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// BeginTran indicates an expected call of BeginTran.
-func (mr *MockEntityMgrMockRecorder) BeginTran(ctx any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BeginTran", reflect.TypeOf((*MockEntityMgr)(nil).BeginTran), ctx)
-}
-
 // Cache mocks base method.
 func (m *MockEntityMgr) Cache() *cache.SchemaCache {
 	m.ctrl.T.Helper()
@@ -290,20 +275,6 @@ func (m *MockEntityMgr) Commit(ctx context.Context) error {
 func (mr *MockEntityMgrMockRecorder) Commit(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Commit", reflect.TypeOf((*MockEntityMgr)(nil).Commit), ctx)
-}
-
-// CommitTran mocks base method.
-func (m *MockEntityMgr) CommitTran(ctx context.Context, arg1 *transaction.MetaTransaction) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CommitTran", ctx, arg1)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// CommitTran indicates an expected call of CommitTran.
-func (mr *MockEntityMgrMockRecorder) CommitTran(ctx, arg1 any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CommitTran", reflect.TypeOf((*MockEntityMgr)(nil).CommitTran), ctx, arg1)
 }
 
 // CreateDistribution mocks base method.
@@ -420,12 +391,11 @@ func (mr *MockEntityMgrMockRecorder) DropDistribution(ctx, id any) *gomock.Call 
 }
 
 // DropKeyRange mocks base method.
-func (m *MockEntityMgr) DropKeyRange(ctx context.Context, krid string) ([]qdb.QdbStatement, error) {
+func (m *MockEntityMgr) DropKeyRange(ctx context.Context, krid string) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropKeyRange", ctx, krid)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // DropKeyRange indicates an expected call of DropKeyRange.
@@ -544,20 +514,6 @@ func (m *MockEntityMgr) DropUniqueIndex(ctx context.Context, idxID string) error
 func (mr *MockEntityMgrMockRecorder) DropUniqueIndex(ctx, idxID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DropUniqueIndex", reflect.TypeOf((*MockEntityMgr)(nil).DropUniqueIndex), ctx, idxID)
-}
-
-// ExecNoTran mocks base method.
-func (m *MockEntityMgr) ExecNoTran(ctx context.Context, chunk *transaction.MetaTransactionChunk) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ExecNoTran", ctx, chunk)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// ExecNoTran indicates an expected call of ExecNoTran.
-func (mr *MockEntityMgrMockRecorder) ExecNoTran(ctx, chunk any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ExecNoTran", reflect.TypeOf((*MockEntityMgr)(nil).ExecNoTran), ctx, chunk)
 }
 
 // GetAllTaskGroupStatuses mocks base method.
@@ -1437,12 +1393,11 @@ func (mr *MockEntityMgrMockRecorder) UpdateCoordinator(ctx, address any) *gomock
 }
 
 // UpdateKeyRange mocks base method.
-func (m *MockEntityMgr) UpdateKeyRange(ctx context.Context, arg1 *kr.KeyRange) ([]qdb.QdbStatement, error) {
+func (m *MockEntityMgr) UpdateKeyRange(ctx context.Context, arg1 *kr.KeyRange) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "UpdateKeyRange", ctx, arg1)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // UpdateKeyRange indicates an expected call of UpdateKeyRange.

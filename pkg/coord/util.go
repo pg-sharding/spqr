@@ -9,35 +9,21 @@ import (
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/datatransfers"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
-	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
-	proto "github.com/pg-sharding/spqr/pkg/protos"
 	"github.com/pg-sharding/spqr/qdb"
 )
-
-func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransactionGossipCommand) error {
-	if !config.CoordinatorConfig().UseSPQRGuard {
-		return nil
-	}
-
-	for _, gossipRequest := range gossipRequests {
-		reqType, _ := mtran.GetGossipRequestType(gossipRequest)
-		switch reqType {
-		case mtran.GRDropKeyRange:
-			for _, id := range gossipRequest.DropKeyRange.Id {
-				if err := updateKeyRangeMetaOnShard(ctx, "", datatransfers.DeleteKeyRangeMeta, id); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
 
 func CreateKeyRangeMetaOnShard(ctx context.Context, shardID string, krID string) error {
 	return updateKeyRangeMetaOnShard(ctx, shardID, datatransfers.InsertKeyRangeMeta, krID)
 }
 
+func DropKeyRangeMetaOnShard(ctx context.Context, shardID string, krID string) error {
+	return updateKeyRangeMetaOnShard(ctx, shardID, datatransfers.DeleteKeyRangeMeta, krID)
+}
+
 func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string, args ...any) error {
+	if !config.CoordinatorConfig().UseSPQRGuard {
+		return nil
+	}
 	conns := config.ShardsDataConfig()
 
 	shardDataArr := make([]*config.ShardConnect, 0)

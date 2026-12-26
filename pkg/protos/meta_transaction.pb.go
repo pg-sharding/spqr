@@ -7,13 +7,14 @@
 package proto
 
 import (
+	reflect "reflect"
+	sync "sync"
+	unsafe "unsafe"
+
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
-	reflect "reflect"
-	sync "sync"
-	unsafe "unsafe"
 )
 
 const (
@@ -22,347 +23,6 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
-
-type DropKeyRangeGossip struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            []string               `protobuf:"bytes,1,rep,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DropKeyRangeGossip) Reset() {
-	*x = DropKeyRangeGossip{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DropKeyRangeGossip) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DropKeyRangeGossip) ProtoMessage() {}
-
-func (x *DropKeyRangeGossip) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DropKeyRangeGossip.ProtoReflect.Descriptor instead.
-func (*DropKeyRangeGossip) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *DropKeyRangeGossip) GetId() []string {
-	if x != nil {
-		return x.Id
-	}
-	return nil
-}
-
-type UpdateKeyRangeGossip struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	KeyRangeInfo  *KeyRangeInfo          `protobuf:"bytes,1,opt,name=key_range_info,json=keyRangeInfo,proto3" json:"key_range_info,omitempty"`
-	ColumnTypes   []string               `protobuf:"bytes,2,rep,name=column_types,json=columnTypes,proto3" json:"column_types,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UpdateKeyRangeGossip) Reset() {
-	*x = UpdateKeyRangeGossip{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateKeyRangeGossip) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateKeyRangeGossip) ProtoMessage() {}
-
-func (x *UpdateKeyRangeGossip) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateKeyRangeGossip.ProtoReflect.Descriptor instead.
-func (*UpdateKeyRangeGossip) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *UpdateKeyRangeGossip) GetKeyRangeInfo() *KeyRangeInfo {
-	if x != nil {
-		return x.KeyRangeInfo
-	}
-	return nil
-}
-
-func (x *UpdateKeyRangeGossip) GetColumnTypes() []string {
-	if x != nil {
-		return x.ColumnTypes
-	}
-	return nil
-}
-
-// This is an algebraic type. At the same time, only one command can be non-null.
-type MetaTransactionGossipCommand struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	DropKeyRange   *DropKeyRangeGossip    `protobuf:"bytes,3,opt,name=dropKeyRange,proto3" json:"dropKeyRange,omitempty"`
-	UpdateKeyRange *UpdateKeyRangeGossip  `protobuf:"bytes,4,opt,name=updateKeyRange,proto3" json:"updateKeyRange,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *MetaTransactionGossipCommand) Reset() {
-	*x = MetaTransactionGossipCommand{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MetaTransactionGossipCommand) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MetaTransactionGossipCommand) ProtoMessage() {}
-
-func (x *MetaTransactionGossipCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MetaTransactionGossipCommand.ProtoReflect.Descriptor instead.
-func (*MetaTransactionGossipCommand) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *MetaTransactionGossipCommand) GetDropKeyRange() *DropKeyRangeGossip {
-	if x != nil {
-		return x.DropKeyRange
-	}
-	return nil
-}
-
-func (x *MetaTransactionGossipCommand) GetUpdateKeyRange() *UpdateKeyRangeGossip {
-	if x != nil {
-		return x.UpdateKeyRange
-	}
-	return nil
-}
-
-type MetaTransactionGossipRequest struct {
-	state         protoimpl.MessageState          `protogen:"open.v1"`
-	Commands      []*MetaTransactionGossipCommand `protobuf:"bytes,1,rep,name=commands,proto3" json:"commands,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MetaTransactionGossipRequest) Reset() {
-	*x = MetaTransactionGossipRequest{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MetaTransactionGossipRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MetaTransactionGossipRequest) ProtoMessage() {}
-
-func (x *MetaTransactionGossipRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MetaTransactionGossipRequest.ProtoReflect.Descriptor instead.
-func (*MetaTransactionGossipRequest) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *MetaTransactionGossipRequest) GetCommands() []*MetaTransactionGossipCommand {
-	if x != nil {
-		return x.Commands
-	}
-	return nil
-}
-
-type MetaTransactionReply struct {
-	state         protoimpl.MessageState          `protogen:"open.v1"`
-	TransactionId string                          `protobuf:"bytes,1,opt,name=transactionId,proto3" json:"transactionId,omitempty"`
-	MetaCmdList   []*MetaTransactionGossipCommand `protobuf:"bytes,2,rep,name=metaCmdList,proto3" json:"metaCmdList,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MetaTransactionReply) Reset() {
-	*x = MetaTransactionReply{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MetaTransactionReply) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MetaTransactionReply) ProtoMessage() {}
-
-func (x *MetaTransactionReply) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MetaTransactionReply.ProtoReflect.Descriptor instead.
-func (*MetaTransactionReply) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *MetaTransactionReply) GetTransactionId() string {
-	if x != nil {
-		return x.TransactionId
-	}
-	return ""
-}
-
-func (x *MetaTransactionReply) GetMetaCmdList() []*MetaTransactionGossipCommand {
-	if x != nil {
-		return x.MetaCmdList
-	}
-	return nil
-}
-
-type MetaTransactionRequest struct {
-	state         protoimpl.MessageState          `protogen:"open.v1"`
-	TransactionId string                          `protobuf:"bytes,1,opt,name=transactionId,proto3" json:"transactionId,omitempty"`
-	MetaCmdList   []*MetaTransactionGossipCommand `protobuf:"bytes,2,rep,name=metaCmdList,proto3" json:"metaCmdList,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MetaTransactionRequest) Reset() {
-	*x = MetaTransactionRequest{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MetaTransactionRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MetaTransactionRequest) ProtoMessage() {}
-
-func (x *MetaTransactionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MetaTransactionRequest.ProtoReflect.Descriptor instead.
-func (*MetaTransactionRequest) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *MetaTransactionRequest) GetTransactionId() string {
-	if x != nil {
-		return x.TransactionId
-	}
-	return ""
-}
-
-func (x *MetaTransactionRequest) GetMetaCmdList() []*MetaTransactionGossipCommand {
-	if x != nil {
-		return x.MetaCmdList
-	}
-	return nil
-}
-
-type ExecNoTranRequest struct {
-	state         protoimpl.MessageState          `protogen:"open.v1"`
-	MetaCmdList   []*MetaTransactionGossipCommand `protobuf:"bytes,1,rep,name=metaCmdList,proto3" json:"metaCmdList,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ExecNoTranRequest) Reset() {
-	*x = ExecNoTranRequest{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ExecNoTranRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ExecNoTranRequest) ProtoMessage() {}
-
-func (x *ExecNoTranRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ExecNoTranRequest.ProtoReflect.Descriptor instead.
-func (*ExecNoTranRequest) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *ExecNoTranRequest) GetMetaCmdList() []*MetaTransactionGossipCommand {
-	if x != nil {
-		return x.MetaCmdList
-	}
-	return nil
-}
 
 type XRecord struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -374,7 +34,7 @@ type XRecord struct {
 
 func (x *XRecord) Reset() {
 	*x = XRecord{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[7]
+	mi := &file_protos_meta_transaction_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -386,7 +46,7 @@ func (x *XRecord) String() string {
 func (*XRecord) ProtoMessage() {}
 
 func (x *XRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[7]
+	mi := &file_protos_meta_transaction_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -399,7 +59,7 @@ func (x *XRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use XRecord.ProtoReflect.Descriptor instead.
 func (*XRecord) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{7}
+	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *XRecord) GetMethodName() string {
@@ -425,7 +85,7 @@ type ApplyXRecordsRequest struct {
 
 func (x *ApplyXRecordsRequest) Reset() {
 	*x = ApplyXRecordsRequest{}
-	mi := &file_protos_meta_transaction_proto_msgTypes[8]
+	mi := &file_protos_meta_transaction_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -437,7 +97,7 @@ func (x *ApplyXRecordsRequest) String() string {
 func (*ApplyXRecordsRequest) ProtoMessage() {}
 
 func (x *ApplyXRecordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_protos_meta_transaction_proto_msgTypes[8]
+	mi := &file_protos_meta_transaction_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -450,7 +110,7 @@ func (x *ApplyXRecordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyXRecordsRequest.ProtoReflect.Descriptor instead.
 func (*ApplyXRecordsRequest) Descriptor() ([]byte, []int) {
-	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{8}
+	return file_protos_meta_transaction_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ApplyXRecordsRequest) GetRecords() []*XRecord {
@@ -464,40 +124,15 @@ var File_protos_meta_transaction_proto protoreflect.FileDescriptor
 
 const file_protos_meta_transaction_proto_rawDesc = "" +
 	"\n" +
-	"\x1dprotos/meta_transaction.proto\x12\x04spqr\x1a\x1bbuf/validate/validate.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\"protos/distribution_entities.proto\x1a\x16protos/key_range.proto\"$\n" +
-	"\x12DropKeyRangeGossip\x12\x0e\n" +
-	"\x02id\x18\x01 \x03(\tR\x02id\"s\n" +
-	"\x14UpdateKeyRangeGossip\x128\n" +
-	"\x0ekey_range_info\x18\x01 \x01(\v2\x12.spqr.KeyRangeInfoR\fkeyRangeInfo\x12!\n" +
-	"\fcolumn_types\x18\x02 \x03(\tR\vcolumnTypes\"\xac\x01\n" +
-	"\x1cMetaTransactionGossipCommand\x12<\n" +
-	"\fdropKeyRange\x18\x03 \x01(\v2\x18.spqr.DropKeyRangeGossipR\fdropKeyRange\x12B\n" +
-	"\x0eupdateKeyRange\x18\x04 \x01(\v2\x1a.spqr.UpdateKeyRangeGossipR\x0eupdateKeyRangeJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06\"^\n" +
-	"\x1cMetaTransactionGossipRequest\x12>\n" +
-	"\bcommands\x18\x01 \x03(\v2\".spqr.MetaTransactionGossipCommandR\bcommands\"\x82\x01\n" +
-	"\x14MetaTransactionReply\x12$\n" +
-	"\rtransactionId\x18\x01 \x01(\tR\rtransactionId\x12D\n" +
-	"\vmetaCmdList\x18\x02 \x03(\v2\".spqr.MetaTransactionGossipCommandR\vmetaCmdList\"\x8c\x01\n" +
-	"\x16MetaTransactionRequest\x12,\n" +
-	"\rtransactionId\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\rtransactionId\x12D\n" +
-	"\vmetaCmdList\x18\x02 \x03(\v2\".spqr.MetaTransactionGossipCommandR\vmetaCmdList\"Y\n" +
-	"\x11ExecNoTranRequest\x12D\n" +
-	"\vmetaCmdList\x18\x01 \x03(\v2\".spqr.MetaTransactionGossipCommandR\vmetaCmdList\"=\n" +
+	"\x1dprotos/meta_transaction.proto\x12\x04spqr\x1a\x1bbuf/validate/validate.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\"protos/distribution_entities.proto\x1a\x16protos/key_range.proto\"=\n" +
 	"\aXRecord\x12\x1e\n" +
 	"\n" +
 	"MethodName\x18\x01 \x01(\tR\n" +
 	"MethodName\x12\x12\n" +
 	"\x04args\x18\x02 \x03(\tR\x04args\"?\n" +
 	"\x14ApplyXRecordsRequest\x12'\n" +
-	"\arecords\x18\x01 \x03(\v2\r.spqr.XRecordR\arecords2i\n" +
-	"\x1cMetaTransactionGossipService\x12I\n" +
-	"\tApplyMeta\x12\".spqr.MetaTransactionGossipRequest\x1a\x16.google.protobuf.Empty\"\x002\xa9\x02\n" +
-	"\x16MetaTransactionService\x12?\n" +
-	"\n" +
-	"ExecNoTran\x12\x17.spqr.ExecNoTranRequest\x1a\x16.google.protobuf.Empty\"\x00\x12D\n" +
-	"\n" +
-	"CommitTran\x12\x1c.spqr.MetaTransactionRequest\x1a\x16.google.protobuf.Empty\"\x00\x12A\n" +
-	"\tBeginTran\x12\x16.google.protobuf.Empty\x1a\x1a.spqr.MetaTransactionReply\"\x00\x12E\n" +
+	"\arecords\x18\x01 \x03(\v2\r.spqr.XRecordR\arecords2_\n" +
+	"\x16MetaTransactionService\x12E\n" +
 	"\rApplyXRecords\x12\x1a.spqr.ApplyXRecordsRequest\x1a\x16.google.protobuf.Empty\"\x00B\fZ\n" +
 	"spqr/protob\x06proto3"
 
@@ -513,44 +148,21 @@ func file_protos_meta_transaction_proto_rawDescGZIP() []byte {
 	return file_protos_meta_transaction_proto_rawDescData
 }
 
-var file_protos_meta_transaction_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_protos_meta_transaction_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_protos_meta_transaction_proto_goTypes = []any{
-	(*DropKeyRangeGossip)(nil),           // 0: spqr.DropKeyRangeGossip
-	(*UpdateKeyRangeGossip)(nil),         // 1: spqr.UpdateKeyRangeGossip
-	(*MetaTransactionGossipCommand)(nil), // 2: spqr.MetaTransactionGossipCommand
-	(*MetaTransactionGossipRequest)(nil), // 3: spqr.MetaTransactionGossipRequest
-	(*MetaTransactionReply)(nil),         // 4: spqr.MetaTransactionReply
-	(*MetaTransactionRequest)(nil),       // 5: spqr.MetaTransactionRequest
-	(*ExecNoTranRequest)(nil),            // 6: spqr.ExecNoTranRequest
-	(*XRecord)(nil),                      // 7: spqr.XRecord
-	(*ApplyXRecordsRequest)(nil),         // 8: spqr.ApplyXRecordsRequest
-	(*KeyRangeInfo)(nil),                 // 9: spqr.KeyRangeInfo
-	(*emptypb.Empty)(nil),                // 10: google.protobuf.Empty
+	(*XRecord)(nil),              // 0: spqr.XRecord
+	(*ApplyXRecordsRequest)(nil), // 1: spqr.ApplyXRecordsRequest
+	(*emptypb.Empty)(nil),        // 2: google.protobuf.Empty
 }
 var file_protos_meta_transaction_proto_depIdxs = []int32{
-	9,  // 0: spqr.UpdateKeyRangeGossip.key_range_info:type_name -> spqr.KeyRangeInfo
-	0,  // 1: spqr.MetaTransactionGossipCommand.dropKeyRange:type_name -> spqr.DropKeyRangeGossip
-	1,  // 2: spqr.MetaTransactionGossipCommand.updateKeyRange:type_name -> spqr.UpdateKeyRangeGossip
-	2,  // 3: spqr.MetaTransactionGossipRequest.commands:type_name -> spqr.MetaTransactionGossipCommand
-	2,  // 4: spqr.MetaTransactionReply.metaCmdList:type_name -> spqr.MetaTransactionGossipCommand
-	2,  // 5: spqr.MetaTransactionRequest.metaCmdList:type_name -> spqr.MetaTransactionGossipCommand
-	2,  // 6: spqr.ExecNoTranRequest.metaCmdList:type_name -> spqr.MetaTransactionGossipCommand
-	7,  // 7: spqr.ApplyXRecordsRequest.records:type_name -> spqr.XRecord
-	3,  // 8: spqr.MetaTransactionGossipService.ApplyMeta:input_type -> spqr.MetaTransactionGossipRequest
-	6,  // 9: spqr.MetaTransactionService.ExecNoTran:input_type -> spqr.ExecNoTranRequest
-	5,  // 10: spqr.MetaTransactionService.CommitTran:input_type -> spqr.MetaTransactionRequest
-	10, // 11: spqr.MetaTransactionService.BeginTran:input_type -> google.protobuf.Empty
-	8,  // 12: spqr.MetaTransactionService.ApplyXRecords:input_type -> spqr.ApplyXRecordsRequest
-	10, // 13: spqr.MetaTransactionGossipService.ApplyMeta:output_type -> google.protobuf.Empty
-	10, // 14: spqr.MetaTransactionService.ExecNoTran:output_type -> google.protobuf.Empty
-	10, // 15: spqr.MetaTransactionService.CommitTran:output_type -> google.protobuf.Empty
-	4,  // 16: spqr.MetaTransactionService.BeginTran:output_type -> spqr.MetaTransactionReply
-	10, // 17: spqr.MetaTransactionService.ApplyXRecords:output_type -> google.protobuf.Empty
-	13, // [13:18] is the sub-list for method output_type
-	8,  // [8:13] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	0, // 0: spqr.ApplyXRecordsRequest.records:type_name -> spqr.XRecord
+	1, // 1: spqr.MetaTransactionService.ApplyXRecords:input_type -> spqr.ApplyXRecordsRequest
+	2, // 2: spqr.MetaTransactionService.ApplyXRecords:output_type -> google.protobuf.Empty
+	2, // [2:3] is the sub-list for method output_type
+	1, // [1:2] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_protos_meta_transaction_proto_init() }
@@ -566,9 +178,9 @@ func file_protos_meta_transaction_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_protos_meta_transaction_proto_rawDesc), len(file_protos_meta_transaction_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   2,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   1,
 		},
 		GoTypes:           file_protos_meta_transaction_proto_goTypes,
 		DependencyIndexes: file_protos_meta_transaction_proto_depIdxs,
