@@ -79,6 +79,26 @@ CREATE REFERENCE TABLE rf ON sh1;
  shard id -> sh1
 (2 rows)
 
+CREATE REFERENCE TABLE rfseq AUTO INCREMENT id;
+   create reference table    
+-----------------------------
+ table    -> rfseq
+ shard id -> sh1,sh2,sh3,sh4
+(2 rows)
+
+CREATE REFERENCE TABLE rfseq1 AUTO INCREMENT id;
+   create reference table    
+-----------------------------
+ table    -> rfseq1
+ shard id -> sh1,sh2,sh3,sh4
+(2 rows)
+
+DROP SEQUENCE rfseq1_id CASCADE;
+   name    
+-----------
+ rfseq1_id
+(1 row)
+
 ALTER DISTRIBUTION ds1 ALTER RELATION test RENAME DISTRIBUTION COLUMN id TO rid;
   rename distribution column  
 ------------------------------
@@ -120,9 +140,11 @@ SHOW RELATIONS(relation_name, distribution_id, distribution_key, schema_name) OR
  relation_name | distribution_id | distribution_key | schema_name 
 ---------------+-----------------+------------------+-------------
  rf            | REPLICATED      |                  | public
+ rfseq         | REPLICATED      |                  | public
+ rfseq1        | REPLICATED      |                  | public
  test          | ds1             | ("id", identity) | public
  tt            | ds2             | ("id", murmur)   | public
-(3 rows)
+(5 rows)
 
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
  key_range_id | shard_id | distribution_id | lower_bound | locked 
@@ -139,9 +161,17 @@ SHOW unique_indexes;
 (1 row)
 
 SHOW reference_relations;
- table_name | schema_name | schema_version | shards | column_sequence_mapping 
-------------+-------------+----------------+--------+-------------------------
- rf         | public      | 1              | [sh1]  | map[]
+ table_name | schema_name | schema_version |      shards       | column_sequence_mapping 
+------------+-------------+----------------+-------------------+-------------------------
+ rf         | public      | 1              | [sh1]             | map[]
+ rfseq      | public      | 1              | [sh1 sh2 sh3 sh4] | map[id:rfseq_id]
+ rfseq1     | public      | 1              | [sh1 sh2 sh3 sh4] | map[id:rfseq1_id]
+(3 rows)
+
+SHOW sequences;
+   name   | value 
+----------+-------
+ rfseq_id | 0
 (1 row)
 
 BEGIN;
@@ -182,6 +212,12 @@ ALTER DISTRIBUTION ds2 DETACH RELATION tt;
  distribution id -> ds2
 (2 rows)
 
+DROP SEQUENCE rfseq_id CASCADE;
+   name   
+----------
+ rfseq_id
+(1 row)
+
 ROLLBACK;
  rollback 
 ----------
@@ -201,9 +237,11 @@ SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relati
  relation_name | distribution_id | distribution_key 
 ---------------+-----------------+------------------
  rf            | REPLICATED      | 
+ rfseq         | REPLICATED      | 
+ rfseq1        | REPLICATED      | 
  test          | ds1             | ("id", identity)
  tt            | ds2             | ("id", murmur)
-(3 rows)
+(5 rows)
 
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
  key_range_id | shard_id | distribution_id | lower_bound | locked 
@@ -220,19 +258,18 @@ SHOW unique_indexes;
 (1 row)
 
 SHOW reference_relations;
- table_name | schema_name | schema_version | shards | column_sequence_mapping 
-------------+-------------+----------------+--------+-------------------------
- rf         | public      | 1              | [sh1]  | map[]
-(1 row)
+ table_name | schema_name | schema_version |      shards       | column_sequence_mapping 
+------------+-------------+----------------+-------------------+-------------------------
+ rf         | public      | 1              | [sh1]             | map[]
+ rfseq      | public      | 1              | [sh1 sh2 sh3 sh4] | map[id:rfseq_id]
+ rfseq1     | public      | 1              | [sh1 sh2 sh3 sh4] | map[id:rfseq1_id]
+(3 rows)
 
-SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
- distribution_id | column_types | default_shard 
------------------+--------------+---------------
- REPLICATED      |              | not exists
- ds1             | integer      | not exists
- ds2             | uinteger     | not exists
- ds3             | integer      | not exists
-(4 rows)
+SHOW sequences;
+   name   | value 
+----------+-------
+ rfseq_id | 0
+(1 row)
 
 DROP DISTRIBUTION ALL CASCADE;
  distribution_id 

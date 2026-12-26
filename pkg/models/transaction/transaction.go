@@ -147,7 +147,6 @@ func GetGossipRequestType(request *proto.MetaTransactionGossipCommand) (int, boo
 	result := GRUnknown
 	result = checkCommandPart(request.DropKeyRange, result, GRDropKeyRange)
 	result = checkCommandPart(request.UpdateKeyRange, result, GRUpdateKeyRange)
-	result = checkCommandPart(request.CreateSequence, result, GRCreateSequence)
 	return result, result != GRUnknown && result != GRError
 }
 

@@ -261,7 +261,7 @@ yaccgen:
 	make -C ./yacc/console gen
 	make -C ./yacc/hostspec gen
 
-gen: gogen yaccgen mockgen
+gen: gogen yaccgen mockgen recordingmgrgen
 
 generate:
 	docker build -f docker/generator/Dockerfile -t spqr-generator .
@@ -273,6 +273,7 @@ generate:
 	docker cp spqr-generator-1:/spqr/router/mock/. router/mock
 	docker cp spqr-generator-1:/spqr/coordinator/mock/. coordinator/mock
 	docker cp spqr-generator-1:/spqr/qdb/mock/. qdb/mock
+	docker cp spqr-generator-1:/spqr/pkg/meta/recording_mgr_gen.go pkg/meta/recording_mgr_gen.go
 	docker container rm spqr-generator-1
 
 version = $(shell git describe --tags --abbrev=0)
