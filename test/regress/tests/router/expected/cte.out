@@ -151,6 +151,32 @@ NOTICE: send query to shard(s) : sh4
 ---
 (0 rows)
 
+SELECT q.queue_key
+FROM table1 t
+CROSS JOIN LATERAL (
+	WITH RECURSIVE nextQueue(queue_key) AS (
+		SELECT 10
+		UNION ALL
+		SELECT queue_key + 1
+		FROM nextQueue
+		WHERE queue_key < 11
+	)
+	SELECT queue_key FROM nextQueue
+) q
+ORDER BY q.queue_key;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ queue_key 
+-----------
+        10
+        10
+        10
+        10
+        11
+        11
+        11
+        11
+(8 rows)
+
 INSERT INTO table2 (a,b,c) VALUES (1, 22, 33);
 NOTICE: send query to shard(s) : sh1
 INSERT INTO table2 (a,b,c) VALUES (2, 22, 33);
@@ -159,6 +185,17 @@ INSERT INTO table2 (a,b,c) VALUES (101, 22, 33);
 NOTICE: send query to shard(s) : sh2
 INSERT INTO table2 (a,b,c) VALUES (301, 22, 33);
 NOTICE: send query to shard(s) : sh4
+WITH vals (x) AS MATERIALIZED (VALUES (101))
+SELECT t.a
+FROM table2 t
+JOIN vals ON t.a = vals.x
+ORDER BY t.a;
+NOTICE: send query to shard(s) : sh2
+  a  
+-----
+ 101
+(1 row)
+
 WITH vv (x, y, z) AS (VALUES (1, 2, 3)) SELECT * FROM table2 t, vv WHERE t.a = vv.x;
 NOTICE: send query to shard(s) : sh1
  a | b  | c  | x | y | z 
@@ -421,6 +458,59 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
  shard sh3    | 233 | 1 |  
 (4 rows)
 
+WITH d AS (INSERT INTO table2 (a) VALUES (21) RETURNING a)
+INSERT INTO table2 (a) SELECT a FROM d RETURNING a;
+NOTICE: send query to shard(s) : sh1
+ a  
+----
+ 21
+(1 row)
+
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (250) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ERROR:  too complex query to route
+QUERY:  WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (250) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ROLLBACK;
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150), (250) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151), (350) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ERROR:  too complex query to route
+QUERY:  WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150), (250) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151), (350) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert;
+ROLLBACK;
+BEGIN;
+WITH first_insert AS (
+    INSERT INTO table1 (i) VALUES (150) RETURNING *
+), second_insert AS (
+    INSERT INTO table1 (i) VALUES (151) RETURNING *
+)
+SELECT * FROM first_insert UNION ALL SELECT * FROM second_insert ORDER BY i;
+NOTICE: send query to shard(s) : sh2
+  i  
+-----
+ 150
+ 151
+(2 rows)
+
+ROLLBACK;
 DROP TABLE table1;
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4

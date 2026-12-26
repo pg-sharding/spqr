@@ -11,7 +11,6 @@ import (
 	"encoding/binary"
 	"strings"
 	"math"
-	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/lyx/lyx"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
@@ -141,6 +140,9 @@ func randomHex(n int) (string, error) {
 	call                    *Call
 
 	drop_selector           DropSelector
+
+	privilege               Privilege
+	privilege_list          []Privilege
 }
 
 // any non-terminal which returns a value needs a type, which is
@@ -240,9 +242,9 @@ func randomHex(n int) (string, error) {
 
 %token<str> SYSTEM RELOAD RESTART REBOOTSTRAP ROTATE
 
-%token<str> SECONDS WAIT PANIC SLEEP
+%token<str> SECONDS WAIT PANIC SLEEP ERROR
 
-%token<str> GRANT PRIVILEGES
+%token<str> GRANT PRIVILEGES USAGE
 
 %token<str> LOCAL GLOBAL
 
@@ -284,8 +286,11 @@ func randomHex(n int) (string, error) {
 %type <customDistrRange> opt_custom_distr_range
 %type <shard> shard_define_stmt
 
-%type<strlist> privileges grantee_list privilege_list
-%type<str> privilege grantee
+%type<strlist> grantee_list
+%type<str> grantee
+
+%type<privilege> privilege
+%type<privilege_list> privileges privilege_list
 
 %type<dEntrieslist> distribution_key_argument_list
 %type<aiEntrieslist> opt_auto_increment
@@ -358,7 +363,7 @@ func randomHex(n int) (string, error) {
 %type <retryMoveTaskGroup> retry_move_task_group
 %type <stopMoveTaskGroup> stop_move_task_group
 %type <stopRebalance> stop_rebalance_stmt
-%type <bool> opt_no_wait opt_immediate
+%type <bool> opt_no_wait opt_immediate opt_check
 
 %type<grant> GrantStmt
 %type<privilege_target> privilege_target
@@ -615,6 +620,9 @@ reserved_keyword:
 	{
 		$$ = $1
 	} | ROUTE
+	{
+		$$ = $1
+	} | ERROR
 	{
 		$$ = $1
 	} | CREATE
@@ -1424,21 +1432,20 @@ privileges: privilege_list
 
 		;
 
-privilege_list:	privilege							{ $$ = []string{$1}; }
+privilege_list:	privilege							{ $$ = []Privilege{$1}; }
 			| privilege_list TCOMMA privilege   	{ $$ = append($1, $3); }
 		;
 
 privilege:
 		CREATE
 		{
-			$$ = "create"
+			$$ = Privilege("create")
 		} | ALTER SYSTEM
 		{
-			$$ = "alter system";
-		}
-		| any_id
+			$$ = Privilege("alter system");
+		} | USAGE
 		{
-			$$ = $1;
+			$$ = Privilege("usage");
 		}
 		;
 
@@ -1959,21 +1966,21 @@ col_types_list:
 
 col_types_elem:
 	VARCHAR {
-		$$ = qdb.ColumnTypeVarchar
+		$$ = ColumnTypeVarchar
 	} | VARCHAR HASH {
-		$$ = qdb.ColumnTypeVarcharHashed
+		$$ = ColumnTypeVarcharHashed
 	} | INTEGER {
-		$$ = qdb.ColumnTypeInteger
+		$$ = ColumnTypeInteger
 	} | INT {
-		$$ = qdb.ColumnTypeInteger
+		$$ = ColumnTypeInteger
 	} | INTEGER HASH {
-		$$ = qdb.ColumnTypeUinteger
+		$$ = ColumnTypeUinteger
 	} | INT HASH {
-		$$ = qdb.ColumnTypeUinteger
+		$$ = ColumnTypeUinteger
 	} | UUID {
-		$$ = qdb.ColumnTypeUUID
+		$$ = ColumnTypeUUID
 	} | UUID HASH {
-		$$ = qdb.ColumnTypeUUIDHashed
+		$$ = ColumnTypeUUIDHashed
 	}
 
 opt_default_shard:
@@ -2253,29 +2260,36 @@ redistribute_stmt:
 	}
 
 rebalance_stmt:
-	REBALANCE distribution_select_stmt opt_custom_distr_range opt_batch_size
+	REBALANCE distribution_select_stmt opt_custom_distr_range opt_batch_size opt_check
 	{
 		$$ = &RebalanceDistribution{
 			Distribution: $2,
 			DataKeyRange: $3,
 			Shards: []string{"*"},
 			BatchSize: $4,
+			DryRun: $5,
 		}
-	} | REBALANCE distribution_select_stmt opt_custom_distr_range USING ALL SHARDS opt_batch_size {
+	} | REBALANCE distribution_select_stmt opt_custom_distr_range USING ALL SHARDS opt_batch_size opt_check {
 		$$ = &RebalanceDistribution{
 			Distribution: $2,
 			DataKeyRange: $3,
 			Shards: []string{"*"},
 			BatchSize: $7,
+			DryRun: $8,
 		}
-	} | REBALANCE distribution_select_stmt opt_custom_distr_range USING SHARDS any_id_list opt_batch_size {
+	} | REBALANCE distribution_select_stmt opt_custom_distr_range USING SHARDS any_id_list opt_batch_size opt_check {
 		$$ = &RebalanceDistribution{
 			Distribution: $2,
 			DataKeyRange: $3,
 			Shards: $6,
 			BatchSize: $7,
+			DryRun: $8,
 		}
 	}
+
+opt_check:
+	CHECK         { $$ = true }
+	| /* EMPTY */ { $$ = false }
 
 stop_rebalance_stmt:
 	STOP REBALANCE
@@ -2319,6 +2333,16 @@ invalidate_stmt:
 	{
 		$$ = &Invalidate{
 			Target: BackendConnectionsInvalidateTarget,
+		}
+	} | INVALIDATE BACKENDS WHERE any_id TEQ SCONST
+	{
+		if !strings.EqualFold($4, "hostname") || $6 == "" {
+			yylex.Error("expected hostname = 'host:port'")
+			return 1
+		}
+		$$ = &Invalidate{
+			Target: BackendConnectionsInvalidateTarget,
+			Hostname: $6,
 		}
 	} | INVALIDATE STALE CLIENTS
 	{
@@ -2435,6 +2459,10 @@ opt_icp_action:
 	} | PANIC {
 		$$ = &ICPointAction{
 			Act: "panic",
+		}
+	} | ERROR {
+		$$ = &ICPointAction{
+			Act: "error",
 		}
 	} | /* empty */ {
 		$$ = &ICPointAction{

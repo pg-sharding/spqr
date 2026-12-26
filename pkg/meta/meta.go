@@ -2,7 +2,6 @@ package meta
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -73,15 +72,21 @@ type EntityMgr interface {
 
 	ShareKeyRange(id string) error
 
+	//meta:read
 	QDB() qdb.QDB
+	//meta:read
 	DCStateKeeper() qdb.DCStateKeeper
+	//meta:read
 	Cache() *cache.SchemaCache
 
+	//meta:read
 	StartupFinished() bool
 
+	//meta:read
 	TaskWorkersID() []string
 	TaskState(id string) (*transferworker.TaskGroupWorkerState, error)
 
+	//meta:read
 	Snapshot() EntityMgr
 }
 
@@ -506,20 +511,13 @@ func createReplicatedDistribution(ctx context.Context, mngr EntityMgr) (*distrib
 			Id:       distributions.REPLICATED,
 			ColTypes: nil,
 		}
-		tranMngr := NewTranEntityManager(mngr)
-		err := tranMngr.CreateDistribution(ctx, distribution)
-		if err != nil {
+		if err := mngr.CreateDistribution(ctx, distribution); err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return nil, err
 		}
-		if err = tranMngr.ExecNoTran(ctx); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (execute phase)")
-			return nil, err
-		}
 		return distribution, nil
-	} else {
-		return nil, fmt.Errorf("REPLICATED distribution already exist")
 	}
+	return nil, fmt.Errorf("REPLICATED distribution already exist")
 }
 
 // TODO : unit tests
@@ -539,10 +537,6 @@ func createNonReplicatedDistribution(ctx context.Context,
 	mngr EntityMgr) (*distributions.Distribution, error) {
 	distribution := distributions.NewDistribution(stmt.ID, stmt.ColTypes)
 
-	dds, err := mngr.ListDistributions(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var defaultShard *topology.DataShard
 	if stmt.DefaultShard != "" {
 		if ds, err := mngr.GetShard(ctx, stmt.DefaultShard); err != nil {
@@ -552,18 +546,7 @@ func createNonReplicatedDistribution(ctx context.Context,
 		}
 	}
 
-	for _, ds := range dds {
-		if ds.Id == distribution.Id {
-			spqrlog.Zero.Debug().Msg("Attempt to create existing distribution")
-			return nil, fmt.Errorf("attempt to create existing distribution")
-		}
-	}
-	tranMngr := NewTranEntityManager(mngr)
-	err = tranMngr.CreateDistribution(ctx, distribution)
-	if err != nil {
-		return nil, err
-	}
-	if err = tranMngr.ExecNoTran(ctx); err != nil {
+	if err := mngr.CreateDistribution(ctx, distribution); err != nil {
 		return nil, err
 	}
 	if defaultShard != nil {
@@ -644,7 +627,9 @@ func createReferenceRelation(ctx context.Context, mngr EntityMgr, stmt *spqrpars
 // Returns:
 // - *tupleslot.TupleTableSlot: the result of the query.
 // - error: An error if the creation encounters any issues.
-func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityMgr) (*tupleslot.TupleTableSlot, error) {
+func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, sess *ConsoleSession) (*tupleslot.TupleTableSlot, error) {
+	mngr := sess.EffectiveMgr()
+
 	switch stmt := astmt.(type) {
 	case *spqrparser.ReferenceRelationDefinition:
 		return createReferenceRelation(ctx, mngr, stmt)
@@ -713,8 +698,7 @@ func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityM
 				return nil, err
 			}
 		}
-		tranMngr := NewTranEntityManager(mngr)
-		createdKr, err := createKeyRange(ctx, tranMngr, stmt, true)
+		createdKr, err := createKeyRange(ctx, mngr, stmt)
 		if err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("Error when adding key range")
 			return nil, err
@@ -727,8 +711,7 @@ func ProcessCreate(ctx context.Context, astmt spqrparser.Statement, mngr EntityM
 		}
 		return tts, nil
 	case *spqrparser.KeyRangesForDistributionDefinition:
-		tranMngr := NewTranEntityManager(mngr)
-		createdKrs, err := createKeyRangesForDistribution(ctx, tranMngr, stmt)
+		createdKrs, err := createKeyRangesForDistribution(ctx, sess, stmt)
 		if err != nil {
 			return nil, err
 		}
@@ -889,6 +872,9 @@ func processAlterSystemSet(name, val string) (*tupleslot.TupleTableSlot, error) 
 	if path == "" {
 		/* XXX: maybe better to use default */
 		return nil, spqrerror.New(spqrerror.SPQR_UNEXPECTED, "autoconf file is not configured")
+	}
+	if err := session.ValidateAutoConfGUC(name, val); err != nil {
+		return nil, err
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
@@ -1305,7 +1291,7 @@ func ProcMetadataCommand(ctx context.Context,
 	case *spqrparser.Drop:
 		return processDrop(ctx, stmt.Element, stmt.CascadeDelete, stmt.IfExists, mgr)
 	case *spqrparser.Create:
-		return ProcessCreate(ctx, stmt.Element, mgr)
+		return ProcessCreate(ctx, stmt.Element, sess)
 	case *spqrparser.MoveKeyRange:
 		move := &kr.MoveKeyRange{
 			ShardID:    stmt.DestShardID,
@@ -1432,7 +1418,11 @@ func ProcMetadataCommand(ctx context.Context,
 			Desc: engine.GetVPHeader("split key range"),
 		}
 		tts.WriteDataRow(fmt.Sprintf("key range id -> %v", splitKeyRange.KeyRangeID))
-		tts.WriteDataRow(fmt.Sprintf("bound        -> %s", strings.ToLower(string(splitKeyRange.Bound[0]))))
+		bounds := krTemp.SendRaw()
+		for i, bound := range bounds {
+			bounds[i] = strings.TrimSuffix(strings.TrimPrefix(bound, "'"), "'")
+		}
+		tts.WriteDataRow(fmt.Sprintf("bound        -> %s", strings.ToLower(strings.Join(bounds, ","))))
 		return tts, nil
 
 	case *spqrparser.UniteKeyRange:
@@ -1445,9 +1435,10 @@ func ProcMetadataCommand(ctx context.Context,
 		}
 
 		tts := &tupleslot.TupleTableSlot{
-			Desc: engine.GetVPHeader("merge key ranges"),
+			Desc: engine.GetVPHeader("unite key ranges"),
 		}
-		tts.WriteDataRow(fmt.Sprintf("merge key range \"%v\" into \"%v\"", uniteKeyRange.AppendageKeyRangeID, uniteKeyRange.BaseKeyRangeID))
+		tts.WriteDataRow(fmt.Sprintf("key range id        -> %v", uniteKeyRange.BaseKeyRangeID))
+		tts.WriteDataRow(fmt.Sprintf("merged key range id -> %v", uniteKeyRange.AppendageKeyRangeID))
 		return tts, nil
 	case *spqrparser.Alter:
 		return processAlter(ctx, stmt.Element, mgr)
@@ -1462,7 +1453,30 @@ func ProcMetadataCommand(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
-		return nil, mgr.RebalanceDistribution(ctx, stmt.Distribution.ID, dataTypeRange, stmt.Shards)
+		res, err := mgr.RebalanceDistribution(ctx, &kr.RebalanceDistribution{
+			DistributionID: stmt.Distribution.ID,
+			DataRange:      dataTypeRange,
+			Shards:         stmt.Shards,
+			DryRun:         stmt.DryRun,
+		})
+		if err != nil {
+			return nil, err
+		}
+		tts := &tupleslot.TupleTableSlot{
+			Desc: engine.GetVPHeader("lower_bound", "upper_bound", "source_shard", "dest_shard"),
+		}
+		for _, move := range res.Moves {
+			printBound := func(bound kr.KeyRangeBound) string {
+				if bound == nil {
+					return "-"
+				}
+				krL := kr.KeyRange{ColumnTypes: ds.ColTypes, LowerBound: bound}
+				return krL.SendFunc(0)
+			}
+
+			tts.WriteDataRow(printBound(move.LowerBound), printBound(move.UpperBound), move.SourceShard, move.DestinationShard)
+		}
+		return tts, err
 	case *spqrparser.StopRebalance:
 		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "STOP REBALANCE is not implemented yet")
 	case *spqrparser.Invalidate:
@@ -1488,7 +1502,9 @@ func ProcMetadataCommand(ctx context.Context,
 		case spqrparser.BackendConnectionsInvalidateTarget:
 			if err := ci.ForEachPool(func(p pool.Pool) error {
 				return p.ForEach(func(sh shard.ShardHostCtl) error {
-					sh.MarkStale() /* request backend invalidation */
+					if stmt.Hostname == "" || sh.InstanceHostname() == stmt.Hostname {
+						sh.MarkStale()
+					}
 					return nil
 				})
 			}); err != nil {
@@ -2788,7 +2804,7 @@ func ApplyXRecords(
 
 		arg := reflect.New(argType)
 
-		if err := json.Unmarshal([]byte(raw), arg.Interface()); err != nil {
+		if err := unmarshalXRecordArg([]byte(raw), arg.Elem()); err != nil {
 			return fmt.Errorf(
 				"failed to decode argument %d of %s: %w",
 				i,
@@ -2812,7 +2828,7 @@ func ApplyXRecords(
 func MakeXRecord(method string, args ...any) (*mtran.XRecord, error) {
 	jsonArgs := make([]string, 0, len(args))
 	for _, arg := range args {
-		raw, err := json.Marshal(arg)
+		raw, err := marshalXRecordArg(arg)
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal args: %s", err)
 		}

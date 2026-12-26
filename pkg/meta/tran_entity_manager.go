@@ -118,38 +118,6 @@ func (t *TranEntityManager) CommitTran(ctx context.Context) error {
 	return fmt.Errorf("can't double transaction")
 }
 
-// CreateDistribution implements [EntityMgr].
-func (t *TranEntityManager) CreateDistribution(_ context.Context, ds *distributions.Distribution) error {
-	commands := []*proto.MetaTransactionGossipCommand{
-		{CreateDistribution: &proto.CreateDistributionGossip{
-			Distributions: []*proto.Distribution{distributions.DistributionToProto(ds)},
-		}},
-	}
-	if err := t.state.Append(commands); err != nil {
-		return err
-	}
-	t.distributions.Save(ds.Id, ds)
-	return nil
-}
-
-// CreateKeyRange implements [EntityMgr].
-func (t *TranEntityManager) CreateKeyRange(_ context.Context, kr *kr.KeyRange, colTypes []string) error {
-	commands := []*proto.MetaTransactionGossipCommand{
-		{CreateKeyRange: &proto.CreateKeyRangeGossip{
-			KeyRangeInfo: kr.ToProto(),
-			ColumnTypes:  colTypes,
-		}},
-	}
-	if err := t.state.Append(commands); err != nil {
-		return err
-	}
-	if _, ok := t.keyRanges.Items()[kr.ID]; ok {
-		return fmt.Errorf("key range %s already present in qdb", kr.ID)
-	}
-	t.keyRanges.Save(kr.ID, kr)
-	return nil
-}
-
 func (t *TranEntityManager) DropKeyRange(_ context.Context, idKeyRange string) error {
 	commands := []*proto.MetaTransactionGossipCommand{
 		{DropKeyRange: &proto.DropKeyRangeGossip{
@@ -205,22 +173,6 @@ func (t *TranEntityManager) ExecNoTran(ctx context.Context) error {
 	return fmt.Errorf("can't double execute chunk")
 }
 
-// GetDistribution implements [EntityMgr].
-func (t *TranEntityManager) GetDistribution(ctx context.Context, id string) (*distributions.Distribution, error) {
-	if _, ok := t.distributions.DeletedItems()[id]; ok {
-		return nil, spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "distribution \"%s\" not found", id)
-	}
-	if savedDs, ok := t.distributions.Items()[id]; ok {
-		return savedDs, nil
-	}
-
-	if distribution, err := t.EntityMgr.GetDistribution(ctx, id); err != nil {
-		return nil, err
-	} else {
-		return distribution, nil
-	}
-}
-
 // GetKeyRange implements [EntityMgr].
 func (t *TranEntityManager) GetKeyRange(ctx context.Context, krId string) (*kr.KeyRange, error) {
 	if _, ok := t.keyRanges.DeletedItems()[krId]; ok {
@@ -240,28 +192,6 @@ func (t *TranEntityManager) GetKeyRange(ctx context.Context, krId string) (*kr.K
 func (t *TranEntityManager) GetShard(ctx context.Context, shardID string) (*topology.DataShard, error) {
 	// TODO convert track change behaviour
 	return t.EntityMgr.GetShard(ctx, shardID)
-}
-
-// ListDistributions implements [EntityMgr].
-func (t *TranEntityManager) ListDistributions(ctx context.Context) ([]*distributions.Distribution, error) {
-	if list, err := t.EntityMgr.ListDistributions(ctx); err != nil {
-		return nil, err
-	} else {
-		result := make([]*distributions.Distribution, 0, len(list)+len(t.distributions.Items()))
-		for _, distribution := range t.distributions.Items() {
-			result = append(result, distribution)
-		}
-		for _, distribution := range list {
-			if _, ok := t.distributions.DeletedItems()[distribution.Id]; ok {
-				continue
-			}
-			if _, ok := t.distributions.Items()[distribution.Id]; ok {
-				continue
-			}
-			result = append(result, distribution)
-		}
-		return result, nil
-	}
 }
 
 // ListKeyRanges implements [EntityMgr].

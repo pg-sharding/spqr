@@ -115,7 +115,7 @@ func (s *QueryStateExecutorImpl) CleanupConnection(p pool.MultiShardTSAPool, v s
 		return p.Discard(v)
 	}
 
-	if v.Sync() != 0 || v.DataPending() {
+	if !shard.IsSynchronized(v) {
 		/* will automatically discard connection,
 		but we will not perform cleanup, which may stuck forever */
 		return p.Put(v)
@@ -222,15 +222,14 @@ func (s *QueryStateExecutorImpl) TryMatchExecTargets(p plan.Plan, ds []kr.ShardK
 	* does not dictate this strictly. */
 	switch v := p.(type) {
 	case *plan.RandomDispatchPlan:
-		if v.ExecTargets == nil {
-			if len(s.ActiveShards()) == 0 {
-				return planner.SelectRandomDispatchPlan(ds)
-
-			} else {
-				return planner.SelectRandomDispatchPlan(s.ActiveShards())
+		routes := v.ExecTargets
+		if routes == nil {
+			routes = s.ActiveShards()
+			if len(routes) == 0 {
+				routes = ds
 			}
 		} else {
-
+			/* reference relation case */
 			/* check if ref relation storage shards and out active shards
 			* have intersection */
 
@@ -245,13 +244,26 @@ func (s *QueryStateExecutorImpl) TryMatchExecTargets(p plan.Plan, ds []kr.ShardK
 			}
 
 			if len(intersection) > 0 {
-				return planner.SelectRandomDispatchPlan(intersection)
-
-			} else {
-				/* reference relation case */
-				return planner.SelectRandomDispatchPlan(v.ExecTargets)
+				routes = intersection
 			}
 		}
+
+		selected, err := planner.SelectRandomDispatchPlan(routes)
+		if err != nil {
+			return nil, err
+		}
+
+		/*
+		 * Clients may look up shard-local type OIDs from RowDescription in pg_type.
+		 * Catalog routing indexes all data shards, even when only a subset was eligible.
+		 */
+		for i, sh := range ds {
+			if sh.Name == selected.ExecTarget.Name {
+				s.Client().SetSeed(i)
+				break
+			}
+		}
+		return selected, nil
 	default:
 		return p, nil
 	}
@@ -1080,7 +1092,7 @@ func (s *QueryStateExecutorImpl) executeSlicePrepare(qd *QueryDesc, p plan.Plan,
 
 }
 
-func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Plan) error {
+func (s *QueryStateExecutorImpl) executeInnerSlice(qd *QueryDesc, serv server.Server, p plan.Plan) error {
 
 	/* The main difference between top-level and inner slices are that
 	* inner slice results are not transferred to client.
@@ -1090,7 +1102,7 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Pl
 		/* XXX: Do all required job in sub-plan */
 		spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Msg("executing sub plan")
 
-		if err := s.executeInnerSlice(serv, sp); err != nil {
+		if err := s.executeInnerSlice(qd, serv, sp); err != nil {
 			return err
 		}
 	}
@@ -1100,9 +1112,15 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Pl
 		return errUnAttached
 	}
 
-	/*  Inner slice should always contain per-shard overwrite message. */
-	qd := &QueryDesc{
-		simple: true,
+	/* Bind names the original SQL; rewritten inner SQL must use simple protocol. */
+	usePrepared := false
+	if sp, ok := p.(*plan.ScatterPlan); ok {
+		usePrepared = sp.OvQueryIsCommon && sp.CommonOverwriteQuery == qd.preparedQuery
+	}
+	if !usePrepared {
+		qd = &QueryDesc{
+			simple: true,
+		}
 	}
 
 	if err := p.PrepareRunSlice(serv); err != nil {
@@ -1114,9 +1132,9 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Pl
 		return err
 	}
 
-	spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Msgf("dispatching slice plan: %+v", p)
+	spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Bool("simple", qd.simple).Msg("dispatching inner slice plan")
 
-	/* Now dispatch this toplevel slice */
+	/* Now dispatch this inner slice */
 	if err := DispatchSlice(qd, p, s.Client(), true); err != nil {
 		return err
 	}
@@ -1125,6 +1143,7 @@ func (s *QueryStateExecutorImpl) executeInnerSlice(serv server.Server, p plan.Pl
 }
 
 func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Plan, replyCl bool) error {
+	// The outermost slice always trusts qd.simple from its caller.
 	serv := s.Client().Server()
 
 	if serv != nil {
@@ -1150,7 +1169,7 @@ func (s *QueryStateExecutorImpl) executeSliceGuts(qd *QueryDesc, topPlan plan.Pl
 		if sp := topPlan.Subplan(); sp != nil {
 			/* XXX: Do all required job in sub-plan */
 			spqrlog.Zero.Debug().Uint("client", s.cl.ID()).Msg("executing sub plan")
-			if err := s.executeInnerSlice(serv, sp); err != nil {
+			if err := s.executeInnerSlice(qd, serv, sp); err != nil {
 				return err
 			}
 		}

@@ -13,8 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-var ds1ColTypes = []string{qdb.ColumnTypeInteger}
-
 var kr1 = &kr.KeyRange{
 	ID:           "kr1",
 	ShardID:      "sh1",
@@ -90,10 +88,7 @@ func TestValidateKeyRangeForCreate_happyPath(t *testing.T) {
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 
 	assert.NoError(t, meta.ValidateKeyRangeForCreate(ctx, mngr, kr2))
-	tranMngr := meta.NewTranEntityManager(mngr)
-	err = tranMngr.CreateKeyRange(ctx, kr2, ds1ColTypes)
-	is.NoError(err)
-	err = tranMngr.ExecNoTran(ctx)
+	err = mngr.CreateKeyRange(ctx, kr2)
 	is.NoError(err)
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1))
 }
@@ -105,10 +100,7 @@ func TestValidateKeyRangeForCreate_intersectWithExistsSameShard(t *testing.T) {
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1))
-	tranMngr := meta.NewTranEntityManager(mngr)
-	err = tranMngr.CreateKeyRange(ctx, kr1, ds1ColTypes)
-	is.NoError(err)
-	err = tranMngr.ExecNoTran(ctx)
+	err = mngr.CreateKeyRange(ctx, kr1)
 	is.NoError(err)
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr2))
 }
@@ -120,10 +112,7 @@ func TestValidateKeyRangeForCreate_intersectWithExistsAnotherShard(t *testing.T)
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1))
-	tranMngr := meta.NewTranEntityManager(mngr)
-	err = tranMngr.CreateKeyRange(ctx, kr1, ds1ColTypes)
-	is.NoError(err)
-	err = tranMngr.ExecNoTran(ctx)
+	err = mngr.CreateKeyRange(ctx, kr1)
 	is.NoError(err)
 	is.Error(meta.ValidateKeyRangeForCreate(ctx, mngr, kr2Sh2),
 		"key range kr2 intersects with key range kr1 in QDB")
@@ -137,10 +126,7 @@ func TestValidateKeyRangeForCreate_equalBound(t *testing.T) {
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1))
-	tranMngr := meta.NewTranEntityManager(mngr)
-	err = tranMngr.CreateKeyRange(ctx, kr1, ds1ColTypes)
-	is.NoError(err)
-	err = tranMngr.ExecNoTran(ctx)
+	err = mngr.CreateKeyRange(ctx, kr1)
 	is.NoError(err)
 	is.Error(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1Double),
 		"key range kr1DOUBLE equals key range kr1 in QDB")
@@ -154,10 +140,7 @@ func TestValidateKeyRangeForModify_happyPath(t *testing.T) {
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
 
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr2))
-	tranMngr := meta.NewTranEntityManager(mngr)
-	err = tranMngr.CreateKeyRange(ctx, kr2, ds1ColTypes)
-	is.NoError(err)
-	err = tranMngr.ExecNoTran(ctx)
+	err = mngr.CreateKeyRange(ctx, kr2)
 	is.NoError(err)
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1Locked))
 }
@@ -171,15 +154,11 @@ func TestValidateKeyRangeForModify_intersection(t *testing.T) {
 
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr2))
 	tranMngr2 := meta.NewTranEntityManager(mngr)
-	err = tranMngr2.CreateKeyRange(ctx, kr2, ds1ColTypes)
-	is.NoError(err)
-	err = tranMngr2.ExecNoTran(ctx)
+	err = tranMngr2.CreateKeyRange(ctx, kr2)
 	is.NoError(err)
 	is.NoError(meta.ValidateKeyRangeForCreate(ctx, mngr, kr1))
 	tranMngr1 := meta.NewTranEntityManager(mngr)
-	err = tranMngr1.CreateKeyRange(ctx, kr1, ds1ColTypes)
-	is.NoError(err)
-	err = tranMngr1.ExecNoTran(ctx)
+	err = tranMngr1.CreateKeyRange(ctx, kr1)
 	is.NoError(err)
 
 	is.Error(meta.ValidateKeyRangeForModify(ctx, mngr, kr1Double))
@@ -220,11 +199,8 @@ func TestValidateKeyRangeForModify_unknownShardReturnsHint(t *testing.T) {
 	is.NoError(err)
 
 	mngr := coord.NewLocalInstanceMetadataMgr(memqdb, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
-	tranMngr := meta.NewTranEntityManager(mngr)
 
-	err = tranMngr.CreateKeyRange(ctx, kr1, ds1ColTypes)
-	is.NoError(err)
-	err = tranMngr.ExecNoTran(ctx)
+	err = mngr.CreateKeyRange(ctx, kr1)
 	is.NoError(err)
 
 	_, err = mngr.LockKeyRange(ctx, kr1.ID)

@@ -257,21 +257,17 @@ func TestCreateTable(t *testing.T) {
 			query: "create table xx (i int);",
 			exp: &plan.ScatterPlan{
 				SubSlice: &plan.ScatterPlan{
-					IsDDL: true,
-					OverwriteQuery: map[string]string{
-						"sh1": "create table xx (i int);",
-						"sh2": "create table xx (i int);",
-					},
+					IsDDL:                true,
+					CommonOverwriteQuery: "create table xx (i int);",
+					OvQueryIsCommon:      true,
 					ExecTargets: []kr.ShardKey{
 						{Name: "sh1"},
 						{Name: "sh2"},
 					},
 				},
-				IsDDL: true,
-				OverwriteQuery: map[string]string{
-					"sh1": "SELECT spqr_metadata.mark_distributed_relation('xx')",
-					"sh2": "SELECT spqr_metadata.mark_distributed_relation('xx')",
-				},
+				IsDDL:                true,
+				CommonOverwriteQuery: "SELECT spqr_metadata.mark_distributed_relation('xx')",
+				OvQueryIsCommon:      true,
 				OverwriteCC: &pgproto3.CommandComplete{
 					CommandTag: []byte("CREATE TABLE"),
 				},
@@ -283,21 +279,17 @@ func TestCreateTable(t *testing.T) {
 			query: "create table if not exists xx (i int);",
 			exp: &plan.ScatterPlan{
 				SubSlice: &plan.ScatterPlan{
-					IsDDL: true,
-					OverwriteQuery: map[string]string{
-						"sh1": "create table if not exists xx (i int);",
-						"sh2": "create table if not exists xx (i int);",
-					},
+					IsDDL:                true,
+					CommonOverwriteQuery: "create table if not exists xx (i int);",
+					OvQueryIsCommon:      true,
 					ExecTargets: []kr.ShardKey{
 						{Name: "sh1"},
 						{Name: "sh2"},
 					},
 				},
-				IsDDL: true,
-				OverwriteQuery: map[string]string{
-					"sh1": "INSERT INTO spqr_metadata.spqr_distributed_relations (reloid) VALUES ('xx'::regclass::oid) ON CONFLICT DO NOTHING",
-					"sh2": "INSERT INTO spqr_metadata.spqr_distributed_relations (reloid) VALUES ('xx'::regclass::oid) ON CONFLICT DO NOTHING",
-				},
+				IsDDL:                true,
+				CommonOverwriteQuery: "INSERT INTO spqr_metadata.spqr_distributed_relations (reloid) VALUES ('xx'::regclass::oid) ON CONFLICT DO NOTHING",
+				OvQueryIsCommon:      true,
 				OverwriteCC: &pgproto3.CommandComplete{
 					CommandTag: []byte("CREATE TABLE"),
 				},
@@ -742,7 +734,7 @@ func TestReferenceRelationSequenceRouting(t *testing.T) {
 	err = db.ExecNoTransaction(context.TODO(), chunk)
 	assert.NoError(err)
 
-	_ = db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
+	stmts, err := db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
 		TableName: "test_ref_rel",
 		ColumnSequenceMapping: map[string]string{
 			"id1": "s1",
@@ -751,6 +743,8 @@ func TestReferenceRelationSequenceRouting(t *testing.T) {
 			"sh1", "sh2",
 		},
 	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(context.TODO(), stmts))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -777,10 +771,8 @@ func TestReferenceRelationSequenceRouting(t *testing.T) {
 						AutoLinearize:       true,
 					},
 				},
-				OverwriteQuery: map[string]string{
-					"sh1": `INSERT INTO test_ref_rel (id1, i) VALUES (11, 1), (12, 2);`,
-					"sh2": `INSERT INTO test_ref_rel (id1, i) VALUES (11, 1), (12, 2);`,
-				},
+				CommonOverwriteQuery: `INSERT INTO test_ref_rel (id1, i) VALUES (11, 1), (12, 2);`,
+				OvQueryIsCommon:      true,
 				ExecTargets: []kr.ShardKey{
 					{
 						Name: "sh1",
@@ -845,10 +837,12 @@ func TestReferenceRelationRouting(t *testing.T) {
 	err = db.ExecNoTransaction(context.TODO(), chunk)
 	assert.NoError(err)
 
-	_ = db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
+	stmts, err := db.CreateReferenceRelation(context.TODO(), &qdb.ReferenceRelation{
 		TableName: "test_ref_rel",
 		ShardIDs:  []string{"sh1", "sh2"},
 	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(context.TODO(), stmts))
 
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
@@ -871,10 +865,8 @@ func TestReferenceRelationRouting(t *testing.T) {
 							AutoLinearize:       true,
 						},
 					},
-					OverwriteQuery: map[string]string{
-						"sh1": "INSERT INTO test_ref_rel VALUES(1) returning *;",
-						"sh2": "INSERT INTO test_ref_rel VALUES(1) returning *;",
-					},
+					CommonOverwriteQuery: "INSERT INTO test_ref_rel VALUES(1) returning *;",
+					OvQueryIsCommon:      true,
 					ExecTargets: []kr.ShardKey{
 						{
 							Name: "sh1",
@@ -898,10 +890,8 @@ func TestReferenceRelationRouting(t *testing.T) {
 						AutoLinearize:       true,
 					},
 				},
-				OverwriteQuery: map[string]string{
-					"sh1": "INSERT INTO test_ref_rel VALUES(1) ;",
-					"sh2": "INSERT INTO test_ref_rel VALUES(1) ;",
-				},
+				CommonOverwriteQuery: "INSERT INTO test_ref_rel VALUES(1) ;",
+				OvQueryIsCommon:      true,
 				ExecTargets: []kr.ShardKey{
 					{
 						Name: "sh1",
@@ -1199,9 +1189,10 @@ func TestCTE(t *testing.T) {
 	assert := assert.New(t)
 
 	type tcase struct {
-		query string
-		exp   plan.Plan
-		err   error
+		query          string
+		distributionID string
+		exp            plan.Plan
+		err            error
 	}
 	/* TODO: fix by adding configurable setting */
 	db, _ := qdb.NewMemQDB(MemQDBPath)
@@ -1269,6 +1260,50 @@ func TestCTE(t *testing.T) {
 	assert.NoError(err)
 	assert.NoError(db.ExecNoTransaction(ctx, statements))
 
+	expressionDistribution := "dd_expr"
+	chunk, err = db.CreateDistribution(ctx, &qdb.Distribution{
+		ID:       expressionDistribution,
+		ColTypes: []string{qdb.ColumnTypeUinteger},
+		Relations: map[string]*qdb.DistributedRelation{
+			"t_expr": {
+				Name: "t_expr",
+				DistributionKey: []qdb.DistributionKeyEntry{
+					{
+						HashFunction: "murmur",
+						Expr: qdb.RoutingExpr{
+							ColRefs: []qdb.TypedColRef{
+								{ColName: "id1", ColType: qdb.ColumnTypeInteger},
+								{ColName: "id2", ColType: qdb.ColumnTypeVarcharHashed},
+							},
+						},
+					},
+				},
+			},
+		},
+	})
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, chunk))
+
+	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+		ShardID:      "sh1",
+		Distribution: expressionDistribution,
+		ID:           "expr_id1",
+		LowerBound:   kr.KeyRangeBound{uint64(0)},
+		ColumnTypes:  []string{qdb.ColumnTypeUinteger},
+	}).ToDB())
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, statements))
+
+	statements, err = db.CreateKeyRange(ctx, (&kr.KeyRange{
+		ShardID:      "sh2",
+		Distribution: expressionDistribution,
+		ID:           "expr_id2",
+		LowerBound:   kr.KeyRangeBound{uint64(2147483648)},
+		ColumnTypes:  []string{qdb.ColumnTypeUinteger},
+	}).ToDB())
+	assert.NoError(err)
+	assert.NoError(db.ExecNoTransaction(ctx, statements))
+
 	shardMapping := map[string]*topology.DataShard{
 		"sh1": {ID: "sh1"},
 		"sh2": {ID: "sh2"},
@@ -1283,6 +1318,92 @@ func TestCTE(t *testing.T) {
 	assert.NoError(err)
 
 	for _, tt := range []tcase{
+		{
+			query: `
+		WITH vals (x) AS (
+			INSERT INTO t (i) VALUES (1), (202) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`,
+			err: nil,
+			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{
+					H: planopts.PlanOpts{
+						AutoLinearize: true,
+					},
+				},
+				SubPlan: &plan.ModifyTable{},
+				OverwriteQuery: map[string]string{"sh1": `
+		WITH vals (x) AS (
+			INSERT INTO t (i) VALUES (1) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`, "sh3": `
+		WITH vals (x) AS (
+			INSERT INTO t (i) VALUES (202) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`},
+				ExecTargets: []kr.ShardKey{
+					{
+						Name: "sh1",
+					},
+					{
+						Name: "sh3",
+					},
+				},
+			},
+		},
+
+		{
+			query: `
+		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (1,6,7), (202,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`,
+			err: nil,
+			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{
+					H: planopts.PlanOpts{
+						AutoLinearize: true,
+					},
+				},
+				SubPlan: &plan.ModifyTable{},
+				OverwriteQuery: map[string]string{"sh1": `
+		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (1,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`, "sh3": `
+		WITH vals (x) AS (
+			INSERT INTO t (i,a,b) VALUES (202,6,7) returning *
+		)
+		SELECT 
+			*
+		FROM vals;
+		`},
+				ExecTargets: []kr.ShardKey{
+					{
+						Name: "sh1",
+					},
+					{
+						Name: "sh3",
+					},
+				},
+			},
+		},
+
 		{
 			query: `
 		WITH vals (x) AS (
@@ -1437,6 +1558,19 @@ func TestCTE(t *testing.T) {
 			},
 		},
 		{
+			query:          `WITH vals (x) AS (INSERT INTO t_expr (id1, id2, val) VALUES (5, 'jidw', 6), (100, 'jidw', 6) RETURNING *) SELECT * FROM vals;`,
+			distributionID: expressionDistribution,
+			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true}},
+				SubPlan:  &plan.ModifyTable{},
+				OverwriteQuery: map[string]string{
+					"sh1": `WITH vals (x) AS (INSERT INTO t_expr (id1, id2, val) VALUES (100, 'jidw', 6) RETURNING *) SELECT * FROM vals;`,
+					"sh2": `WITH vals (x) AS (INSERT INTO t_expr (id1, id2, val) VALUES (5, 'jidw', 6) RETURNING *) SELECT * FROM vals;`,
+				},
+				ExecTargets: []kr.ShardKey{{Name: "sh1"}, {Name: "sh2"}},
+			},
+		},
+		{
 			query: `
 			WITH xxxx AS (
 				SELECT * from t where i = 1
@@ -1512,7 +1646,11 @@ func TestCTE(t *testing.T) {
 		assert.NoError(err, "query %s", tt.query)
 
 		dh := session.NewSimpleHandler(config.TargetSessionAttrsRW, false, "")
-		dh.SetDistribution(session.VirtualParamLevelTxBlock, distribution)
+		testDistribution := tt.distributionID
+		if testDistribution == "" {
+			testDistribution = distribution
+		}
+		dh.SetDistribution(session.VirtualParamLevelTxBlock, testDistribution)
 
 		stmt := parserRes[0]
 

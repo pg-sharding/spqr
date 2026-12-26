@@ -220,6 +220,15 @@ func (m *MultiShardServer) Send(msg pgproto3.FrontendMessage) error {
 	return nil
 }
 
+func shardError(msg *pgproto3.ErrorResponse) *spqrerror.SpqrError {
+	return spqrerror.New(msg.Code, msg.Message).
+		Pos(msg.Position).
+		Query(msg.InternalQuery).
+		Detail(msg.Detail).
+		Hint(msg.Hint).
+		Context(msg.Where)
+}
+
 func (m *MultiShardServer) PrefetchUntilCommandComplete(shkey kr.ShardKey) error {
 	anyShard := false
 	for _, shard := range m.activeShards {
@@ -231,6 +240,9 @@ func (m *MultiShardServer) PrefetchUntilCommandComplete(shkey kr.ShardKey) error
 			if err != nil {
 				return err
 			}
+			if resp, ok := msg.(*pgproto3.ErrorResponse); ok {
+				return shardError(resp)
+			}
 
 			cpQ, err := xproto.CopyBackendMsg(msg)
 			if err != nil {
@@ -241,7 +253,7 @@ func (m *MultiShardServer) PrefetchUntilCommandComplete(shkey kr.ShardKey) error
 				cpQ)
 
 			switch msg.(type) {
-			case *pgproto3.CommandComplete:
+			case *pgproto3.PortalSuspended, *pgproto3.CommandComplete:
 				return nil
 			default:
 				// ok
@@ -256,6 +268,8 @@ func (m *MultiShardServer) PrefetchUntilCommandComplete(shkey kr.ShardKey) error
 
 func (m *MultiShardServer) PrefetchResult(shkey kr.ShardKey, syncCnt uint) error {
 	anyShard := false
+	wasErr := false
+	var shardErr *pgproto3.ErrorResponse
 	for _, shard := range m.activeShards {
 		if shard.SHKey().Name != shkey.Name {
 			continue
@@ -265,9 +279,12 @@ func (m *MultiShardServer) PrefetchResult(shkey kr.ShardKey, syncCnt uint) error
 			if err != nil {
 				return err
 			}
-			switch msg.(type) {
+			switch v := msg.(type) {
 			case *pgproto3.ReadyForQuery:
+				wasErr = wasErr || txstatus.TXStatus(v.TxStatus) == txstatus.TXERR
 				syncCnt--
+			case *pgproto3.ErrorResponse:
+				shardErr = v
 			default:
 				// ok
 			}
@@ -281,6 +298,12 @@ func (m *MultiShardServer) PrefetchResult(shkey kr.ShardKey, syncCnt uint) error
 				cpQ)
 
 			if syncCnt == 0 {
+				if wasErr {
+					if shardErr == nil {
+						return spqrerror.New(spqrerror.SPQR_UNEXPECTED, "cross shard linearizable deploy failed")
+					}
+					return shardError(shardErr)
+				}
 				return nil
 			}
 		}

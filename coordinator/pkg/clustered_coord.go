@@ -6,13 +6,16 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"math/big"
 	"net"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,7 +74,7 @@ type grpcConnMgr struct {
 
 // LastReloadTime implements [connmgr.ConnectionMgr].
 func (ci grpcConnMgr) LastReloadTime() time.Time {
-	return time.Now()
+	return *ci.lastReload.Load()
 }
 
 // StartTime implements [connmgr.ConnectionMgr].
@@ -345,8 +348,9 @@ const defaultLockCoordinatorTimeout = time.Second
  */
 type ClusteredCoordinator struct {
 	coord.Coordinator
-	rmgr         rulemgr.RulesMgr
-	tlsconfig    *tls.Config
+	rmgr         atomic.Pointer[rulemgr.RulesMgr]
+	tlsconfig    atomic.Pointer[tls.Config]
+	lastReload   atomic.Pointer[time.Time]
 	db           qdb.XQDB
 	cache        *cache.SchemaCache
 	acquiredLock bool
@@ -569,7 +573,7 @@ func (qc *ClusteredCoordinator) watchRouters(ctx context.Context) {
 }
 
 func (qc *ClusteredCoordinator) Snapshot() meta.EntityMgr {
-	coord, _ := NewClusteredCoordinator(qc.tlsconfig, qc.db, qc.maxTxnBatch)
+	coord, _ := NewClusteredCoordinator(qc.tlsconfig.Load(), qc.db, qc.maxTxnBatch)
 	return coord
 }
 
@@ -578,18 +582,41 @@ func NewClusteredCoordinator(tlsconfig *tls.Config, db qdb.XQDB, maxTxnBatch uin
 		return nil, fmt.Errorf("init router gRPC client TLS: %w", err)
 	}
 
-	return &ClusteredCoordinator{
+	qc := &ClusteredCoordinator{
 		Coordinator:         coord.NewCoordinator(db, nil, maxTxnBatch),
 		db:                  db,
-		tlsconfig:           tlsconfig,
-		rmgr:                rulemgr.NewMgr(config.CoordinatorConfig().FrontendRules, []*config.BackendRule{}),
 		acquiredLock:        false,
 		bounds:              sync.Map{},
 		index:               sync.Map{},
 		routerConnCache:     sync.Map{},
 		dataTransferWorkers: sync.Map{},
 		maxTxnBatch:         maxTxnBatch,
-	}, nil
+	}
+	rmgr := rulemgr.NewMgr(config.CoordinatorConfig().FrontendRules, []*config.BackendRule{})
+	qc.rmgr.Store(&rmgr)
+	qc.tlsconfig.Store(tlsconfig)
+	now := time.Now()
+	qc.lastReload.Store(&now)
+
+	return qc, nil
+}
+
+func (qc *ClusteredCoordinator) Reload() error {
+	cfg := config.CoordinatorConfig()
+
+	rmgr := rulemgr.NewMgr(cfg.FrontendRules, []*config.BackendRule{})
+	qc.rmgr.Store(&rmgr)
+
+	tlsconfig, err := cfg.FrontendTLS.Init(cfg.Host)
+	if err != nil {
+		return fmt.Errorf("init frontend TLS: %w", err)
+	}
+	qc.tlsconfig.Store(tlsconfig)
+
+	now := time.Now()
+	qc.lastReload.Store(&now)
+
+	return nil
 }
 
 // TODO : unit tests
@@ -858,12 +885,11 @@ func (qc *ClusteredCoordinator) traverseRouters(ctx context.Context, cb func(cc 
 	return nil
 }
 
-// TODO : unit tests
 func (qc *ClusteredCoordinator) AddRouter(ctx context.Context, router *topology.Router) error {
 	return qc.db.AddRouter(ctx, topology.RouterToDB(router))
 }
 
-func (qc *ClusteredCoordinator) CreateKeyRange(ctx context.Context, keyRange *kr.KeyRange) ([]qdb.QdbStatement, error) {
+func (qc *ClusteredCoordinator) CreateKeyRange(ctx context.Context, keyRange *kr.KeyRange) error {
 	// add key range to metadb
 	spqrlog.Zero.Debug().
 		Bytes("lower-bound", keyRange.Raw()[0]).
@@ -871,7 +897,31 @@ func (qc *ClusteredCoordinator) CreateKeyRange(ctx context.Context, keyRange *kr
 		Str("key-range-id", keyRange.ID).
 		Msg("add key range")
 
-	return qc.Coordinator.CreateKeyRange(ctx, keyRange)
+	created := *keyRange
+	if created.UpdatedAt == nil {
+		now := qdb.KeyRangeWriteTime(ctx)
+		created.UpdatedAt = &now
+	}
+	if created.CreatedAt == nil {
+		created.CreatedAt = created.UpdatedAt
+	}
+	if err := qc.Coordinator.CreateKeyRange(ctx, &created); err != nil {
+		return err
+	}
+
+	if config.CoordinatorConfig().UseSPQRGuard {
+		if err := coord.CreateKeyRangeMetaOnShard(ctx, keyRange.ShardID, keyRange.ID); err != nil {
+			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
+		}
+	}
+
+	return qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {
+		cl := proto.NewKeyRangeServiceClient(cc)
+		_, err := cl.CreateKeyRange(ctx, &proto.CreateKeyRangeRequest{
+			KeyRangeInfo: created.ToProto(),
+		})
+		return err
+	})
 }
 
 // TODO : unit tests
@@ -928,6 +978,16 @@ func (qc *ClusteredCoordinator) Split(ctx context.Context, req *kr.SplitKeyRange
 	// A retried split must use the original time even if the new range has since moved.
 	if newRange.CreatedAt != nil {
 		updatedAt = timestamppb.New(*newRange.CreatedAt)
+	}
+
+	if config.CoordinatorConfig().UseSPQRGuard {
+		sourceKeyRange, err := qc.GetKeyRange(ctx, req.SourceID)
+		if err != nil {
+			return err
+		}
+		if err := coord.CreateKeyRangeMetaOnShard(ctx, sourceKeyRange.ShardID, req.KeyRangeID); err != nil {
+			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
+		}
 	}
 
 	if err := qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {
@@ -1076,8 +1136,10 @@ func (qc *ClusteredCoordinator) Move(ctx context.Context, req *kr.MoveKeyRange, 
 			if err := coord.UpdateKeyRangeMeta(ctx,
 				[]*proto.MetaTransactionGossipCommand{
 					{DropKeyRange: &proto.DropKeyRangeGossip{Id: []string{req.KeyRangeID}}},
-					{CreateKeyRange: &proto.CreateKeyRangeGossip{KeyRangeInfo: &proto.KeyRangeInfo{Krid: req.KeyRangeID, ShardId: req.ShardID}}},
 				}); err != nil {
+				return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
+			}
+			if err := coord.CreateKeyRangeMetaOnShard(ctx, req.ShardID, req.KeyRangeID); err != nil {
 				return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
 			}
 		}
@@ -1453,7 +1515,7 @@ func (qc *ClusteredCoordinator) checkKeyRangeMove(ctx context.Context, req *kr.B
 		}
 	}
 
-	if err := datatransfers.SetupFDW(ctx, destConn, keyRange.ShardID, req.ShardID, schemas); err != nil {
+	if _, err := datatransfers.SetupFDW(ctx, destConn, keyRange.ShardID, req.ShardID, schemas, nil); err != nil {
 		spqrlog.Zero.Error().Str("shard-id", req.ShardID).Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "failed to setup move data FDW: %v", err).Detail("setup failed on destination shard")
 	}
@@ -2137,6 +2199,22 @@ func (qc *ClusteredCoordinator) executeMoveTaskGroup(ctx context.Context, taskGr
 		return err
 	}
 
+	taskGroupWatchCtx, taskGroupWatchCancel := context.WithCancel(ctx)
+	defer taskGroupWatchCancel()
+	go func() {
+		for {
+			if taskGroupWatchCtx.Err() != nil {
+				return
+			}
+			locked, err := qc.db.CheckTaskGroupLocked(taskGroupWatchCtx, taskGroup.ID)
+			if err == nil && !locked {
+				spqrlog.Zero.Info().Str("id", taskGroup.ID).Msg("task group lock lost, stopping")
+				_ = qc.StopMoveTaskGroup(taskGroupWatchCtx, taskGroup.ID, false)
+			}
+			time.Sleep(10 * time.Second)
+		}
+	}()
+
 	var delayedError error
 	for {
 		if taskGroup.CurrentTask == nil {
@@ -2502,8 +2580,271 @@ func (qc *ClusteredCoordinator) executeRedistributeTask(ctx context.Context, tas
 	}
 }
 
-func (qc *ClusteredCoordinator) RebalanceDistribution(_ context.Context, _ string, _ *kr.CustomDataTypeRange, _ []string) error {
-	return spqrerror.NewByCode(spqrerror.SPQR_NOT_IMPLEMENTED)
+type keyMove struct {
+	keyCount    *big.Int
+	SourceShard string
+	DestShard   string
+}
+
+func (qc *ClusteredCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
+	if !req.DryRun {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance distribution is supported in CHECK mode only")
+	}
+	if req.DataRange != nil {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "BETWEEN option is currently unsupported in rebalance")
+	}
+	allShards, err := qc.ListShards(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var shards []*topology.DataShard
+	if len(req.Shards) == 1 && req.Shards[0] == "*" {
+		shards = allShards
+	} else {
+		shards = make([]*topology.DataShard, 0, len(req.Shards))
+		shardIdSet := make(map[string]struct{})
+		for _, shardID := range req.Shards {
+			shardIdSet[shardID] = struct{}{}
+		}
+		for _, shard := range allShards {
+			if _, ok := shardIdSet[shard.ID]; ok {
+				shards = append(shards, shard)
+			}
+		}
+	}
+	if len(shards) == 0 {
+		return nil, spqrerror.New(spqrerror.SPQR_TRANSFER_ERROR, "cannot perform rebalance with no shards")
+	}
+	ds, err := qc.GetDistribution(ctx, req.DistributionID)
+	if err != nil {
+		return nil, err
+	}
+	if len(ds.ColTypes) != 1 {
+		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "rebalance only supported for single dimension distribution key")
+	}
+	totalKeyCount, err := qc.getTotalKeyCount(ds.ColTypes[0])
+	if err != nil {
+		return nil, err
+	}
+	targetKeyCount := totalKeyCount.Div(totalKeyCount, big.NewInt(int64(len(shards))))
+	moveOps := []kr.DataMoveUnit{}
+	keyRanges, err := qc.ListKeyRanges(ctx, ds.Id)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(keyRanges, func(l, r *kr.KeyRange) int {
+		if kr.CmpRangesLess(l.LowerBound, r.LowerBound, ds.ColTypes) {
+			return -1
+		}
+		return 1
+	})
+	shardCountMap := make(map[string]*big.Int)
+	for _, shard := range shards {
+		count, err := qc.getKeyCountOnShard(shard, ds, keyRanges)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get key count on shard \"%s\": %w", shard.ID, err)
+		}
+		shardCountMap[shard.ID] = count
+	}
+	moves, err := qc.getMoveMap(shardCountMap, targetKeyCount)
+	if err != nil {
+		return nil, err
+	}
+	for moveNum, move := range moves {
+		for i, keyRange := range keyRanges {
+			if move.keyCount.Cmp(big.NewInt(0)) == 0 {
+				break
+			}
+			if keyRange.ShardID != move.SourceShard {
+				continue
+			}
+			var upperBound kr.KeyRangeBound
+			lastKeyRange := i == len(keyRanges)-1
+			if !lastKeyRange {
+				upperBound = keyRanges[i+1].LowerBound
+			} else {
+				var err error
+				upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
+				if err != nil {
+					return nil, err
+				}
+			}
+			keyRangeCount, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound, lastKeyRange)
+			if err != nil {
+				return nil, err
+			}
+			if move.keyCount.Cmp(keyRangeCount) >= 0 {
+				// move the whole key range
+				ub := upperBound
+				if lastKeyRange {
+					ub = nil
+				}
+				moveOps = append(moveOps, kr.DataMoveUnit{
+					// TODO: mb add key range id?
+					LowerBound:       keyRange.LowerBound,
+					UpperBound:       ub,
+					SourceShard:      move.SourceShard,
+					DestinationShard: move.DestShard,
+				})
+				move.keyCount.Sub(move.keyCount, keyRangeCount)
+				keyRange.ShardID = move.DestShard
+				continue
+			}
+			splitBound, err := qc.getSplitBound(ds.ColTypes[0], upperBound, move.keyCount, lastKeyRange)
+			if err != nil {
+				return nil, fmt.Errorf("failed to calculate split bound: %w", err)
+			}
+			ub := upperBound
+			if lastKeyRange {
+				ub = nil
+			}
+			moveOps = append(moveOps, kr.DataMoveUnit{
+				LowerBound:       splitBound,
+				UpperBound:       ub,
+				SourceShard:      move.SourceShard,
+				DestinationShard: move.DestShard,
+			})
+			keyRanges = slices.Insert(keyRanges, i+1, &kr.KeyRange{ID: fmt.Sprintf("proposed_kr_move_%d", moveNum), ShardID: move.DestShard, LowerBound: splitBound, ColumnTypes: ds.ColTypes, Distribution: ds.Id})
+			break
+		}
+	}
+	return &kr.RebalanceDistributionReply{Moves: moveOps}, nil
+}
+
+func (qc *ClusteredCoordinator) getTotalKeyCount(colType string) (*big.Int, error) {
+	switch colType {
+	case qdb.ColumnTypeUUID:
+		val := big.NewInt(0)
+		val.SetBit(val, 128, 1)
+		return val, nil
+	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
+		val := big.NewInt(0).SetInt64(1 << 32)
+		return val, nil
+	default:
+		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
+	}
+}
+
+func (qc *ClusteredCoordinator) getTypeUpperBound(colType string) (kr.KeyRangeBound, error) {
+	switch colType {
+	case qdb.ColumnTypeUUID:
+		return kr.KeyRangeBound{"ffffffff-ffff-ffff-ffff-ffffffffffff"}, nil
+	case qdb.ColumnTypeUUIDHashed, qdb.ColumnTypeVarcharHashed:
+		return kr.KeyRangeBound{uint64(1<<32 - 1)}, nil
+	default:
+		return nil, fmt.Errorf("column type \"%s\" is unsupported in rebalance", colType)
+	}
+}
+
+func (qc *ClusteredCoordinator) getKeyRangeKeyCount(colType string, lowerBound, upperBound kr.KeyRangeBound, inclusiveUpperBound bool) (*big.Int, error) {
+	lVal, err := kr.KeyRangeBoundValue(colType, lowerBound)
+	if err != nil {
+		return nil, err
+	}
+	rVal, err := kr.KeyRangeBoundValue(colType, upperBound)
+	if err != nil {
+		return nil, err
+	}
+	if inclusiveUpperBound {
+		rVal.Add(rVal, big.NewInt(1))
+	}
+	return big.NewInt(0).Sub(rVal, lVal), nil
+}
+
+func (qc *ClusteredCoordinator) getKeyCountOnShard(shard *topology.DataShard, ds *distributions.Distribution, sortedKeyRanges []*kr.KeyRange) (*big.Int, error) {
+	total := big.NewInt(0)
+	for i, keyRange := range sortedKeyRanges {
+		if keyRange.ShardID != shard.ID {
+			continue
+		}
+		var upperBound kr.KeyRangeBound
+		if i < len(sortedKeyRanges)-1 {
+			upperBound = sortedKeyRanges[i+1].LowerBound
+		} else {
+			var err error
+			upperBound, err = qc.getTypeUpperBound(ds.ColTypes[0])
+			if err != nil {
+				return nil, err
+			}
+		}
+		count, err := qc.getKeyRangeKeyCount(ds.ColTypes[0], keyRange.LowerBound, upperBound, i == len(sortedKeyRanges)-1)
+		if err != nil {
+			return nil, err
+		}
+		total.Add(total, count)
+	}
+	return total, nil
+}
+
+func (qc *ClusteredCoordinator) getSplitBound(colType string, upperBound kr.KeyRangeBound, keyCount *big.Int, inclusive bool) (kr.KeyRangeBound, error) {
+	upperBoundVal, err := kr.KeyRangeBoundValue(colType, upperBound)
+	if err != nil {
+		return nil, err
+	}
+	if inclusive {
+		upperBoundVal.Add(upperBoundVal, big.NewInt(1))
+	}
+	splitBoundVal := big.NewInt(0).Sub(upperBoundVal, keyCount)
+	splitBound, err := kr.KeyRangeBoundFromValue(colType, splitBoundVal)
+	if err != nil {
+		return nil, err
+	}
+	return splitBound, nil
+}
+
+func (qc *ClusteredCoordinator) getMoveMap(shardKeyCount map[string]*big.Int, targetKeyCount *big.Int) ([]*keyMove, error) {
+	availableShards := map[string]struct{}{}
+	res := make([]*keyMove, 0)
+	shardIDs := slices.Sorted(maps.Keys(shardKeyCount))
+
+	const thresholdRelative = 0.1 // TODO: move to dedicated place + add adjustments
+	a := big.NewFloat(thresholdRelative + 1)
+	a.Mul(a, big.NewFloat(0).SetInt(targetKeyCount))
+	thresholdAbsInt, _ := a.Int(nil)
+
+	for id, count := range shardKeyCount {
+		if count.Cmp(targetKeyCount) < 0 {
+			availableShards[id] = struct{}{}
+		}
+	}
+
+	for _, id := range shardIDs {
+		if _, ok := availableShards[id]; ok {
+			continue
+		}
+		count, ok := shardKeyCount[id]
+		if !ok {
+			return nil, fmt.Errorf("shard \"%s\" not found in shardKeyCount", id)
+		}
+		for count.Cmp(thresholdAbsInt) > 0 {
+			keysToTransfer := big.NewInt(0).Sub(count, targetKeyCount)
+			for _, availableShardID := range shardIDs {
+				if _, ok := availableShards[availableShardID]; !ok {
+					continue
+				}
+				if count.Cmp(targetKeyCount) <= 0 {
+					break
+				}
+				availableShardCount := shardKeyCount[availableShardID]
+				availableSpace := big.NewInt(0).Sub(targetKeyCount, availableShardCount)
+				if keysToTransfer.Cmp(availableSpace) >= 0 {
+					res = append(res, &keyMove{SourceShard: id, DestShard: availableShardID, keyCount: availableSpace})
+					keysToTransfer.Sub(keysToTransfer, availableSpace)
+					count.Sub(count, availableSpace)
+					shardKeyCount[id] = count
+					shardKeyCount[availableShardID] = targetKeyCount
+					delete(availableShards, availableShardID)
+				} else {
+					res = append(res, &keyMove{SourceShard: id, DestShard: availableShardID, keyCount: keysToTransfer})
+					count.Sub(count, keysToTransfer)
+					shardKeyCount[id] = count
+					shardKeyCount[availableShardID] = availableShardCount.Add(availableShardCount, keysToTransfer)
+					break
+				}
+			}
+		}
+	}
+	return res, nil
 }
 
 // TODO : unit tests
@@ -2809,7 +3150,7 @@ func (qc *ClusteredCoordinator) RegisterRouter(ctx context.Context, r *topology.
 func (qc *ClusteredCoordinator) PrepareClient(nconn net.Conn, pt port.RouterPortType) (rclient.RouterClient, error) {
 	cl := rclient.NewPsqlClient(nconn, pt, false, "")
 
-	tlsconfig := qc.tlsconfig
+	tlsconfig := qc.tlsconfig.Load()
 	if pt == port.UnixSocketPortType {
 		tlsconfig = nil
 	}
@@ -2836,7 +3177,7 @@ func (qc *ClusteredCoordinator) PrepareClient(nconn net.Conn, pt port.RouterPort
 
 	// match client to frontend rule
 	key := *route.NewRouteKey(cl.Usr(), cl.DB())
-	frRule, err := qc.rmgr.MatchKeyFrontend(key)
+	frRule, err := (*qc.rmgr.Load()).MatchKeyFrontend(key)
 	if err != nil {
 		for _, msg := range []pgproto3.BackendMessage{
 			&pgproto3.ErrorResponse{
@@ -3181,8 +3522,25 @@ func (qc *ClusteredCoordinator) DropReferenceRelation(ctx context.Context, relat
 
 // CreateDistribution creates distribution in QDB.
 // Sending data to routers is done through ExecNoTran or CommTran.
-func (qc *ClusteredCoordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) ([]qdb.QdbStatement, error) {
-	return qc.Coordinator.CreateDistribution(ctx, ds)
+func (qc *ClusteredCoordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) error {
+	if err := qc.Coordinator.CreateDistribution(ctx, ds); err != nil {
+		return err
+	}
+
+	return qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {
+		cl := proto.NewDistributionServiceClient(cc)
+		resp, err := cl.CreateDistribution(ctx, &proto.CreateDistributionRequest{
+			Distributions: []*proto.Distribution{distributions.DistributionToProto(ds)},
+		})
+		if err != nil {
+			return err
+		}
+
+		spqrlog.Zero.Debug().
+			Interface("response", resp).
+			Msg("create distribution response")
+		return nil
+	})
 }
 
 // DropDistribution deletes distribution from QDB

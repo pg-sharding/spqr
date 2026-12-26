@@ -232,7 +232,7 @@ Feature: Coordinator test
     """
     Then SQL error on host "coordinator" should match regexp
     """
-    key range krid1 already present in qdb
+    key range \\"krid1\\" already exists
     """
 
   Scenario: Lock/Unlock key range works
@@ -395,7 +395,6 @@ Feature: Coordinator test
   Scenario: Unite in reverse order works
     When I run SQL on host "coordinator"
     """
-    DROP KEY RANGE krid3;
     CREATE KEY RANGE krid3 FROM 31 ROUTE TO sh1 FOR DISTRIBUTION ds1;
     UNITE KEY RANGE krid3 WITH krid1
     """

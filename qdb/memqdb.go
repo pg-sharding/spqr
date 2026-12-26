@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +30,8 @@ const (
 	MapKrVersions           = "KrVersions"
 	MapSequences            = "Sequences"
 	MapSequenceToValues     = "SequenceToValues"
+	MapReferenceRelations   = "ReferenceRelations"
+	MapColumnSequence       = "ColumnSequence"
 )
 
 type MemQDBState struct {
@@ -74,14 +76,14 @@ type MemQDB struct {
 
 	backupPath        string
 	activeTransaction uuid.UUID
-	/* caches */
+	extensions        map[string]memqdbExtension
 }
 
 var _ XQDB = &MemQDB{}
 var _ DCStateKeeper = &MemQDB{}
 
 func NewMemQDB(backupPath string) (*MemQDB, error) {
-	return &MemQDB{
+	q := &MemQDB{
 		State: &MemQDBState{
 			Freq:                        map[string]bool{},
 			Krs:                         map[string]*internalKeyRange{},
@@ -111,7 +113,9 @@ func NewMemQDB(backupPath string) (*MemQDB, error) {
 		},
 
 		backupPath: backupPath,
-	}, nil
+	}
+	q.extensions = q.memqdbExtensions()
+	return q, nil
 }
 
 type memQDBStateTxDataOnly struct {
@@ -261,28 +265,6 @@ func (q *MemQDB) Snapshot() XQDB {
 }
 
 // ==============================================================================
-//                               MISC
-// ==============================================================================
-
-func (q *MemQDB) dropKeyRangeCommands(krId string) []Command {
-	return []Command{
-		NewDeleteCommand(q.State.Krs, krId),
-		NewDeleteCommand(q.State.Freq, krId),
-		NewDeleteCommand(q.State.Locks, krId),
-		NewDeleteCommand(q.State.KrVersions, krId),
-	}
-}
-
-func (q *MemQDB) createKeyRangeCommands(keyRange *KeyRange) []Command {
-	return []Command{
-		NewUpdateCommand(q.State.Krs, keyRange.KeyRangeID, keyRangeToInternal(keyRange)),
-		NewUpdateCommand(q.State.Locks, keyRange.KeyRangeID, &sync.RWMutex{}),
-		NewUpdateCommand(q.State.Freq, keyRange.KeyRangeID, keyRange.Locked),
-		NewUpdateCommand(q.State.KrVersions, keyRange.KeyRangeID, 1),
-	}
-}
-
-// ==============================================================================
 //                               KEY RANGE MOVES
 // ==============================================================================
 
@@ -311,67 +293,33 @@ func (q *MemQDB) DeleteKeyRangeMove(_ context.Context, _ string, _ bool) error {
 // ==============================================================================
 
 func (q *MemQDB) createKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
-	commands := make([]QdbStatement, 4)
-	if keyRangeJSON, err := json.Marshal(*keyRange); err != nil {
-		return nil, err
-	} else {
-		cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, string(keyRangeJSON), MapKrs)
-		if err != nil {
-			return nil, err
-		}
-		commands[0] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, strconv.FormatBool(keyRange.Locked), MapLocks); err != nil {
-			return nil, err
-		}
-		commands[1] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, strconv.FormatBool(keyRange.Locked), MapFreq); err != nil {
-			return nil, err
-		}
-		commands[2] = *cmd
-		if cmd, err = NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions); err != nil {
-			return nil, err
-		}
-		commands[3] = *cmd
+	commands := []QdbStatement{
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs).
+			WithCondition(ConditionKeyAbsent, keyRange.KeyRangeID, "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatementExt(CmdNoop, "", "", MapDistributions).
+			WithCondition(ConditionKeyPresent, keyRange.DistributionId, "", fmt.Sprintf("distribution \"%s\"", keyRange.DistributionId)),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapLocks),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Locked, MapFreq),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, 1, MapKrVersions),
 	}
 	return commands, nil
 }
 
 func (q *MemQDB) dropKeyRangeQdbStatements(keyRangeId string) ([]QdbStatement, error) {
-	commands := make([]QdbStatement, 3)
-
-	cmd, err := NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrs)
-	if err != nil {
-		return nil, err
+	commands := []QdbStatement{
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapKrs).
+			WithCondition(ConditionKeyPresent, keyRangeId, "", fmt.Sprintf("key range \"%s\"", keyRangeId)),
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapLocks),
+		NewQdbStatementExt(CmdDelete, keyRangeId, "", MapFreq),
 	}
-	commands[0] = *cmd
-	cmd, err = NewQdbStatementExt(CmdDelete, keyRangeId, "", MapLocks)
-	if err != nil {
-		return nil, err
-	}
-	commands[1] = *cmd
-	cmd, err = NewQdbStatementExt(CmdDelete, keyRangeId, "", MapFreq)
-	if err != nil {
-		return nil, err
-	}
-	commands[2] = *cmd
 	return commands, nil
 }
 
 func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement, error) {
-	commands := make([]QdbStatement, 2)
-	if keyRangeJSON, err := json.Marshal(*keyRange); err != nil {
-		return nil, err
-	} else {
-		if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, string(keyRangeJSON), MapKrs); err != nil {
-			return nil, err
-		} else {
-			commands[0] = *cmd
-		}
-		if cmd, err := NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Version+1, MapKrVersions); err != nil {
-			return nil, err
-		} else {
-			commands[1] = *cmd
-		}
+	commands := []QdbStatement{
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRangeToInternal(keyRange), MapKrs).
+			WithCondition(ConditionKeyPresent, keyRange.KeyRangeID, "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatementExt(CmdPut, keyRange.KeyRangeID, keyRange.Version+1, MapKrVersions),
 	}
 	return commands, nil
 }
@@ -386,13 +334,11 @@ func (q *MemQDB) CreateKeyRange(ctx context.Context, keyRange *KeyRange) ([]QdbS
 func (q *MemQDB) RestoreKeyRange(keyRange *KeyRange) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
 
-	if len(keyRange.DistributionId) > 0 && keyRange.DistributionId != "default" {
-		if _, ok := q.State.Distributions[keyRange.DistributionId]; !ok {
-			return nil, spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, fmt.Sprintf("no such distribution %s", keyRange.DistributionId))
-		}
+	commands, err := q.createKeyRangeQdbStatements(keyRange)
+	if err != nil {
+		return nil, err
 	}
-
-	return q.createKeyRangeQdbStatements(keyRange)
+	return commands, nil
 }
 
 func (q *MemQDB) GetKeyRange(_ context.Context, id string) (*KeyRange, error) {
@@ -692,21 +638,30 @@ func (q *MemQDB) RenameKeyRange(ctx context.Context, krID, krIDNew string) error
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	kr, ok := q.State.Krs[krID]
-	if !ok {
-		return spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, fmt.Sprintf("key range '%s' not found", krID))
+	kr, err := q.getKeyrangeInternal(krID)
+	if err != nil {
+		return err
 	}
-	if _, ok = q.State.Krs[krIDNew]; ok {
-		return spqrerror.New(spqrerror.SPQR_KEYRANGE_ERROR, fmt.Sprintf("key range '%s' already exists", krIDNew))
+	kr.KeyRangeID = krIDNew
+	kr.Locked = false
+	stampKeyRangeUpdate(ctx, kr)
+
+	stmts, err := q.createKeyRangeQdbStatements(kr)
+	if err != nil {
+		return err
+	}
+	dropStmts, err := q.dropKeyRangeQdbStatements(krID)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, dropStmts...)
+
+	commands, conditions, err := q.packMemqdbCommands(stmts)
+	if err != nil {
+		return err
 	}
 
-	commands := make([]Command, 0)
-	commands = append(commands, q.dropKeyRangeCommands(krID)...)
-	renamed := keyRangeFromInternal(kr, false, 1)
-	renamed.KeyRangeID = krIDNew
-	stampKeyRangeUpdate(ctx, renamed)
-	commands = append(commands, q.createKeyRangeCommands(renamed)...)
-	return ExecuteCommands(q.DumpState, commands...)
+	return ExecuteCommandsWithConditions(q.DumpState, conditions, commands...)
 }
 
 // ==============================================================================
@@ -775,6 +730,14 @@ func (q *MemQDB) AddRouter(_ context.Context, r *Router) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	if _, ok := q.State.Routers[r.ID]; ok {
+		return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router id %s already exists", r.ID)
+	}
+	for _, router := range q.State.Routers {
+		if router.Address == r.Address {
+			return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router with address %s already exists", r.Address)
+		}
+	}
 	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Routers, r.ID, r))
 }
 
@@ -918,11 +881,11 @@ func (q *MemQDB) DropShard(_ context.Context, id string) error {
 // ==============================================================================
 
 // CreateReferenceRelation implements XQDB.
-func (q *MemQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.State.ReferenceRelations[r.TableName] = r
-	return nil
+func (q *MemQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) ([]QdbStatement, error) {
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, r.TableName, r, MapReferenceRelations).
+			WithCondition(ConditionKeyAbsent, r.TableName, "", fmt.Sprintf("reference relation \"%s\"", r.TableName)),
+	}, nil
 }
 
 // GetReferenceRelation implements XQDB.
@@ -955,16 +918,14 @@ func (q *MemQDB) AlterReferenceRelationStorage(_ context.Context, relationFQN *r
 }
 
 // DropReferenceRelation implements XQDB.
-func (q *MemQDB) DropReferenceRelation(_ context.Context, relationFQN *rfqn.RelationFQN) error {
+func (q *MemQDB) DropReferenceRelation(_ context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("rfqn", relationFQN.String()).Msg("memqdb: drop reference table")
+
 	tableName := relationFQN.RelationName
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if _, ok := q.State.ReferenceRelations[tableName]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "reference relation \"%s\" not found", tableName)
-	}
-	delete(q.State.ReferenceRelations, tableName)
-	return nil
+	return []QdbStatement{
+		NewQdbStatementExt(CmdDelete, tableName, "", MapReferenceRelations).
+			WithCondition(ConditionKeyPresent, tableName, "", fmt.Sprintf("reference relation \"%s\"", tableName)),
+	}, nil
 }
 
 // ListReferenceRelations implements XQDB.
@@ -990,25 +951,14 @@ func (q *MemQDB) CreateDistribution(_ context.Context, distribution *Distributio
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	commands := make([]QdbStatement, 0, len(distribution.Relations)+1)
+	commands = append(commands,
+		NewQdbStatementExt(CmdPut, distribution.ID, distribution, MapDistributions).
+			WithCondition(ConditionKeyAbsent, distribution.ID, "", fmt.Sprintf("distribution \"%s\"", distribution.ID)),
+	)
 	for _, r := range distribution.Relations {
-		q.State.RelationDistribution[r.Name] = distribution.ID
-		if cmd, err := NewQdbStatementExt(CmdPut, r.Name, distribution.ID, MapRelationDistribution); err != nil {
-			return nil, err
-		} else {
-			commands = append(commands, *cmd)
-		}
+		commands = append(commands, NewQdbStatementExt(CmdPut, r.Name, distribution.ID, MapRelationDistribution))
 	}
-
-	if distributionJSON, err := json.Marshal(*distribution); err != nil {
-		return nil, err
-	} else {
-		if cmd, err := NewQdbStatementExt(CmdPut, distribution.ID, string(distributionJSON), MapDistributions); err != nil {
-			return nil, err
-		} else {
-			commands = append(commands, *cmd)
-			return commands, nil
-		}
-	}
+	return commands, nil
 }
 
 // TODO : unit tests
@@ -1029,24 +979,24 @@ func (q *MemQDB) ListDistributions(_ context.Context) ([]*Distribution, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) DropDistribution(_ context.Context, id string) error {
+func (q *MemQDB) DropDistribution(_ context.Context, id string) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: delete distribution")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	if _, ok := q.State.Distributions[id]; !ok {
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
-	}
-
+	statements := make([]QdbStatement, 0)
 	for t, ds := range q.State.RelationDistribution {
 		if ds == id {
-			if err := ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.RelationDistribution, t)); err != nil {
-				return err
-			}
+			statements = append(statements,
+				NewQdbStatementExt(CmdDelete, t, "", MapRelationDistribution),
+			)
 		}
 	}
-
-	return ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.Distributions, id))
+	statements = append(statements,
+		NewQdbStatementExt(CmdDelete, id, "", MapDistributions).
+			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
+	)
+	return statements, nil
 }
 
 // TODO : unit tests
@@ -1108,55 +1058,63 @@ func (q *MemQDB) AlterDistributionAttach(_ context.Context, id string, rels []*D
 }
 
 // TODO: unit tests
-func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error {
+func (q *MemQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: detach table from distribution")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
 	ds, ok := q.State.Distributions[id]
 	if !ok {
-		return spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "distribution \"%s\" not found", id)
+		return nil, spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "distribution \"%s\" not found", id)
+	}
+	newDs := *ds
+	newDs.Relations = maps.Clone(ds.Relations)
+	newDs.Version++
+
+	stmts, err := q.AlterSequenceDetachRelation(ctx, relationFQN)
+	if err != nil {
+		return nil, err
 	}
 
-	ds.Version++
-
-	if err := q.AlterSequenceDetachRelation(ctx, relationFQN); err != nil {
-		return err
-	}
-
-	delete(ds.Relations, relationFQN.RelationName)
-	if err := ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Distributions, id, ds)); err != nil {
-		return err
-	}
-
-	err := ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.RelationDistribution, relationFQN.RelationName))
-	return err
+	delete(newDs.Relations, relationFQN.RelationName)
+	stmts = append(stmts,
+		NewQdbStatementExt(CmdPut, id, &newDs, MapDistributions).
+			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
+	)
+	stmts = append(stmts, NewQdbStatementExt(CmdDelete, relationFQN.RelationName, "", MapRelationDistribution))
+	return stmts, nil
 }
 
 // TODO : unit tests
-func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *DistributedRelation) error {
+func (q *MemQDB) AlterDistributedRelation(_ context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Str("distribution", id).Msg("memqdb: alter distributed relation")
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
 	ds, ok := q.State.Distributions[id]
 	if !ok {
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
+		return nil, spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution")
 	}
-	ds.Version++
 	if dsID, ok := q.State.RelationDistribution[rel.Name]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else if dsID != id {
-		return spqrerror.Newf(
+		return nil, spqrerror.Newf(
 			spqrerror.SPQR_INVALID_REQUEST,
 			"relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"",
 			rel.QualifiedName().String(), dsID, id)
 	}
 
+	newDs := *ds
+	newDs.Version++
+	newDs.Relations = maps.Clone(ds.Relations)
 	rel.Version = ds.Relations[rel.Name].Version + 1
-	ds.Relations[rel.Name] = rel
+	newDs.Relations[rel.Name] = rel
 
-	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.Distributions, id, ds), NewUpdateCommand(q.State.RelationDistribution, rel.Name, id))
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, id, &newDs, MapDistributions).
+			WithCondition(ConditionKeyPresent, id, "", fmt.Sprintf("distribution \"%s\"", id)),
+		NewQdbStatementExt(CmdPut, rel.Name, id, MapRelationDistribution),
+	}, nil
 }
 
 // TODO : unit tests
@@ -1313,6 +1271,9 @@ func (q *MemQDB) CreateUniqueIndex(_ context.Context, idx *UniqueIndex) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	if _, ok := q.State.UniqueIndexes[idx.ID]; ok {
+		return fmt.Errorf("unique index with ID %q already exists", idx.ID)
+	}
 	ds, ok := q.State.Distributions[idx.DistributionId]
 	if !ok {
 		return fmt.Errorf("cannot create unique index: distribution \"%s\" not found", idx.DistributionId)
@@ -1709,15 +1670,11 @@ func (q *MemQDB) GetAllTaskGroupStatuses(_ context.Context) (map[string]*TaskGro
 // ==============================================================================
 
 func (q *MemQDB) createSequenceQdbStatements(seqName string, initialValue int64) ([]QdbStatement, error) {
-	cmd1, err := NewQdbStatementExt(CmdPut, seqName, true, MapSequences)
-	if err != nil {
-		return nil, err
-	}
-	cmd2, err := NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues)
-	if err != nil {
-		return nil, err
-	}
-	return []QdbStatement{*cmd1, *cmd2}, nil
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, seqName, true, MapSequences).
+			WithCondition(ConditionKeyAbsent, seqName, true, fmt.Sprintf("sequence \"%s\"", seqName)),
+		NewQdbStatementExt(CmdPut, seqName, initialValue, MapSequenceToValues),
+	}, nil
 }
 
 func (q *MemQDB) CreateSequence(_ context.Context, seqName string, initialValue int64) ([]QdbStatement, error) {
@@ -1733,36 +1690,34 @@ func (q *MemQDB) CheckSequence(_ context.Context, seqName string) (bool, error) 
 	return ok, nil
 }
 
-func (q *MemQDB) AlterSequenceAttach(_ context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
+func (q *MemQDB) AlterSequenceAttach(_ context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().
 		Str("sequence", seqName).
 		Str("relation", relationFQN.RelationName).
 		Str("column", colName).Msg("memqdb: alter sequence attach")
 
-	if _, ok := q.State.Sequences[seqName]; !ok {
-		return fmt.Errorf("sequence %s does not exist", seqName)
-	}
-
 	key := fmt.Sprintf("%s_%s", relationFQN, colName)
-	q.State.ColumnSequence[key] = seqName
-	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.ColumnSequence, key, seqName))
+	return []QdbStatement{
+		NewQdbStatementExt(CmdPut, key, seqName, MapColumnSequence),
+		NewQdbStatementExt(CmdNoop, "", "", MapSequences).
+			WithCondition(ConditionKeyPresent, seqName, "", fmt.Sprintf("sequence \"%s\"", seqName)),
+	}, nil
 }
 
-func (q *MemQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) error {
+func (q *MemQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().
 		Str("relation", relationFQN.RelationName).
 		Msg("memqdb: detach relation from sequence")
 
+	stmts := make([]QdbStatement, 0)
 	for col := range q.State.ColumnSequence {
 		rel := strings.Split(col, "_")[0]
 		if rel == relationFQN.RelationName {
-			if err := ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.ColumnSequence, col)); err != nil {
-				return err
-			}
+			stmts = append(stmts, NewQdbStatementExt(CmdDelete, col, "", MapColumnSequence))
 		}
 	}
 
-	return nil
+	return stmts, nil
 }
 
 func (q *MemQDB) GetSequenceRelations(_ context.Context, seqName string) ([]*rfqn.RelationFQN, error) {
@@ -1855,185 +1810,148 @@ func (q *MemQDB) CurrVal(_ context.Context, seqName string) (int64, error) {
 	return next, nil
 }
 
-func (q *MemQDB) toRelationDistributionOperation(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.RelationDistribution, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(string)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for CMD_PUT, string is expected", stmt.Value)
-		}
-		return NewUpdateCommand(q.State.RelationDistribution, stmt.Key, val), nil
-	default:
-		return nil, fmt.Errorf("unsupported memqdb cmd %d (relation distribution)", stmt.CmdType)
-	}
+type memqdbExtension interface {
+	lookup(key string) (any, bool)
+	delete(key string) Command
+	put(key string, value any) (Command, error)
 }
-func (q *MemQDB) toDistributions(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Distributions, stmt.Key), nil
-	case CmdPut:
-		var distr Distribution
-		val, ok := stmt.Value.(string)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for CMD_PUT, string is expected", stmt.Value)
-		}
-		if err := json.Unmarshal([]byte(val), &distr); err != nil {
-			return nil, err
-		} else {
-			return NewUpdateCommand(q.State.Distributions, stmt.Key, &distr), nil
-		}
-	default:
-		return nil, fmt.Errorf("unsupported memqdb cmd %d (distributions)", stmt.CmdType)
+
+type memMap[T any] struct {
+	m      func() map[string]T
+	decode func(any) (T, error)
+}
+
+func typedMap[T any](m func() map[string]T, decode func(any) (T, error)) memqdbExtension {
+	return memMap[T]{m: m, decode: decode}
+}
+
+func (e memMap[T]) lookup(key string) (any, bool) {
+	value, ok := e.m()[key]
+	return value, ok
+}
+
+func (e memMap[T]) delete(key string) Command {
+	return NewDeleteCommand(e.m(), key)
+}
+
+func (e memMap[T]) put(key string, value any) (Command, error) {
+	v, err := e.decode(value)
+	if err != nil {
+		return nil, err
+	}
+	return NewUpdateCommand(e.m(), key, v), nil
+}
+
+func passValue[T any](value any) (T, error) {
+	v, ok := value.(T)
+	if !ok {
+		var zero T
+		return zero, fmt.Errorf("incorrect value type %T for CMD_PUT", value)
+	}
+	return v, nil
+}
+
+func lockFromBool(value any) (*sync.RWMutex, error) {
+	b, err := passValue[bool](value)
+	if err != nil {
+		return nil, err
+	}
+	lock := &sync.RWMutex{}
+	if b && !lock.TryLock() {
+		return nil, fmt.Errorf("can't set lock memDB cmd")
+	}
+	return lock, nil
+}
+
+func (q *MemQDB) memqdbExtensions() map[string]memqdbExtension {
+	return map[string]memqdbExtension{
+		MapRelationDistribution: typedMap(func() map[string]string { return q.State.RelationDistribution }, passValue[string]),
+		MapDistributions:        typedMap(func() map[string]*Distribution { return q.State.Distributions }, passValue[*Distribution]),
+		MapKrs:                  typedMap(func() map[string]*internalKeyRange { return q.State.Krs }, passValue[*internalKeyRange]),
+		MapFreq:                 typedMap(func() map[string]bool { return q.State.Freq }, passValue[bool]),
+		MapLocks:                typedMap(func() map[string]*sync.RWMutex { return q.State.Locks }, lockFromBool),
+		MapKrVersions:           typedMap(func() map[string]int { return q.State.KrVersions }, passValue[int]),
+		MapSequences:            typedMap(func() map[string]bool { return q.State.Sequences }, passValue[bool]),
+		MapSequenceToValues:     typedMap(func() map[string]int64 { return q.State.SequenceToValues }, passValue[int64]),
+		MapColumnSequence:       typedMap(func() map[string]string { return q.State.ColumnSequence }, passValue[string]),
+		MapReferenceRelations:   typedMap(func() map[string]*ReferenceRelation { return q.State.ReferenceRelations }, passValue[*ReferenceRelation]),
 	}
 }
 
-func (q *MemQDB) toKeyRange(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Krs, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(string)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for CMD_PUT, string is expected", stmt.Value)
-		}
-		var kr KeyRange
-		if err := json.Unmarshal([]byte(val), &kr); err != nil {
-			return nil, err
-		}
-		return NewUpdateCommand(q.State.Krs, stmt.Key, keyRangeToInternal(&kr)), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (key range)", stmt.CmdType)
-	}
-}
+type memqdbCondition func() error
 
-func (q *MemQDB) toFreq(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Freq, stmt.Key), nil
-	case CmdPut:
-		valFreq := true
-		if stmt.Value == "false" {
-			valFreq = false
-		}
-		return NewUpdateCommand(q.State.Freq, stmt.Key, valFreq), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (freq)", stmt.CmdType)
+func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, []memqdbCondition, error) {
+	operations, err := normalizeStatements(operations)
+	if err != nil {
+		return nil, nil, err
 	}
-}
 
-func (q *MemQDB) toLock(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Locks, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(string)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for CMD_PUT, string is expected", stmt.Value)
-		}
-		lock := &sync.RWMutex{}
-		isLocked, err := strconv.ParseBool(val)
-		if err != nil {
-			return nil, err
-		}
-		if isLocked {
-			if !lock.TryLock() {
-				return nil, fmt.Errorf("can't set lock memDB cmd %d", stmt.CmdType)
-			}
-		}
-		return NewUpdateCommand(q.State.Locks, stmt.Key, lock), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (lock)", stmt.CmdType)
-	}
-}
-
-func (q *MemQDB) toKrVersion(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.KrVersions, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(int)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for MapKrVersions, int is expected", stmt.Value)
-		}
-		return NewUpdateCommand(q.State.KrVersions, stmt.Key, val), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (lock)", stmt.CmdType)
-	}
-}
-
-func (q *MemQDB) toSequences(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.Sequences, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(bool)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for MapSequences, bool is expected", stmt.Value)
-		}
-		return NewUpdateCommand(q.State.Sequences, stmt.Key, val), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (Sequences)", stmt.CmdType)
-	}
-}
-
-func (q *MemQDB) toSequenceToValues(stmt QdbStatement) (Command, error) {
-	switch stmt.CmdType {
-	case CmdDelete:
-		return NewDeleteCommand(q.State.SequenceToValues, stmt.Key), nil
-	case CmdPut:
-		val, ok := stmt.Value.(int64)
-		if !ok {
-			return nil, fmt.Errorf("incorrect value type %T for MapSequenceToValues, int64 is expected", stmt.Value)
-		}
-		return NewUpdateCommand(q.State.SequenceToValues, stmt.Key, val), nil
-	default:
-		return nil, fmt.Errorf("unsupported memDB cmd %d (SequenceToValues)", stmt.CmdType)
-	}
-}
-
-func (q *MemQDB) packMemqdbCommands(operations []QdbStatement) ([]Command, error) {
+	extensions := q.extensions
 	memOperations := make([]Command, 0, len(operations))
+	var conditions []memqdbCondition
 	for _, stmt := range operations {
-		var converterToCmd func(QdbStatement) (Command, error)
-		switch stmt.Extension {
-		case MapRelationDistribution:
-			converterToCmd = q.toRelationDistributionOperation
-		case MapDistributions:
-			converterToCmd = q.toDistributions
-		case MapKrs:
-			converterToCmd = q.toKeyRange
-		case MapFreq:
-			converterToCmd = q.toFreq
-		case MapLocks:
-			converterToCmd = q.toLock
-		case MapKrVersions:
-			converterToCmd = q.toKrVersion
-		case MapSequences:
-			converterToCmd = q.toSequences
-		case MapSequenceToValues:
-			converterToCmd = q.toSequenceToValues
-		default:
-			return nil, fmt.Errorf("not implemented for transaction memqdb part %s", stmt.Extension)
+		ext, ok := extensions[stmt.Extension]
+		if !ok {
+			return nil, nil, fmt.Errorf("not implemented for transaction memqdb part %s", stmt.Extension)
 		}
-		operation, err := converterToCmd(stmt)
+		cmd, err := qdbCmdToMem(stmt.Cmd, ext)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		memOperations = append(memOperations, operation)
+		for _, cond := range stmt.Conditions {
+			check, err := checkMemqdbCondition(cond, ext)
+			if err != nil {
+				return nil, nil, err
+			}
+			conditions = append(conditions, check)
+		}
+		memOperations = append(memOperations, cmd)
 	}
-	return memOperations, nil
+	return memOperations, conditions, nil
+}
+
+func qdbCmdToMem(cmd QdbCmd, ext memqdbExtension) (Command, error) {
+	switch cmd.Type {
+	case CmdDelete:
+		return ext.delete(cmd.Key), nil
+	case CmdPut:
+		return ext.put(cmd.Key, cmd.Value)
+	case CmdNoop:
+		return NewCustomCommand(func() error { return nil }, func() error { return nil }), nil
+	default:
+		return nil, fmt.Errorf("unsupported memqdb cmd %d", cmd.Type)
+	}
+}
+
+func checkMemqdbCondition(cond QdbCondition, ext memqdbExtension) (memqdbCondition, error) {
+	switch cond.Type {
+	case ConditionKeyAbsent:
+		return func() error {
+			if _, exists := ext.lookup(cond.Key); exists {
+				return cond.failureError()
+			}
+			return nil
+		}, nil
+	case ConditionKeyPresent:
+		return func() error {
+			if _, exists := ext.lookup(cond.Key); !exists {
+				return cond.failureError()
+			}
+			return nil
+		}, nil
+	default:
+		return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d", cond.Type)
+	}
 }
 
 func (q *MemQDB) ExecNoTransaction(_ context.Context, operations []QdbStatement) error {
 	spqrlog.Zero.Debug().Msg("memqdb: exec chunk commands without transaction")
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if memOperations, err := q.packMemqdbCommands(operations); err != nil {
+	if memOperations, conditions, err := q.packMemqdbCommands(operations); err != nil {
 		return err
 	} else {
-		return ExecuteCommands(q.DumpState, memOperations...)
+		return ExecuteCommandsWithConditions(q.DumpState, conditions, memOperations...)
 	}
 }
 
@@ -2051,11 +1969,11 @@ func (q *MemQDB) CommitTransaction(_ context.Context, transaction *QdbTransactio
 	if transaction.Id() != q.activeTransaction {
 		return fmt.Errorf("transaction '%s' can't be committed", transaction.Id())
 	}
-	if memOperations, err := q.packMemqdbCommands(transaction.commands); err != nil {
+	memOperations, conditions, err := q.packMemqdbCommands(transaction.commands)
+	if err != nil {
 		return err
-	} else {
-		return ExecuteCommands(q.DumpState, memOperations...)
 	}
+	return ExecuteCommandsWithConditions(q.DumpState, conditions, memOperations...)
 }
 
 func (q *MemQDB) BeginTransaction(_ context.Context, transaction *QdbTransaction) error {
@@ -2085,7 +2003,7 @@ func (q *MemQDB) ChangeTxStatus(_ context.Context, id string, state, _ TwoPhaseT
 	return ExecuteCommands(q.DumpState, NewUpdateCommand(q.State.TwoPhaseTx, id, info))
 }
 
-func (q *MemQDB) AcquireTxOwnership(_ context.Context, id string, create bool) (bool, error) {
+func (q *MemQDB) AcquireTxOwnership(_ context.Context, id string, create bool, _ bool) (bool, error) {
 	n := time.Now()
 
 	q.mu.Lock()
@@ -2227,20 +2145,31 @@ func (q *MemQDB) GetTxMetaStorage(_ context.Context) ([]string, error) {
 	return []string{"local"}, nil
 }
 
-func (q *MemQDB) RemoveTXData(_ context.Context, gid string) error {
+func (q *MemQDB) RemoveTXData(_ context.Context, gid string) (bool, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	delete(q.State.TwoPhaseTx, gid)
-	return ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.TwoPhaseTx, gid))
+	_, existed := q.State.TwoPhaseTx[gid]
+	if err := ExecuteCommands(q.DumpState, NewDeleteCommand(q.State.TwoPhaseTx, gid)); err != nil {
+		return false, err
+	}
+	return existed, nil
 }
 
-func (q *MemQDB) ClearTxStatuses(_ context.Context, crazyDrop bool, gids []string) error {
+func (q *MemQDB) ClearTxStatuses(_ context.Context, crazyDrop bool, gids []string) ([]string, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	var cleared []string
 	if crazyDrop && len(gids) == 0 {
-		return ExecuteCommands(q.DumpState, NewDropCommand(q.State.TwoPhaseTx))
+		cleared = make([]string, 0, len(q.State.TwoPhaseTx))
+		for gid := range q.State.TwoPhaseTx {
+			cleared = append(cleared, gid)
+		}
+		if err := ExecuteCommands(q.DumpState, NewDropCommand(q.State.TwoPhaseTx)); err != nil {
+			return nil, err
+		}
+		return cleared, nil
 	}
 
 	gidSet := make(map[string]struct{}, len(gids))
@@ -2252,14 +2181,17 @@ func (q *MemQDB) ClearTxStatuses(_ context.Context, crazyDrop bool, gids []strin
 	for txID, info := range q.State.TwoPhaseTx {
 		if _, ok := gidSet[txID]; len(gids) > 0 && !ok {
 			continue
-
 		}
 		if !crazyDrop && info.State != TwoPhaseP2 && info.State != TwoPhaseP2Rejected {
 			continue
 		}
 		commands = append(commands, NewDeleteCommand(q.State.TwoPhaseTx, txID))
+		cleared = append(cleared, txID)
 	}
-	return ExecuteCommands(q.DumpState, commands...)
+	if err := ExecuteCommands(q.DumpState, commands...); err != nil {
+		return nil, err
+	}
+	return cleared, nil
 }
 
 // ==============================================================================

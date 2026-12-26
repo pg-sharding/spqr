@@ -93,6 +93,7 @@ var reservedWords = map[string]int{
 	"wait":         WAIT,
 	"seconds":      SECONDS,
 	"panic":        PANIC,
+	"error":        ERROR,
 	"stale":        STALE,
 	"clients":      CLIENTS,
 	"unique":       UNIQUE,
@@ -127,4 +128,5 @@ var reservedWords = map[string]int{
 	"if":           IF,
 	"exists":       EXISTS,
 	"rebalance":    REBALANCE,
+	"usage":        USAGE,
 }

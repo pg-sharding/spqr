@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/pg-sharding/spqr/pkg/meta"
-	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
 	proto "github.com/pg-sharding/spqr/pkg/protos"
@@ -14,55 +13,6 @@ import (
 )
 
 // Here are methods for converting gossip commands into QDB commands.
-
-func createDistributionPrepare(ctx context.Context, mngr meta.EntityMgr, gossip *proto.CreateDistributionGossip) ([]qdb.QdbStatement, error) {
-	result := make([]qdb.QdbStatement, 0, len(gossip.GetDistributions()))
-	for _, ds := range gossip.GetDistributions() {
-		mds, err := distributions.DistributionFromProto(ds)
-		if err != nil {
-			return nil, err
-		}
-		qdbStatements, err := mngr.CreateDistribution(ctx, mds)
-		if err != nil {
-			return nil, err
-		}
-		if len(qdbStatements) == 0 {
-			return nil, fmt.Errorf("transaction chunk must have a qdb statement (createDistributionPrepare)")
-		}
-		result = append(result, qdbStatements...)
-	}
-	return result, nil
-}
-
-// prepare QDB CreateKeyRange commands
-// TODO: unit tests
-func createKeyRangePrepare(ctx context.Context,
-	mngr meta.EntityMgr,
-	gossip *proto.CreateKeyRangeGossip) ([]qdb.QdbStatement, error) {
-	result := make([]qdb.QdbStatement, 0)
-	krToCreate, err := kr.KeyRangeFromProto(gossip.KeyRangeInfo, gossip.ColumnTypes)
-	if err != nil {
-		return nil, err
-	}
-	if krToCreate.UpdatedAt == nil {
-		timestamp := qdb.KeyRangeWriteTime(ctx)
-		krToCreate.UpdatedAt = &timestamp
-	}
-	if krToCreate.CreatedAt == nil {
-		krToCreate.CreatedAt = krToCreate.UpdatedAt
-	}
-	qdbStatements, err := mngr.CreateKeyRange(ctx, krToCreate)
-	if err != nil {
-		return nil, err
-	}
-	if len(qdbStatements) == 0 {
-		return nil, fmt.Errorf("transaction chunk must have a qdb statement (createKeyRangePrepare)")
-	}
-	gossip.KeyRangeInfo.CreatedAt = timestamppb.New(*krToCreate.CreatedAt)
-	gossip.KeyRangeInfo.UpdatedAt = timestamppb.New(*krToCreate.UpdatedAt)
-	result = append(result, qdbStatements...)
-	return result, nil
-}
 
 func updateKeyRangePrepare(ctx context.Context,
 	mngr meta.EntityMgr,
@@ -109,10 +59,6 @@ func transactionChunkToQdbStatements(ctx context.Context, mngr meta.EntityMgr, c
 		var err error
 		cmdType, _ := mtran.GetGossipRequestType(gossipCommand)
 		switch cmdType {
-		case mtran.GRCreateDistributionRequest:
-			cmdList, err = createDistributionPrepare(ctx, mngr, gossipCommand.CreateDistribution)
-		case mtran.GRCreateKeyRange:
-			cmdList, err = createKeyRangePrepare(ctx, mngr, gossipCommand.CreateKeyRange)
 		case mtran.GRUpdateKeyRange:
 			cmdList, err = updateKeyRangePrepare(ctx, mngr, gossipCommand.UpdateKeyRange)
 		case mtran.GRDropKeyRange:

@@ -43,10 +43,11 @@ const (
 var cfgRouter Router
 
 type Router struct {
-	LogLevel      string `json:"log_level" toml:"log_level" yaml:"log_level"`
-	LogQuery      bool   `json:"log_query" toml:"log_query" yaml:"log_query"`
-	LogDispatch   bool   `json:"log_dispatch" toml:"log_dispatch" yaml:"log_dispatch"`
-	PrettyLogging bool   `json:"pretty_logging" toml:"pretty_logging" yaml:"pretty_logging"`
+	Include       []string `json:"include" toml:"include" yaml:"include"`
+	LogLevel      string   `json:"log_level" toml:"log_level" yaml:"log_level"`
+	LogQuery      bool     `json:"log_query" toml:"log_query" yaml:"log_query"`
+	LogDispatch   bool     `json:"log_dispatch" toml:"log_dispatch" yaml:"log_dispatch"`
+	PrettyLogging bool     `json:"pretty_logging" toml:"pretty_logging" yaml:"pretty_logging"`
 
 	// TimeQuantiles is an array of quantiles to show in "SHOW time_quantiles" query. Each quantile is set as a string containing float64 representation
 	TimeQuantiles []string `json:"time_quantiles" toml:"time_quantiles" yaml:"time_quantiles"`
@@ -223,6 +224,9 @@ type QRouter struct {
 	// Deprecated. Use UseSPQRGuard instead
 	ForbidDirectShardQueries bool `json:"forbid_direct_shard_queries" toml:"forbid_direct_shard_queries" yaml:"forbid_direct_shard_queries"`
 	AllowFluxChunkAccess     bool `json:"allow_flux_chunk_access" toml:"allow_flux_chunk_access" yaml:"allow_flux_chunk_access"`
+
+	// Experimental feature. Always send RandomShardDispatch to the first of current routes
+	ExperimentalUnrandomShardDispatch bool `json:"unrandom_shard_dispatch" toml:"unrandom_shard_dispatch" yaml:"unrandom_shard_dispatch"`
 }
 
 const (

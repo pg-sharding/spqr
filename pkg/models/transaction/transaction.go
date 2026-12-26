@@ -20,9 +20,11 @@ type TransactionMgr interface {
 	// Begins transaction in qdb
 	BeginTran(ctx context.Context) (*MetaTransaction, error)
 	// Gets txn batch size
+	//meta:read
 	GetTxnBatchSize() uint16
 
 	Transactional
+	//meta:read
 	XRecords() []*XRecord
 	ApplyXRecords(ctx context.Context, records []*XRecord) error
 }
@@ -78,8 +80,6 @@ type MetaTransactionChunk struct {
 const (
 	GRError = iota - 1
 	GRUnknown
-	GRCreateDistributionRequest
-	GRCreateKeyRange
 	GRDropKeyRange
 	GRUpdateKeyRange
 	GRCreateSequence
@@ -145,10 +145,6 @@ func checkCommandPart(part googleProto.Message, current int, target int) int {
 // - type is recognized
 func GetGossipRequestType(request *proto.MetaTransactionGossipCommand) (int, bool) {
 	result := GRUnknown
-	if request.CreateDistribution != nil {
-		result = GRCreateDistributionRequest
-	}
-	result = checkCommandPart(request.CreateKeyRange, result, GRCreateKeyRange)
 	result = checkCommandPart(request.DropKeyRange, result, GRDropKeyRange)
 	result = checkCommandPart(request.UpdateKeyRange, result, GRUpdateKeyRange)
 	result = checkCommandPart(request.CreateSequence, result, GRCreateSequence)

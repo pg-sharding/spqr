@@ -1,0 +1,163 @@
+SELECT __spqr__console_execute('CREATE REFERENCE RELATION eager_cleanup_2pc');
+    create reference table     
+-------------------------------
+ table    -> eager_cleanup_2pc
+ shard id -> sh1,sh2,sh3,sh4
+(2 rows)
+
+CREATE TABLE eager_cleanup_2pc(i INT);
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+SET __spqr__engine_v2 TO true;
+SET __spqr__commit_strategy TO 2pc;
+/* eager cleanup 2pc: on success 2PC, metadata should be cleaned up */
+SET __spqr__eager_cleanup_2pc TO true;
+SELECT __spqr__set_next_2pc_gid('eager_cleanup_success');
+BEGIN;
+SELECT 1+1 /* __spqr__scatter_query: true */ ;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ ?column? 
+----------
+        2
+        2
+        2
+        2
+(4 rows)
+
+COMMIT;
+NOTICE: prepare tx eager_cleanup_success on spqr_shard_1:6432
+NOTICE: prepare tx eager_cleanup_success on spqr_shard_2:6432
+NOTICE: prepare tx eager_cleanup_success on spqr_shard_3:6432
+NOTICE: prepare tx eager_cleanup_success on spqr_shard_4:6432
+NOTICE: commit prepared tx eager_cleanup_success on spqr_shard_1:6432
+NOTICE: commit prepared tx eager_cleanup_success on spqr_shard_2:6432
+NOTICE: commit prepared tx eager_cleanup_success on spqr_shard_3:6432
+NOTICE: commit prepared tx eager_cleanup_success on spqr_shard_4:6432
+SELECT __spqr__console_execute('show two_phase_tx (gid, status)');
+SET __spqr__eager_cleanup_2pc TO false;
+SELECT __spqr__set_next_2pc_gid('eager_cleanup_off');
+SELECT __spqr__console_execute('ATTACH CONTROL POINT 2pc_after_decision_cp ERROR');
+    control point     
+----------------------
+ ATTACH CONTROL POINT
+(1 row)
+
+BEGIN;
+INSERT INTO eager_cleanup_2pc VALUES (1);
+NOTICE: auto-linearize query dispatch because of hazard upsert
+NOTICE: dispatch prefetching results from shard sh1
+NOTICE: dispatch prefetching results from shard sh2
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: dispatch prefetching results from shard sh4
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+COMMIT;
+NOTICE: prepare tx eager_cleanup_off on spqr_shard_1:6432
+NOTICE: prepare tx eager_cleanup_off on spqr_shard_2:6432
+NOTICE: prepare tx eager_cleanup_off on spqr_shard_3:6432
+NOTICE: prepare tx eager_cleanup_off on spqr_shard_4:6432
+ERROR:  injected error at control point 2pc_after_decision_cp
+ROLLBACK;
+SELECT __spqr__console_execute('DETACH CONTROL POINT 2pc_after_decision_cp');
+    control point     
+----------------------
+ DETACH CONTROL POINT
+(1 row)
+
+SELECT __spqr__console_execute('show two_phase_tx (gid, status)');
+        gid        |   status    
+-------------------+-------------
+ eager_cleanup_off | PrepareDone
+(1 row)
+
+SELECT __spqr__run_2pc_recover();
+ run_2pc_recover 
+-----------------
+ 
+(1 row)
+
+/* __spqr__execute_on: sh1 */ SELECT * FROM eager_cleanup_2pc;
+NOTICE: send query to shard(s) : sh1
+ i 
+---
+ 1
+(1 row)
+
+SELECT __spqr__clear_2pc_data(true);
+  clear_2pc_data   
+-------------------
+ eager_cleanup_off
+(1 row)
+
+SET __spqr__eager_cleanup_2pc TO true;
+SELECT __spqr__set_next_2pc_gid('eager_cleanup_on');
+SELECT __spqr__console_execute('ATTACH CONTROL POINT 2pc_after_decision_cp ERROR');
+    control point     
+----------------------
+ ATTACH CONTROL POINT
+(1 row)
+
+BEGIN;
+INSERT INTO eager_cleanup_2pc VALUES (2);
+NOTICE: auto-linearize query dispatch because of hazard upsert
+NOTICE: dispatch prefetching results from shard sh1
+NOTICE: dispatch prefetching results from shard sh2
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: dispatch prefetching results from shard sh4
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+COMMIT;
+NOTICE: prepare tx eager_cleanup_on on spqr_shard_1:6432
+NOTICE: prepare tx eager_cleanup_on on spqr_shard_2:6432
+NOTICE: prepare tx eager_cleanup_on on spqr_shard_3:6432
+NOTICE: prepare tx eager_cleanup_on on spqr_shard_4:6432
+ERROR:  injected error at control point 2pc_after_decision_cp
+ROLLBACK;
+SELECT __spqr__console_execute('DETACH CONTROL POINT 2pc_after_decision_cp');
+    control point     
+----------------------
+ DETACH CONTROL POINT
+(1 row)
+
+SELECT __spqr__console_execute('show two_phase_tx (gid, status)');
+       gid        |   status    
+------------------+-------------
+ eager_cleanup_on | PrepareDone
+(1 row)
+
+SELECT __spqr__run_2pc_recover();
+ run_2pc_recover 
+-----------------
+ 
+(1 row)
+
+/* __spqr__execute_on: sh1 */ SELECT * FROM eager_cleanup_2pc ORDER BY i;
+NOTICE: send query to shard(s) : sh1
+ i 
+---
+ 1
+ 2
+(2 rows)
+
+SELECT __spqr__clear_2pc_data(true);
+  clear_2pc_data  
+------------------
+ eager_cleanup_on
+(1 row)
+
+SELECT __spqr__set_next_2pc_gid('eager_cleanup_drop');
+DROP TABLE eager_cleanup_2pc;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+NOTICE: prepare tx eager_cleanup_drop on spqr_shard_1:6432
+NOTICE: prepare tx eager_cleanup_drop on spqr_shard_2:6432
+NOTICE: prepare tx eager_cleanup_drop on spqr_shard_3:6432
+NOTICE: prepare tx eager_cleanup_drop on spqr_shard_4:6432
+NOTICE: commit prepared tx eager_cleanup_drop on spqr_shard_1:6432
+NOTICE: commit prepared tx eager_cleanup_drop on spqr_shard_2:6432
+NOTICE: commit prepared tx eager_cleanup_drop on spqr_shard_3:6432
+NOTICE: commit prepared tx eager_cleanup_drop on spqr_shard_4:6432
+SELECT __spqr__console_execute('DROP DISTRIBUTION ALL CASCADE');
+ distribution_id 
+-----------------
+ REPLICATED
+(1 row)
+

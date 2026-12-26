@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/pg-sharding/spqr/coordinator/statistics"
+	"github.com/pg-sharding/spqr/pkg/config"
+	"github.com/pg-sharding/spqr/pkg/icp"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/router/rfqn"
 
@@ -256,33 +258,23 @@ func (q *EtcdQDB) createKeyRangeStatements(keyRange *KeyRange) ([]QdbStatement, 
 	if err != nil {
 		return nil, err
 	}
-	respKR := make([]QdbStatement, 2, 3)
-	resp, err := NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
-	if err != nil {
-		return nil, err
-	}
-	respKR[0] = *resp
-
 	meta, err := json.Marshal(KeyRangeMeta{Version: 1, UpdatedAt: time.Now(), ModifiedBy: "etcdqdb_create"})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create key range: failed to marshal metadata: %s", err)
 	}
-	resp, err = NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta))
-	if err != nil {
-		return nil, err
+
+	respKR := []QdbStatement{
+		NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)).
+			WithCondition(ConditionKeyPresent, distributionNodePath(keyRange.DistributionId), "", fmt.Sprintf("distribution \"%s\"", keyRange.DistributionId)).
+			WithCondition(ConditionKeyAbsent, keyRangeNodePath(keyRange.KeyRangeID), "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta)),
 	}
-	respKR[1] = *resp
 
 	if keyRange.Locked {
-		resp, err := NewQdbStatement(CmdPut, LockPath(keyRange.KeyRangeID), string(rawKeyRange))
-		if err != nil {
-			return nil, err
-		}
-		respKR = append(respKR, *resp)
+		respKR = append(respKR, NewQdbStatement(CmdPut, LockPath(keyRange.KeyRangeID), string(rawKeyRange)))
 	}
 
 	spqrlog.Zero.Debug().
-		Interface("response", resp).
 		Msg("etcdqdb: put key range to qdb")
 
 	statistics.RecordQDBOperation("CreateKeyRange", time.Since(t))
@@ -346,19 +338,12 @@ func (q *EtcdQDB) UpdateKeyRange(ctx context.Context, keyRange *KeyRange) ([]Qdb
 	if err != nil {
 		return nil, fmt.Errorf("failed to update key range: failed to marshal metadata: %s", err)
 	}
-	respKR := make([]QdbStatement, 2)
-	resp, err := NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange))
-	if err != nil {
-		return nil, err
+	respKR := []QdbStatement{
+		NewQdbStatement(CmdPut, keyRangeNodePath(keyRange.KeyRangeID), string(rawKeyRange)).
+			WithCondition(ConditionKeyPresent, keyRangeNodePath(keyRange.KeyRangeID), "", fmt.Sprintf("key range \"%s\"", keyRange.KeyRangeID)),
+		NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta)),
 	}
-	respKR[0] = *resp
-	resp, err = NewQdbStatement(CmdPut, keyRangeMetaNodePath(keyRange.KeyRangeID), string(meta))
-	if err != nil {
-		return nil, err
-	}
-	respKR[1] = *resp
 	spqrlog.Zero.Debug().
-		Interface("response", resp).
 		Msg("etcdqdb: put key range to qdb")
 	return respKR, nil
 }
@@ -388,23 +373,12 @@ func (q *EtcdQDB) DropKeyRange(_ context.Context, id string) ([]QdbStatement, er
 		Str("id", id).
 		Msg("etcdqdb: drop key range")
 
-	resp := make([]QdbStatement, 3)
-	statement, err := NewQdbStatement(CmdDelete, keyRangeNodePath(id), "")
-	if err != nil {
-		return nil, err
+	resp := []QdbStatement{
+		NewQdbStatement(CmdDelete, keyRangeNodePath(id), "").
+			WithCondition(ConditionKeyPresent, keyRangeNodePath(id), "", fmt.Sprintf("key range \"%s\"", id)),
+		NewQdbStatement(CmdDelete, keyRangeMetaNodePath(id), ""), // TODO: update to INT_MAX instead of deleting
+		NewQdbStatement(CmdDelete, LockPath(keyRangeNodePath(id)), ""),
 	}
-	resp[0] = *statement
-	// TODO: update to INT_MAX instead of deleting
-	statement, err = NewQdbStatement(CmdDelete, keyRangeMetaNodePath(id), "")
-	if err != nil {
-		return nil, err
-	}
-	resp[1] = *statement
-	statement, err = NewQdbStatement(CmdDelete, LockPath(keyRangeNodePath(id)), "")
-	if err != nil {
-		return nil, err
-	}
-	resp[2] = *statement
 
 	return resp, nil
 }
@@ -576,7 +550,6 @@ func (q *EtcdQDB) LockKeyRange(ctx context.Context, idKeyRange string) (*KeyRang
 		Str("id", idKeyRange).
 		Msg("etcdqdb: lock key range")
 	return q.internalNoWaitLockKeyRange(ctx, idKeyRange)
-
 }
 
 // TODO : unit tests
@@ -750,24 +723,59 @@ func (q *EtcdQDB) RenameKeyRange(ctx context.Context, krId, krIdNew string) erro
 	kr.Locked = false
 
 	stampKeyRangeUpdate(ctx, kr)
-	createStatements, err := q.createKeyRangeStatements(kr)
+	stmts, err := q.createKeyRangeStatements(kr)
 	if err != nil {
 		return err
 	}
-	etcdCommands, err := packEtcdCommands(createStatements)
+	dropStmts, err := q.DropKeyRange(ctx, krId)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, dropStmts...)
+
+	etcdCommands, conditions, err := packEtcdCommands(stmts)
 	if err != nil {
 		return err
 	}
 
-	resp, err := q.cli.Txn(ctx).If(clientv3util.KeyMissing(keyRangeNodePath(krIdNew))).Then(append([]clientv3.Op{clientv3.OpDelete(keyRangeNodePath(krId)), clientv3.OpDelete(LockPath(keyRangeNodePath(krId))), clientv3.OpDelete(keyRangeMetaNodePath(krId))}, etcdCommands...)...).Commit()
-	if err != nil {
+	if err := execute(stmts, q.cli.Txn(ctx), conditions, etcdCommands); err != nil {
 		return err
-	}
-	if !resp.Succeeded {
-		return fmt.Errorf("failed to rename key range: key range \"%s\" already exists", krIdNew)
 	}
 	statistics.RecordQDBOperation("RenameKeyRange", time.Since(t))
 	return err
+}
+
+func execute(statements []QdbStatement, tx clientv3.Txn, conditions []clientv3.Cmp, etcdCommands []clientv3.Op) error {
+	elseChecks := make([]clientv3.Op, 0, len(conditions))
+	for _, cond := range conditions {
+		elseChecks = append(elseChecks, clientv3.OpTxn([]clientv3.Cmp{cond}, nil, nil))
+	}
+
+	resp, err := tx.If(conditions...).Then(etcdCommands...).Else(elseChecks...).Commit()
+	if err != nil {
+		return err
+	}
+	if resp.Succeeded {
+		return nil
+	}
+
+	for i, r := range resp.Responses {
+		check := r.GetResponseTxn()
+		if check == nil {
+			return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid response for condition %d", i)
+		}
+		if check.Succeeded {
+			continue
+		}
+		for _, stmt := range statements {
+			if i < len(stmt.Conditions) {
+				return stmt.Conditions[i].failureError()
+			}
+			i -= len(stmt.Conditions)
+		}
+		break
+	}
+	return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "could not commit transaction: comparison failed")
 }
 
 // ==============================================================================
@@ -933,38 +941,37 @@ func (q *EtcdQDB) AddRouter(ctx context.Context, r *Router) error {
 		Str("state", string(r.State)).
 		Msg("etcdqdb: add router")
 
-	getResp, err := q.cli.Get(ctx, routerNodePath(r.ID))
-	if err != nil {
-		return err
-	}
-	if len(getResp.Kvs) != 0 {
-		return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router id %s already exists", r.ID)
-	}
-
-	routers, err := q.ListRouters(ctx)
-	if err != nil {
-		return err
-	}
-	for _, router := range routers {
-		if router.Address == r.Address {
-			return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router with address %s already exists", r.Address)
-		}
-	}
-
 	bts, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
-	resp, err := q.cli.Put(ctx, routerNodePath(r.ID), string(bts))
-	if err != nil {
-		return err
+	key := routerNodePath(r.ID)
+	for {
+		routers, err := q.cli.Get(ctx, routersNamespace, clientv3.WithPrefix())
+		if err != nil {
+			return err
+		}
+		for _, kv := range routers.Kvs {
+			var router Router
+			if err := json.Unmarshal(kv.Value, &router); err != nil {
+				return err
+			}
+			if string(kv.Key) == key {
+				return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router id %s already exists", r.ID)
+			}
+			if router.Address == r.Address {
+				return spqrerror.Newf(spqrerror.SPQR_ROUTER_ERROR, "router with address %s already exists", r.Address)
+			}
+		}
+		// A concurrent registration under another ID can claim the same address.
+		resp, err := q.cli.Txn(ctx).If(
+			clientv3util.KeyMissing(key),
+			clientv3.Compare(clientv3.ModRevision(routersNamespace), "<", routers.Header.Revision+1).WithPrefix(),
+		).Then(clientv3.OpPut(key, string(bts))).Commit()
+		if err != nil || resp.Succeeded {
+			return err
+		}
 	}
-
-	spqrlog.Zero.Debug().
-		Interface("response", resp).
-		Msg("etcdqdb: put router to qdb")
-
-	return nil
 }
 
 // TODO : unit tests
@@ -1284,28 +1291,23 @@ func (q *EtcdQDB) DropShard(ctx context.Context, id string) error {
 // ==============================================================================
 
 // CreateReferenceRelation implements XQDB.
-func (q *EtcdQDB) CreateReferenceRelation(ctx context.Context, r *ReferenceRelation) error {
+func (q *EtcdQDB) CreateReferenceRelation(_ context.Context, r *ReferenceRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("tablename", r.TableName).
 		Msg("etcdqdb: create reference relation")
 
 	rrJson, err := json.Marshal(r)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	resp, err := q.cli.Put(ctx, referenceRelationNodePath(&rfqn.RelationFQN{
+	key := referenceRelationNodePath(&rfqn.RelationFQN{
 		RelationName: r.TableName,
 		SchemaName:   r.SchemaName,
-	}), string(rrJson))
-	if err != nil {
-		return err
-	}
-
-	spqrlog.Zero.Trace().
-		Interface("response", resp).
-		Msg("etcdqdb: create reference relation response")
-
-	return nil
+	})
+	return []QdbStatement{
+		NewQdbStatement(CmdPut, key, string(rrJson)).
+			WithCondition(ConditionKeyAbsent, key, "", fmt.Sprintf("reference relation \"%s\"", r.TableName)),
+	}, nil
 }
 
 // GetReferenceRelation implements XQDB.
@@ -1382,44 +1384,18 @@ func (q *EtcdQDB) AlterReferenceRelationStorage(ctx context.Context, relation *r
 }
 
 // DropReferenceRelation implements XQDB.
-func (q *EtcdQDB) DropReferenceRelation(ctx context.Context, relation *rfqn.RelationFQN) error {
+func (q *EtcdQDB) DropReferenceRelation(_ context.Context, relation *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("tablename", relation.String()).
 		Msg("etcdqdb: drop reference relation")
 
 	nodePath := referenceRelationNodePath(relation)
 
-	resp, err := q.cli.Get(ctx, nodePath)
-	if err != nil {
-		return err
-	}
-	matched := exactMatchedKVs(resp, nodePath)
-
-	switch len(matched) {
-	case 0:
-		return spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "reference relation \"%s\" not found", relation)
-	case 1:
-
-		var rrs *ReferenceRelation
-		if err := json.Unmarshal(matched[0].Value, &rrs); err != nil {
-			return err
-		}
-
-		resp, err := q.cli.Delete(ctx, nodePath)
-
-		spqrlog.Zero.Trace().
-			Interface("response", resp).
-			Msg("etcdqdb: drop reference relation")
-
-		if err != nil {
-			return err
-		}
-		/* Drop all related mappings */
-		_, err = q.cli.Delete(ctx, relationMappingNodePath(relation))
-		return err
-	default:
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "too much reference relations matched: %d", len(matched))
-	}
+	return []QdbStatement{
+		NewQdbStatement(CmdDelete, nodePath, "").
+			WithCondition(ConditionKeyPresent, nodePath, "", fmt.Sprintf("reference relation \"%s\"", relation.String())),
+		NewQdbStatement(CmdDelete, relationMappingNodePath(relation), ""),
+	}, nil
 }
 
 // ListReferenceRelations implements XQDB.
@@ -1458,7 +1434,17 @@ func (q *EtcdQDB) ListReferenceRelations(ctx context.Context) ([]*ReferenceRelat
 // ==============================================================================
 
 // TODO : unit tests
-func (q *EtcdQDB) CreateDistribution(_ context.Context, distribution *Distribution) ([]QdbStatement, error) {
+func (q *EtcdQDB) CreateDistribution(ctx context.Context, distribution *Distribution) ([]QdbStatement, error) {
+	statements, err := q.putDistribution(ctx, distribution,
+		NewQdbCondition(ConditionKeyAbsent, distributionNodePath(distribution.ID), "", fmt.Sprintf("distribution \"%s\"", distribution.ID)),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return statements, nil
+}
+
+func (q *EtcdQDB) putDistribution(_ context.Context, distribution *Distribution, conditions ...QdbCondition) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", distribution.ID).
 		Msg("etcdqdb: add distribution")
@@ -1467,14 +1453,12 @@ func (q *EtcdQDB) CreateDistribution(_ context.Context, distribution *Distributi
 	if err != nil {
 		return nil, err
 	}
-	if resp, err := NewQdbStatement(CmdPut, distributionNodePath(distribution.ID), string(distrJson)); err != nil {
-		return nil, err
-	} else {
-		spqrlog.Zero.Trace().
-			Interface("response", resp).
-			Msg("etcdqdb: add distribution")
-		return []QdbStatement{*resp}, nil
-	}
+	resp := NewQdbStatement(CmdPut, distributionNodePath(distribution.ID), string(distrJson))
+	resp.Conditions = append(resp.Conditions, conditions...)
+	spqrlog.Zero.Trace().
+		Interface("response", resp).
+		Msg("etcdqdb: add distribution")
+	return []QdbStatement{resp}, nil
 }
 
 // TODO : unit tests
@@ -1508,48 +1492,27 @@ func (q *EtcdQDB) ListDistributions(ctx context.Context) ([]*Distribution, error
 	return dds, nil
 }
 
-func (q *EtcdQDB) DropDistribution(ctx context.Context, id string) error {
+func (q *EtcdQDB) DropDistribution(ctx context.Context, id string) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Msg("etcdqdb: drop distribution")
 
-	resp, err := q.cli.Get(ctx, distributionNodePath(id))
+	distr, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	matched := exactMatchedKVs(resp, distributionNodePath(id))
 
-	switch len(matched) {
-	case 0:
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution present in qdb")
-	case 1:
-
-		var distrib *Distribution
-		if err := json.Unmarshal(matched[0].Value, &distrib); err != nil {
-			return err
-		}
-
-		resp, err := q.cli.Delete(ctx, distributionNodePath(id))
-
-		spqrlog.Zero.Trace().
-			Interface("response", resp).
-			Msg("etcdqdb: drop distribution")
-
-		if err != nil {
-			return err
-		}
-
-		for _, r := range distrib.Relations {
-			_, err := q.cli.Delete(ctx, relationMappingNodePath(r.QualifiedName()))
-			if err != nil {
-				return err
-			}
-		}
-
-		return nil
-	default:
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "too much distributions matched: %d", len(matched))
+	stmts := []QdbStatement{
+		NewQdbStatement(CmdDelete, distributionNodePath(id), "").
+			WithCondition(ConditionKeyPresent, distributionNodePath(id), "", fmt.Sprintf("distribution \"%s\"", id)),
 	}
+	for _, rel := range distr.Relations {
+		stmts = append(stmts,
+			NewQdbStatement(CmdDelete, relationMappingNodePath(rel.QualifiedName()), ""),
+		)
+	}
+
+	return stmts, nil
 }
 
 // TODO : unit tests
@@ -1610,7 +1573,7 @@ func (q *EtcdQDB) AlterDistributionAttach(ctx context.Context, id string, rels [
 		}
 	}
 
-	if operations, err := q.CreateDistribution(ctx, distribution); err != nil {
+	if operations, err := q.putDistribution(ctx, distribution); err != nil {
 		return err
 	} else {
 		return q.ExecNoTransaction(ctx, operations)
@@ -1618,7 +1581,7 @@ func (q *EtcdQDB) AlterDistributionAttach(ctx context.Context, id string, rels [
 }
 
 // TODO: unit tests
-func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relation *rfqn.RelationFQN) error {
+func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relation *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Str("relation", relation.String()).
@@ -1626,56 +1589,51 @@ func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relati
 
 	distribution, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	distribution.Version++
 
-	if err := q.AlterSequenceDetachRelation(ctx, relation); err != nil {
-		return err
+	stmts, err := q.AlterSequenceDetachRelation(ctx, relation)
+	if err != nil {
+		return nil, err
 	}
 
 	delete(distribution.Relations, relation.RelationName)
-	var operations []QdbStatement
-	if operations, err = q.CreateDistribution(ctx, distribution); err != nil {
-		return err
+	putDistStmts, err := q.putDistribution(ctx, distribution)
+	if err != nil {
+		return nil, err
 	}
-	if err = q.ExecNoTransaction(ctx, operations); err != nil {
-		return err
-	}
-	_, err = q.cli.Delete(ctx, relationMappingNodePath(relation))
-	return err
+	stmts = append(stmts, putDistStmts...)
+	stmts = append(stmts, NewQdbStatement(CmdDelete, relationMappingNodePath(relation), ""))
+	return stmts, nil
 }
 
 // TODO : unit tests
-func (q *EtcdQDB) AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) error {
+func (q *EtcdQDB) AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Msg("etcdqdb: alter distributed table")
 
 	distribution, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	distribution.Version++
 
 	if dsRel, ok := distribution.Relations[rel.Name]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else {
 		rel.Version = dsRel.Version + 1
 	}
 	distribution.Relations[rel.Name] = rel
 	qname := rel.QualifiedName()
 	if ds, err := q.GetRelationDistribution(ctx, qname); err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else if ds.ID != id {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", rel.Name, ds.ID, id)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", rel.Name, ds.ID, id)
 	}
 
-	if operations, err := q.CreateDistribution(ctx, distribution); err != nil {
-		return err
-	} else {
-		return q.ExecNoTransaction(ctx, operations)
-	}
+	return q.putDistribution(ctx, distribution)
 }
 
 // TODO : unit tests
@@ -1703,7 +1661,7 @@ func (q *EtcdQDB) AlterDistributedRelationSchema(ctx context.Context, id string,
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", relationFQN.String(), ds.ID, id)
 	}
 
-	if operations, err := q.CreateDistribution(ctx, distribution); err != nil {
+	if operations, err := q.putDistribution(ctx, distribution); err != nil {
 		return err
 	} else {
 		return q.ExecNoTransaction(ctx, operations)
@@ -1783,7 +1741,7 @@ func (q *EtcdQDB) AlterDistributedRelationDistributionKey(ctx context.Context, i
 			"relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", relationFQN, ds.ID, id)
 	}
 
-	if operations, err := q.CreateDistribution(ctx, distribution); err != nil {
+	if operations, err := q.putDistribution(ctx, distribution); err != nil {
 		return err
 	} else {
 		return q.ExecNoTransaction(ctx, operations)
@@ -1925,26 +1883,18 @@ func (q *EtcdQDB) CreateUniqueIndex(ctx context.Context, idx *UniqueIndex) error
 	if err != nil {
 		return err
 	}
-	dsCommand, err := q.CreateDistribution(ctx, ds)
+	dsCommand, err := q.putDistribution(ctx, ds)
 	if err != nil {
 		return err
 	}
 	if err = tx.Append(dsCommand); err != nil {
 		return err
 	}
-	idxCommand, err := NewQdbStatement(CmdPut, uniqueIndexNodePath(idx.ID), string(idxJson))
-	if err != nil {
-		return err
-	}
-
-	idxByRelCommand, err := NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson))
-	if err != nil {
-		return err
-	}
 
 	if err = tx.Append([]QdbStatement{
-		*idxCommand,
-		*idxByRelCommand,
+		NewQdbStatement(CmdPut, uniqueIndexNodePath(idx.ID), string(idxJson)).
+			WithCondition(ConditionKeyAbsent, uniqueIndexNodePath(idx.ID), "", fmt.Sprintf("unique index \"%s\"", idx.ID)),
+		NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson)),
 	}); err != nil {
 		return err
 	}
@@ -1994,26 +1944,18 @@ func (q *EtcdQDB) DropUniqueIndex(ctx context.Context, id string) error {
 		return err
 	}
 
-	dsCommand, err := q.CreateDistribution(ctx, ds)
+	dsCommand, err := q.putDistribution(ctx, ds)
 	if err != nil {
 		return err
 	}
 	if err = tx.Append(dsCommand); err != nil {
 		return err
 	}
-	idxCommand, err := NewQdbStatement(CmdDelete, uniqueIndexNodePath(idx.ID), "")
-	if err != nil {
-		return err
-	}
-
-	idxByRelCommand, err := NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson))
-	if err != nil {
-		return err
-	}
 
 	if err := tx.Append([]QdbStatement{
-		*idxCommand,
-		*idxByRelCommand,
+		NewQdbStatement(CmdDelete, uniqueIndexNodePath(idx.ID), "").
+			WithCondition(ConditionKeyPresent, uniqueIndexNodePath(idx.ID), "", fmt.Sprintf("unique index \"%s\"", idx.ID)),
+		NewQdbStatement(CmdPut, uniqueIndexesByRelationNodePath(idx.Relation), string(idxsByRelJson)),
 	}); err != nil {
 		return err
 	}
@@ -2775,26 +2717,17 @@ func (q *EtcdQDB) DeleteKeyRangeMove(ctx context.Context, moveId string, force b
 	return nil
 }
 
-func (q *EtcdQDB) AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error {
-
-	resp, err := q.cli.Put(ctx, columnSequenceMappingNodePath(relationFQN, colName), seqName)
-	spqrlog.Zero.Trace().
-		Str("column", colName).
-		Interface("response", resp).
-		Err(err).
-		Msg("etcdqdb: attach column to sequence")
-	return err
+func (q *EtcdQDB) AlterSequenceAttach(_ context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]QdbStatement, error) {
+	return []QdbStatement{
+		NewQdbStatement(CmdPut, columnSequenceMappingNodePath(relationFQN, colName), seqName).
+			WithCondition(ConditionKeyPresent, sequenceNodePath(seqName), "", fmt.Sprintf("sequence \"%s\"", seqName)),
+	}, nil
 }
 
-func (q *EtcdQDB) AlterSequenceDetachRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
-
-	resp, err := q.cli.Delete(ctx, relationSequenceMappingNodePath(relationFQN), clientv3.WithPrefix())
-	spqrlog.Zero.Trace().
-		Str("relation", relationFQN.RelationName).
-		Interface("response", resp).
-		Err(err).
-		Msg("etcdqdb: detach relation from sequence")
-	return err
+func (q *EtcdQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
+	return []QdbStatement{
+		NewQdbStatement(CmdDelete, relationSequenceMappingNodePath(relationFQN), "").WithPrefix(),
+	}, nil
 }
 
 func (q *EtcdQDB) GetRelationSequence(ctx context.Context, relationFQN *rfqn.RelationFQN) (map[string]string, error) {
@@ -2853,11 +2786,10 @@ func (q *EtcdQDB) CreateSequence(_ context.Context, seqName string, initialValue
 		Str("sequence", seqName).
 		Msg("etcdqdb: add sequence")
 	key := sequenceNodePath(seqName)
-	statement, err := NewQdbStatement(CmdPut, key, fmt.Sprintf("%d", initialValue))
-	if err != nil {
-		return nil, err
-	}
-	return []QdbStatement{*statement}, nil
+	return []QdbStatement{
+		NewQdbStatement(CmdPut, key, fmt.Sprintf("%d", initialValue)).
+			WithCondition(ConditionKeyAbsent, key, "", fmt.Sprintf("sequence \"%s\"", seqName)),
+	}, nil
 }
 
 func (q *EtcdQDB) CheckSequence(ctx context.Context, seqName string) (bool, error) {
@@ -2912,42 +2844,40 @@ func (q *EtcdQDB) NextRange(ctx context.Context, seqName string, rangeSize uint6
 	spqrlog.Zero.Trace().Str("seqName", seqName).Uint64("size", rangeSize).Msg("etcdqdb: next id ranges")
 
 	id := sequenceNodePath(seqName)
-	sess, err := concurrency.NewSession(q.cli)
-	if err != nil {
-		return nil, err
-	}
-	defer closeSession(sess)
-
-	mu := concurrency.NewMutex(sess, sequenceSpace)
-	if err = mu.Lock(ctx); err != nil {
-		return nil, err
-	}
-	defer unlockMutex(mu, ctx)
-
-	resp, err := q.cli.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-
-	var nextval int64
-	switch resp.Count {
-	case 1:
-		var err error
-		nextval, err = strconv.ParseInt(string(resp.Kvs[0].Value), 10, 64)
+	backoff := retry.WithFullJitter(retry.WithCappedDuration(50*time.Millisecond, retry.NewExponential(time.Millisecond)))
+	return retry.DoValue(ctx, backoff, func(ctx context.Context) (*SequenceIdRange, error) {
+		resp, err := q.cli.Get(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-	default:
-	}
 
-	nextval++
+		var current, revision int64
+		if len(resp.Kvs) != 0 {
+			current, err = strconv.ParseInt(string(resp.Kvs[0].Value), 10, 64)
+			if err != nil {
+				return nil, err
+			}
+			revision = resp.Kvs[0].ModRevision
+		}
 
-	if idRange, err := NewRangeBySize(nextval, rangeSize); err != nil {
-		return nil, fmt.Errorf("invalid id-range request: current=%d, request for=%d", nextval, rangeSize)
-	} else {
-		_, err = q.cli.Put(ctx, id, fmt.Sprintf("%d", idRange.Right))
-		return idRange, err
-	}
+		idRange, err := NewRangeBySize(current+1, rangeSize)
+		if err != nil {
+			return nil, fmt.Errorf("invalid id-range request: current=%d, request for=%d", current+1, rangeSize)
+		}
+
+		txn, err := q.cli.Txn(ctx).If(
+			clientv3.Compare(clientv3.ModRevision(id), "=", revision),
+			// Older coordinators write unconditionally while holding the global mutex.
+			clientv3util.KeyMissing(sequenceSpace+"/").WithPrefix(),
+		).Then(clientv3.OpPut(id, strconv.FormatInt(idRange.Right, 10))).Commit()
+		if err != nil {
+			return nil, err
+		}
+		if !txn.Succeeded {
+			return nil, retry.RetryableError(fmt.Errorf("concurrent allocation for sequence %q", seqName))
+		}
+		return idRange, nil
+	})
 }
 
 func (q *EtcdQDB) CurrVal(ctx context.Context, seqName string) (int64, error) {
@@ -2979,38 +2909,74 @@ func (q *EtcdQDB) CurrVal(ctx context.Context, seqName string) (int64, error) {
 	return nextval, err
 }
 
-func packEtcdCommands(operations []QdbStatement) ([]clientv3.Op, error) {
-	writeOperations := make([]clientv3.Op, 0)
-	for _, v := range operations {
-		switch v.CmdType {
-		case CmdPut:
-			val, ok := v.Value.(string)
-			if !ok {
-				return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "incorrect value type %T for CMD_PUT, string is expected", v.Value)
-			}
-			writeOperations = append(writeOperations, clientv3.OpPut(v.Key, val))
-		case CmdDelete:
-			writeOperations = append(writeOperations, clientv3.OpDelete(v.Key))
-		default:
-			return nil, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed operation type: %d", v.CmdType)
-		}
+func packEtcdCommands(operations []QdbStatement) ([]clientv3.Op, []clientv3.Cmp, error) {
+	operations, err := normalizeStatements(operations)
+	if err != nil {
+		return nil, nil, err
 	}
-	return writeOperations, nil
+
+	ops := make([]clientv3.Op, 0, len(operations))
+	conditions := make([]clientv3.Cmp, 0)
+	for _, v := range operations {
+		etcdOp, err := qdbCmdToEtcd(v.Cmd)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, cond := range v.Conditions {
+			etcdCond, err := qdbConditionToEtcd(cond)
+			if err != nil {
+				return nil, nil, err
+			}
+			conditions = append(conditions, etcdCond)
+		}
+		ops = append(ops, etcdOp)
+	}
+	return ops, conditions, nil
+}
+
+func qdbCmdToEtcd(cmd QdbCmd) (clientv3.Op, error) {
+	switch cmd.Type {
+	case CmdPut:
+		val, ok := cmd.Value.(string)
+		if !ok {
+			return clientv3.Op{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "incorrect value type %T for CMD_PUT, string is expected", cmd.Value)
+		}
+		return clientv3.OpPut(cmd.Key, val), nil
+	case CmdDelete:
+		opts := []clientv3.OpOption{}
+		if cmd.WithPrefix {
+			opts = append(opts, clientv3.WithPrefix())
+		}
+		return clientv3.OpDelete(cmd.Key, opts...), nil
+	default:
+		return clientv3.Op{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed operation type: %d", cmd.Type)
+	}
+}
+
+func qdbConditionToEtcd(cond QdbCondition) (clientv3.Cmp, error) {
+	switch cond.Type {
+	case ConditionKeyAbsent:
+		return clientv3util.KeyMissing(cond.Key), nil
+	case ConditionKeyPresent:
+		return clientv3util.KeyExists(cond.Key), nil
+	case ConditionKeyEqual:
+		val, ok := cond.Value.(string)
+		if !ok {
+			return clientv3.Cmp{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "incorrect value type %T for CONDITION_KEY_EQUAL, string is expected", cond.Value)
+		}
+		return clientv3.Compare(clientv3.Value(transactionRequest), "=", val), nil
+	default:
+		return clientv3.Cmp{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed condition type: %d", cond.Type)
+	}
 }
 
 func (q *EtcdQDB) ExecNoTransaction(ctx context.Context, operations []QdbStatement) error {
-	ops, err := packEtcdCommands(operations)
+	ops, conditions, err := packEtcdCommands(operations)
 	if err != nil {
 		return err
 	}
-	resp, err := q.cli.Txn(ctx).Then(ops...).Commit()
-	if err != nil {
-		return err
-	}
-	if !resp.Succeeded {
-		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "could not commit transaction: comparison value not equal")
-	}
-	return nil
+
+	return execute(operations, q.cli.Txn(ctx), conditions, ops)
 }
 
 func (q *EtcdQDB) CommitTransaction(ctx context.Context, transaction *QdbTransaction) error {
@@ -3020,23 +2986,17 @@ func (q *EtcdQDB) CommitTransaction(ctx context.Context, transaction *QdbTransac
 	if err := transaction.Validate(); err != nil {
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "invalid transaction %s: %w", transaction.Id(), err)
 	}
-	ops, err := packEtcdCommands(transaction.commands)
+	cmds := transaction.commands
+	cmds = append(cmds,
+		NewQdbStatement(CmdDelete, transactionRequest, "").
+			WithCondition(ConditionKeyEqual, transactionRequest, transaction.transactionId.String(), "transaction id"),
+	)
+	ops, conditions, err := packEtcdCommands(cmds)
 	if err != nil {
 		return err
 	}
-	ops = append(ops, clientv3.OpDelete(transactionRequest))
-	resp, err := q.cli.Txn(ctx).
-		If(clientv3.Compare(clientv3.Value(transactionRequest), "=", transaction.transactionId.String())).
-		Then(ops...).
-		Commit()
 
-	if err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "failed to commit transaction %s: %w", transaction.Id(), err)
-	}
-	if !resp.Succeeded {
-		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "transaction '%s' can't be committed", transaction.Id())
-	}
-	return nil
+	return execute(cmds, q.cli.Txn(ctx), conditions, ops)
 }
 
 func (q *EtcdQDB) BeginTransaction(ctx context.Context, transaction *QdbTransaction) error {
@@ -3073,6 +3033,24 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 		return err
 	}
 
+	// okay, we acquired lock, time to spawn keep alive channel
+	go func() {
+		for resp := range keepAliveCh {
+			spqrlog.Zero.Debug().
+				Str("task group id", tgId).
+				Uint64("raft-term", resp.RaftTerm).
+				Int64("lease-id", int64(resp.ID)).
+				Msg("etcd keep alive channel")
+
+			if config.CoordinatorConfig().EnableICP {
+				if err := icp.CheckControlPoint(nil, icp.EtcdKeepALiveCP); err != nil {
+					spqrlog.Zero.Info().Str("cp", icp.EtcdKeepALiveCP).Err(err).Msg("got error from icp, revoke lease")
+					_, _ = q.cli.Revoke(ctx, leaseGrantResp.ID)
+				}
+			}
+		}
+	}()
+
 	if holder == "" {
 		holder = "no_holder_id"
 	}
@@ -3090,17 +3068,6 @@ func (q *EtcdQDB) TryTaskGroupLock(ctx context.Context, tgId string, holder stri
 		}
 		return spqrerror.New(spqrerror.SPQR_UNEXPECTED, "lock is already taken")
 	}
-
-	// okay, we acquired lock, time to spawn keep alive channel
-	go func() {
-		for resp := range keepAliveCh {
-			spqrlog.Zero.Debug().
-				Str("task group id", tgId).
-				Uint64("raft-term", resp.RaftTerm).
-				Int64("lease-id", int64(resp.ID)).
-				Msg("etcd keep alive channel")
-		}
-	}()
 
 	return nil
 }

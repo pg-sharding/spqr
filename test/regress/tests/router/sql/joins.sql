@@ -43,6 +43,12 @@ INSERT INTO yjoin (w_id) values(10);
 INSERT INTO yjoin (w_id) values(15);
 INSERT INTO yjoin (w_id) values(25);
 
+SELECT xjoin.id
+FROM xjoin
+CROSS JOIN LATERAL (VALUES (1)) AS vals(one)
+WHERE xjoin.id = 15
+ORDER BY xjoin.id;
+
 -- result is not full
 --SELECT * FROM xjoin JOIN yjoin on true ORDER BY id;
 

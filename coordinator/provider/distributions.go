@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/pg-sharding/spqr/coordinator"
+	"github.com/pg-sharding/spqr/pkg/models"
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
 	protos "github.com/pg-sharding/spqr/pkg/protos"
 	"github.com/pg-sharding/spqr/router/rfqn"
@@ -25,8 +26,17 @@ func NewDistributionServer(impl coordinator.Coordinator) *DistributionsServer {
 
 var _ protos.DistributionServiceServer = &DistributionsServer{}
 
-func (d *DistributionsServer) CreateDistribution(_ context.Context, _ *protos.CreateDistributionRequest) (*protos.CreateDistributionReply, error) {
-	return nil, fmt.Errorf("DEPRECATED (CreateDistribution in DistributionsServer). Use ExecuteNoTran or CommitTran")
+func (d *DistributionsServer) CreateDistribution(ctx context.Context, req *protos.CreateDistributionRequest) (*protos.CreateDistributionReply, error) {
+	distributions, err := models.ConvertManyWithError(req.Distributions, distributions.DistributionFromProto)
+	if err != nil {
+		return nil, err
+	}
+	for _, dist := range distributions {
+		if err := d.impl.CreateDistribution(ctx, dist); err != nil {
+			return nil, err
+		}
+	}
+	return &protos.CreateDistributionReply{}, nil
 }
 
 func (d *DistributionsServer) DropDistribution(ctx context.Context, req *protos.DropDistributionRequest) (*emptypb.Empty, error) {

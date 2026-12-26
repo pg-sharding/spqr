@@ -164,7 +164,8 @@ func (qr *ProxyQrouter) planInsertV1(
 	switch subS := selectStmt.(type) {
 	case *lyx.Select:
 
-		p, _ = qr.planQueryV1(ctx, rm, subS)
+		subPlan, _ := qr.planQueryV1(ctx, rm, subS)
+		p = plan.Combine(p, subPlan)
 
 		if len(subS.FromClause) == 1 {
 
@@ -522,6 +523,12 @@ func (qr *ProxyQrouter) planQueryV1(
 		if err != nil {
 			return nil, err
 		}
+		if len(iisMP) > 0 && !rm.SPH.EnhancedMultiShardProcessing() {
+			return nil, spqrerror.New(
+				spqrerror.SPQR_NOT_IMPLEMENTED,
+				"INSERT into a distributed relation with SPQR unique indexes requires __spqr__engine_v2",
+			).Query(rm.Query)
+		}
 
 		if len(iisMP) == 0 {
 			/* simple case */
@@ -560,8 +567,7 @@ func (qr *ProxyQrouter) planQueryV1(
 		execTargets := p.ExecutionTargets()
 
 		sliceInsert := &plan.ScatterPlan{
-			ExecTargets:    execTargets,
-			OverwriteQuery: map[string]string{},
+			ExecTargets: execTargets,
 		}
 
 		/* rewrite initial query adding insert */
@@ -571,9 +577,7 @@ func (qr *ProxyQrouter) planQueryV1(
 			return nil, err
 		}
 
-		for _, et := range execTargets {
-			sliceInsert.OverwriteQuery[et.Name] = rewriteQuery
-		}
+		sliceInsert.SetCommonOverwriteQuery(rewriteQuery)
 
 		cntVal := 0
 		colValues := map[string][][]byte{}
@@ -1060,10 +1064,12 @@ func (qr *ProxyQrouter) PostProcessPlan(ctx context.Context,
 
 		if rm.SPH.EnhancedMultiShardProcessing() {
 			var err error
-			if v.SubPlan == nil && v.OverwriteQuery == nil {
-				switch rm.Stmt.(type) {
-				case *lyx.Select:
-				default:
+			if v.SubPlan == nil && !v.HasOverwriteQuery() {
+				stmt := rm.Stmt
+				if explain, ok := stmt.(*lyx.ExplainStmt); ok {
+					stmt = explain.Query
+				}
+				if _, ok := stmt.(*lyx.Select); !ok {
 					/* XXX: very dirty hack */
 					/* Top level plan */
 
@@ -1209,13 +1215,9 @@ func (qr *ProxyQrouter) planSPQRCTID(
 		}
 
 		scanPlan := &plan.ScatterPlan{
-			OverwriteQuery: map[string]string{},
-			ExecTargets:    qr.DataShardsRoutes(),
+			ExecTargets: qr.DataShardsRoutes(),
 		}
-
-		for _, sh := range scanPlan.ExecTargets {
-			scanPlan.OverwriteQuery[sh.Name] = fmt.Sprintf("TABLE %s", relation)
-		}
+		scanPlan.SetCommonOverwriteQuery(fmt.Sprintf("TABLE %s", relation))
 
 		tts := &tupleslot.TupleTableSlot{}
 
@@ -1449,13 +1451,9 @@ func (qr *ProxyQrouter) planSplitUpdate(
 		copyQuery := fmt.Sprintf(`COPY (%s RETURNING *) TO STDOUT BINARY`, delQuery)
 
 		deleteSubplan := &plan.ScatterPlan{
-			OverwriteQuery: map[string]string{},
-			ExecTargets:    deleteSliceExecTargets,
+			ExecTargets: deleteSliceExecTargets,
 		}
-
-		for _, et := range deleteSliceExecTargets {
-			deleteSubplan.OverwriteQuery[et.Name] = copyQuery
-		}
+		deleteSubplan.SetCommonOverwriteQuery(copyQuery)
 
 		/* Also define run function */
 
@@ -1501,9 +1499,6 @@ func (qr *ProxyQrouter) planSplitUpdate(
 		/* This is pretty ugly, fix it someday */
 		insertSubplan := &plan.ScatterPlan{
 			ExecTargets: []kr.ShardKey{et},
-			OverwriteQuery: map[string]string{
-				et.Name: fmt.Sprintf(`COPY "%s" FROM STDIN BINARY`, rqdn.String()),
-			},
 			RunF: func(serv server.Server) error {
 
 				targetShardId := uint(0)
@@ -1546,6 +1541,7 @@ func (qr *ProxyQrouter) planSplitUpdate(
 				}
 			},
 		}
+		insertSubplan.SetCommonOverwriteQuery(fmt.Sprintf(`COPY "%s" FROM STDIN BINARY`, rqdn.String()))
 
 		/* Workflow is
 		* COPY (DELETE) -> COPY FROM STDIN -> UPDATE on destination shard

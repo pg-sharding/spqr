@@ -12,9 +12,11 @@ import (
 
 /* Known control point list */
 const (
-	TwoPhaseBeforePrepareCP = "2pc_before_prepare_cp"
-	TwoPhaseDecisionCP      = "2pc_decision_cp"
-	TwoPhaseDecisionCP2     = "2pc_after_decision_cp"
+	TwoPhaseBeforePrepareCP      = "2pc_before_prepare_cp"
+	TwoPhaseAfterRecordMembersCP = "2pc_after_record_members_cp"
+	TwoPhaseDecisionCP           = "2pc_decision_cp"
+	TwoPhaseDecisionCP2          = "2pc_after_decision_cp"
+	TwoPhaseAfterCommitCP        = "2pc_after_commit_cp"
 
 	AfterRenameKeyRangeCP       = "after_rename_key_range_cp"
 	AfterSplitKeyRangeCP        = "after_split_key_range_cp"
@@ -34,6 +36,8 @@ const (
 	AfterMoveCP                 = "after_move_cp"
 	AfterUniteKeyRangeCP        = "after_unite_key_range_cp"
 	CopyReferenceRelationDataCP = "copy_reference_relation_data_cp"
+
+	EtcdKeepALiveCP = "etcd_keepalive_cp"
 )
 
 type ICPContextHolder interface {
@@ -47,7 +51,7 @@ type ICPContextHolder interface {
 var (
 	/* Lets keep it simple - performance does not matter here */
 	mu           sync.Mutex
-	cpsMp        = map[string]func(ICPContextHolder){}
+	cpsMp        = map[string]func(ICPContextHolder) error{}
 	cpsContextMp = map[string]ICPContextHolder{}
 	cpsResetMp   = map[string]func(ICPContextHolder){}
 
@@ -55,28 +59,35 @@ var (
 )
 
 var (
-	defaultPanicAction = func(ICPContextHolder) {
+	defaultPanicAction = func(ICPContextHolder) error {
 		log.Fatal("reached control point")
+		return nil
 	}
 
-	defaultSleepAction = func(ICPContextHolder) {
+	defaultSleepAction = func(ICPContextHolder) error {
 		time.Sleep(1 * time.Minute)
+		return nil
 	}
 )
 
-func getAction(name string, a *spqrparser.ICPointAction) func(ICPContextHolder) {
+func getAction(name string, a *spqrparser.ICPointAction) func(ICPContextHolder) error {
 	switch a.Act {
 	case "panic":
 		return defaultPanicAction
+	case "error":
+		return func(ICPContextHolder) error {
+			return fmt.Errorf("injected error at control point %s", name)
+		}
 	case "sleep":
 		if a.Timeout == time.Duration(0) {
 			return defaultSleepAction
 		}
-		return func(ICPContextHolder) {
+		return func(ICPContextHolder) error {
 			time.Sleep(a.Timeout)
+			return nil
 		}
 	case "wait":
-		return func(c ICPContextHolder) {
+		return func(c ICPContextHolder) error {
 			log.Printf("reached control point '%s'\n", name)
 			cpsContextMp[name] = c
 			// nil is ok.
@@ -85,6 +96,7 @@ func getAction(name string, a *spqrparser.ICPointAction) func(ICPContextHolder) 
 				BlockedPIDs[c.CancelPID()] = struct{}{}
 				c.Wait()
 			}
+			return nil
 		}
 	default:
 		return defaultPanicAction
@@ -120,7 +132,8 @@ func DefineICP(name string, a *spqrparser.ICPointAction) error {
 		AfterRouterUpdateKeyRangeCP, AfterUnlockKeyRangeCP, AfterRenameKeyRangeCP,
 		AfterSplitKeyRangeCP, AfterMoveCP, AfterUniteKeyRangeCP,
 		BeforeInsertCP, AfterInsertCP, AfterDeleteQueryCP,
-		AwaitPidCP:
+		AwaitPidCP, TwoPhaseAfterRecordMembersCP, TwoPhaseAfterCommitCP,
+		EtcdKeepALiveCP:
 		/* OK */
 	default:
 		return fmt.Errorf("unknown control point name %s", name)
@@ -147,7 +160,8 @@ func ResetICP(name string) error {
 		AfterRouterUpdateKeyRangeCP, AfterUnlockKeyRangeCP, AfterRenameKeyRangeCP,
 		AfterSplitKeyRangeCP, AfterMoveCP, AfterUniteKeyRangeCP,
 		BeforeInsertCP, AfterInsertCP, AfterDeleteQueryCP,
-		AwaitPidCP:
+		AwaitPidCP, TwoPhaseAfterRecordMembersCP, TwoPhaseAfterCommitCP,
+		EtcdKeepALiveCP:
 		/* OK */
 
 		f, ok := cpsResetMp[name]
@@ -171,13 +185,12 @@ func ResetICP(name string) error {
 
 func CheckControlPoint(c ICPContextHolder, name string) error {
 	mu.Lock()
-	{
-		/* XXX: support more behaviour modes */
-		if act, ok := cpsMp[name]; ok {
-			spqrlog.Zero.Debug().Str("name", name).Msg("reached control point")
-			defer act(c)
-		}
-	}
+	/* XXX: support more behaviour modes */
+	act := cpsMp[name]
 	mu.Unlock()
+	if act != nil {
+		spqrlog.Zero.Debug().Str("name", name).Msg("reached control point")
+		return act(c)
+	}
 	return nil
 }

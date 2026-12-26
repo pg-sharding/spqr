@@ -13,6 +13,7 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/qdb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -137,7 +138,11 @@ func TestLockUnlock(t *testing.T) {
 				KeyRangeID:     "krid1",
 				DistributionId: "ds1",
 			}
-			statements, err := db.CreateKeyRange(ctx, &keyRange1)
+			ds := qdb.NewDistribution("ds1", []string{"integer"})
+			statements, err := db.CreateDistribution(ctx, ds)
+			is.NoError(err)
+			is.NoError(db.ExecNoTransaction(ctx, statements))
+			statements, err = db.CreateKeyRange(ctx, &keyRange1)
 			is.NoError(err)
 			is.NoError(db.ExecNoTransaction(ctx, statements))
 			_, err = db.LockKeyRange(ctx, keyRange1.KeyRangeID)
@@ -195,9 +200,9 @@ func TestTransactions(t *testing.T) {
 		is.NoError(err)
 		t.Run("happy path", func(_ *testing.T) {
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
-				{CmdType: qdb.CmdPut, Key: "test2", Value: "val2"},
-				{CmdType: qdb.CmdDelete, Key: "test3"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test2", Value: "val2"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdDelete, Key: "test3", Value: ""}},
 			}
 			err := db.ExecNoTransaction(ctx, statements)
 			is.NoError(err)
@@ -215,7 +220,7 @@ func TestTransactions(t *testing.T) {
 		t.Run("2 sequential runs", func(_ *testing.T) {
 			//run1
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test3", Value: "val3"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test3", Value: "val3"}},
 			}
 			err := db.ExecNoTransaction(ctx, statements)
 			is.NoError(err)
@@ -225,8 +230,8 @@ func TestTransactions(t *testing.T) {
 			is.Equal("val3", string(result.Kvs[0].Value))
 			//run2
 			statements = []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
-				{CmdType: qdb.CmdDelete, Key: "test3"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdDelete, Key: "test3", Value: ""}},
 			}
 			err = db.ExecNoTransaction(ctx, statements)
 			is.NoError(err)
@@ -237,6 +242,28 @@ func TestTransactions(t *testing.T) {
 			result, err = db.Client().Get(ctx, "test3")
 			is.NoError(err)
 			is.Equal(0, len(result.Kvs))
+		})
+		t.Run("concurrent creates of one key range", func(_ *testing.T) {
+			ds := qdb.NewDistribution("ds1", []string{"integer"})
+			statements, err := db.CreateDistribution(ctx, ds)
+			is.NoError(err)
+			is.NoError(db.ExecNoTransaction(ctx, statements))
+
+			statements, err = db.CreateKeyRange(ctx, &qdb.KeyRange{KeyRangeID: "krid1", ShardID: "sh1", DistributionId: "ds1"})
+			is.NoError(err)
+			errs := make(chan error, 8)
+			for range cap(errs) {
+				go func() { errs <- db.ExecNoTransaction(ctx, statements) }()
+			}
+			created := 0
+			for range cap(errs) {
+				if err := <-errs; err == nil {
+					created++
+				} else {
+					is.EqualError(err, "key range \"krid1\" already exists")
+				}
+			}
+			is.Equal(1, created)
 		})
 	})
 	t.Run("test commit tran", func(_ *testing.T) {
@@ -250,9 +277,9 @@ func TestTransactions(t *testing.T) {
 			err = db.BeginTransaction(ctx, tran)
 			is.NoError(err)
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
-				{CmdType: qdb.CmdPut, Key: "test2", Value: "val2"},
-				{CmdType: qdb.CmdDelete, Key: "test3"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test2", Value: "val2"}},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdDelete, Key: "test3", Value: ""}},
 			}
 			err = tran.Append(statements)
 			is.NoError(err)
@@ -275,7 +302,7 @@ func TestTransactions(t *testing.T) {
 			err = db.BeginTransaction(ctx, tran1)
 			is.NoError(err)
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
 			}
 			err = tran1.Append(statements)
 			is.NoError(err)
@@ -285,7 +312,7 @@ func TestTransactions(t *testing.T) {
 			is.NoError(err)
 
 			err = db.CommitTransaction(ctx, tran1)
-			is.EqualError(err, fmt.Sprintf("transaction '%s' can't be committed", tran1.Id()))
+			is.EqualError(err, fmt.Sprintf("transaction id not equal to \"%s\"", tran1.Id()))
 		})
 		t.Run("suddenly there was a boxwood", func(_ *testing.T) {
 			tran1, err := qdb.NewTransaction()
@@ -293,7 +320,7 @@ func TestTransactions(t *testing.T) {
 			err = db.BeginTransaction(ctx, tran1)
 			is.NoError(err)
 			statements := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: "test1", Value: "val1"},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: "test1", Value: "val1"}},
 			}
 			err = tran1.Append(statements)
 			is.NoError(err)
@@ -301,7 +328,7 @@ func TestTransactions(t *testing.T) {
 			is.NoError(err)
 
 			err = db.CommitTransaction(ctx, tran1)
-			is.EqualError(err, fmt.Sprintf("transaction '%s' can't be committed", tran1.Id()))
+			is.EqualError(err, fmt.Sprintf("transaction id not equal to \"%s\"", tran1.Id()))
 		})
 
 		t.Run("fails invalid tran", func(_ *testing.T) {
@@ -361,6 +388,21 @@ func TestGetMoveTaskGroup(t *testing.T) {
 	})
 }
 
+type sequenceReadHook struct {
+	clientv3.KV
+	afterRead func()
+}
+
+func (kv *sequenceReadHook) Get(ctx context.Context, key string, opts ...clientv3.OpOption) (*clientv3.GetResponse, error) {
+	resp, err := kv.KV.Get(ctx, key, opts...)
+	if err == nil && kv.afterRead != nil {
+		f := kv.afterRead
+		kv.afterRead = nil
+		f()
+	}
+	return resp, err
+}
+
 func TestCreateSequence(t *testing.T) {
 	is := assert.New(t)
 	err := setupTestSet(t)
@@ -395,6 +437,24 @@ func TestCreateSequence(t *testing.T) {
 			is.Equal([]string{"test1"}, actual)
 		})
 
+		t.Run("interleaved range allocation", func(t *testing.T) {
+			cli := db.Client()
+			kv := cli.KV
+			defer func() { cli.KV = kv }()
+			cli.KV = &sequenceReadHook{KV: kv, afterRead: func() {
+				other, err := db.NextRange(ctx, "seq_b", 2)
+				require.NoError(t, err)
+				assert.Equal(t, &qdb.SequenceIdRange{Left: 1, Right: 2}, other)
+
+				first, err := db.NextRange(ctx, "seq_a", 3)
+				require.NoError(t, err)
+				assert.Equal(t, &qdb.SequenceIdRange{Left: 1, Right: 3}, first)
+			}}
+
+			next, err := db.NextRange(ctx, "seq_a", 2)
+			require.NoError(t, err)
+			assert.Equal(t, &qdb.SequenceIdRange{Left: 4, Right: 5}, next)
+		})
 	})
 
 }

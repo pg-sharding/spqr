@@ -22,6 +22,76 @@ func TestExecuteMaxRows(t *testing.T) {
 	tt := []MessageGroup{
 		{
 			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN;"},
+				&pgproto3.Query{String: "SET LOCAL __spqr__.engine_v2 TO true;"},
+				&pgproto3.Query{
+					String: `INSERT INTO xproto_ref_batch (id, ts, counter)
+						VALUES (1, '2026-12-15', 0), (2, '2026-12-15', 0)`,
+				},
+
+				&pgproto3.Parse{
+					Query: `UPDATE xproto_ref_batch
+						SET val = $1, flag = TRUE, counter = counter + 1
+						WHERE id = $2 AND ts = $3 AND counter = $4`,
+					ParameterOIDs: []uint32{1043, 20, 0, 23},
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{
+						[]byte("a"),
+						[]byte("1"),
+						[]byte("2026-12-15"),
+						[]byte("0"),
+					},
+				},
+				&pgproto3.Describe{ObjectType: 'P'},
+				&pgproto3.Execute{MaxRows: 1},
+
+				&pgproto3.Parse{
+					Query: `UPDATE xproto_ref_batch
+						SET val = $1, flag = TRUE, counter = counter + 1
+						WHERE id = $2 AND ts = $3 AND counter = $4`,
+					ParameterOIDs: []uint32{1043, 20, 0, 23},
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{
+						[]byte("b"),
+						[]byte("2"),
+						[]byte("2026-12-15"),
+						[]byte("0"),
+					},
+				},
+				&pgproto3.Describe{ObjectType: 'P'},
+				&pgproto3.Execute{MaxRows: 1},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{String: "ROLLBACK;"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 2")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.NoData{},
+				&pgproto3.CommandComplete{CommandTag: []byte("UPDATE 1")},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.NoData{},
+				&pgproto3.CommandComplete{CommandTag: []byte("UPDATE 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
 				&pgproto3.Close{
 					Name:       "pstmt",
 					ObjectType: 'S',
@@ -441,6 +511,141 @@ func TestExecuteMaxRows(t *testing.T) {
 
 		{
 			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Close{
+					Name:       "pstmt_close",
+					ObjectType: 'S',
+				},
+				&pgproto3.Parse{
+					Name:  "pstmt_close",
+					Query: "select * from generate_series(1, 10) /* __spqr__execute_on: sh1 */",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "pstmt_close",
+					DestinationPortal: "portal_close",
+				},
+				&pgproto3.Execute{
+					Portal:  "portal_close",
+					MaxRows: 1,
+				},
+				&pgproto3.Close{
+					Name:       "portal_close",
+					ObjectType: 'P',
+				},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CloseComplete{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{
+					Values: [][]byte{
+						[]byte("1"),
+					},
+				},
+				&pgproto3.PortalSuspended{},
+				&pgproto3.CloseComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Close{
+					Name:       "pstmt_bind",
+					ObjectType: 'S',
+				},
+				&pgproto3.Parse{
+					Name:  "pstmt_bind",
+					Query: "select * from generate_series(1, 10) /* __spqr__execute_on: sh1 */",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "pstmt_bind",
+					DestinationPortal: "portal_bind",
+				},
+				&pgproto3.Execute{
+					Portal:  "portal_bind",
+					MaxRows: 1,
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "pstmt_bind",
+					DestinationPortal: "portal_bind_next",
+				},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CloseComplete{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{
+					Values: [][]byte{
+						[]byte("1"),
+					},
+				},
+				&pgproto3.PortalSuspended{},
+				&pgproto3.BindComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Close{
+					Name:       "pstmt_describe",
+					ObjectType: 'S',
+				},
+				&pgproto3.Parse{
+					Name:  "pstmt_describe",
+					Query: "select * from generate_series(1, 10) /* __spqr__execute_on: sh1 */",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "pstmt_describe",
+					DestinationPortal: "portal_describe",
+				},
+				&pgproto3.Execute{
+					Portal:  "portal_describe",
+					MaxRows: 1,
+				},
+				&pgproto3.Describe{
+					ObjectType: 'S',
+					Name:       "pstmt_describe",
+				},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CloseComplete{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{
+					Values: [][]byte{
+						[]byte("1"),
+					},
+				},
+				&pgproto3.PortalSuspended{},
+				&pgproto3.ParameterDescription{
+					ParameterOIDs: []uint32{},
+				},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("generate_series"),
+							DataTypeOID:  23,
+							DataTypeSize: 4,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+
+		{
+			Request: []pgproto3.FrontendMessage{
 				&pgproto3.Query{
 					String: "BEGIN;",
 				},
@@ -830,6 +1035,128 @@ func TestExecuteMaxRows(t *testing.T) {
 				&pgproto3.ReadyForQuery{
 					TxStatus: byte(txstatus.TXIDLE),
 				},
+			},
+		},
+
+		/*single shard*/
+		{
+			CheckCodeOnly: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN"},
+				&pgproto3.Query{
+					String: "INSERT INTO test_3col_table (i, j) VALUES (12, 0)",
+				},
+
+				&pgproto3.Parse{
+					Query: "UPDATE test_3col_table SET j = $1 / j WHERE i = 12",
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("2")},
+				},
+				&pgproto3.Flush{},
+				&pgproto3.Execute{MaxRows: 1},
+
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("1")},
+				},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{String: "ROLLBACK"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.ErrorResponse{
+					Severity: "ERROR",
+					Code:     "22012",
+				},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
+
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+
+		/* multishard */
+		{
+			CheckCodeOnly: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN"},
+				&pgproto3.Query{String: "SET LOCAL __spqr__.engine_v2 TO true"},
+				&pgproto3.Query{
+					String: "INSERT INTO test_3col_table (i, j) VALUES (1, 1)",
+				},
+				&pgproto3.Query{
+					String: "INSERT INTO test_3col_table (i, j) VALUES (12, 0)",
+				},
+
+				&pgproto3.Parse{
+					Query: "UPDATE test_3col_table SET j = $1 / j",
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("2")},
+				},
+				&pgproto3.Flush{},
+				&pgproto3.Execute{MaxRows: 1},
+
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("1")},
+				},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{String: "ROLLBACK"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.ErrorResponse{
+					Severity: "ERROR",
+					Code:     "22012",
+				},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
+
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN"},
+				&pgproto3.Parse{
+					Name:  "insert_max_rows",
+					Query: "INSERT INTO t (id) VALUES ($1)",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "insert_max_rows",
+					Parameters:        [][]byte{[]byte("987654321")},
+				},
+				&pgproto3.Execute{MaxRows: 1},
+				&pgproto3.Sync{},
+				&pgproto3.Query{String: "ROLLBACK"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
 			},
 		},
 	}

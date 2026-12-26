@@ -6,7 +6,13 @@ Feature: ALTER SYSTEM SET generic GUC
     ROUTER_CONFIG=/spqr/test/feature/conf/router_with_autoconf.yaml
     """
     Given cluster is up and running
-    When I execute SQL on host "router-admin"
+    When I run SQL on host "router-admin"
+    """
+    ALTER SYSTEM SET unknown_guc = 'on';
+    """
+    Then command return code should be "1"
+
+    When I run SQL on host "router-admin"
     """
     ALTER SYSTEM SET __spqr__maintain_params = 'on';
     """

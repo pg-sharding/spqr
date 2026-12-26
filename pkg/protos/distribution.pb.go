@@ -68,8 +68,7 @@ func (x *CreateDistributionRequest) GetDistributions() []*Distribution {
 }
 
 type CreateDistributionReply struct {
-	state         protoimpl.MessageState          `protogen:"open.v1"`
-	MetaCmdList   []*MetaTransactionGossipCommand `protobuf:"bytes,1,rep,name=metaCmdList,proto3" json:"metaCmdList,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -102,13 +101,6 @@ func (x *CreateDistributionReply) ProtoReflect() protoreflect.Message {
 // Deprecated: Use CreateDistributionReply.ProtoReflect.Descriptor instead.
 func (*CreateDistributionReply) Descriptor() ([]byte, []int) {
 	return file_protos_distribution_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *CreateDistributionReply) GetMetaCmdList() []*MetaTransactionGossipCommand {
-	if x != nil {
-		return x.MetaCmdList
-	}
-	return nil
 }
 
 type ListDistributionsReply struct {
@@ -1409,9 +1401,8 @@ const file_protos_distribution_proto_rawDesc = "" +
 	"\n" +
 	"\x19protos/distribution.proto\x12\x04spqr\x1a\x1bbuf/validate/validate.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1bprotos/qualified_name.proto\x1a\x1dprotos/meta_transaction.proto\x1a\"protos/distribution_entities.proto\"U\n" +
 	"\x19CreateDistributionRequest\x128\n" +
-	"\rdistributions\x18\x01 \x03(\v2\x12.spqr.DistributionR\rdistributions\"_\n" +
-	"\x17CreateDistributionReply\x12D\n" +
-	"\vmetaCmdList\x18\x01 \x03(\v2\".spqr.MetaTransactionGossipCommandR\vmetaCmdList\"R\n" +
+	"\rdistributions\x18\x01 \x03(\v2\x12.spqr.DistributionR\rdistributions\"\x1f\n" +
+	"\x17CreateDistributionReplyJ\x04\b\x01\x10\x02\"R\n" +
 	"\x16ListDistributionsReply\x128\n" +
 	"\rdistributions\x18\x01 \x03(\v2\x12.spqr.DistributionR\rdistributions\"+\n" +
 	"\x17DropDistributionRequest\x12\x10\n" +
@@ -1562,78 +1553,76 @@ var file_protos_distribution_proto_goTypes = []any{
 	nil,                                                    // 29: spqr.ListRelationSequencesReply.ColumnSequencesEntry
 	nil,                                                    // 30: spqr.ListUniqueIndexesReply.IndexesEntry
 	(*Distribution)(nil),                                   // 31: spqr.Distribution
-	(*MetaTransactionGossipCommand)(nil),                   // 32: spqr.MetaTransactionGossipCommand
-	(*DistributedRelation)(nil),                            // 33: spqr.DistributedRelation
-	(*QualifiedName)(nil),                                  // 34: spqr.QualifiedName
-	(*DistributionKeyEntry)(nil),                           // 35: spqr.DistributionKeyEntry
-	(*UniqueIndex)(nil),                                    // 36: spqr.UniqueIndex
-	(*emptypb.Empty)(nil),                                  // 37: google.protobuf.Empty
+	(*DistributedRelation)(nil),                            // 32: spqr.DistributedRelation
+	(*QualifiedName)(nil),                                  // 33: spqr.QualifiedName
+	(*DistributionKeyEntry)(nil),                           // 34: spqr.DistributionKeyEntry
+	(*UniqueIndex)(nil),                                    // 35: spqr.UniqueIndex
+	(*emptypb.Empty)(nil),                                  // 36: google.protobuf.Empty
 }
 var file_protos_distribution_proto_depIdxs = []int32{
 	31, // 0: spqr.CreateDistributionRequest.distributions:type_name -> spqr.Distribution
-	32, // 1: spqr.CreateDistributionReply.metaCmdList:type_name -> spqr.MetaTransactionGossipCommand
-	31, // 2: spqr.ListDistributionsReply.distributions:type_name -> spqr.Distribution
-	33, // 3: spqr.AlterDistributionAttachRequest.relations:type_name -> spqr.DistributedRelation
-	34, // 4: spqr.AlterDistributionDetachRequest.relNames:type_name -> spqr.QualifiedName
-	35, // 5: spqr.AlterDistributedRelationDistributionKeyRequest.distributionKey:type_name -> spqr.DistributionKeyEntry
-	33, // 6: spqr.AlterDistributedRelationRequest.relation:type_name -> spqr.DistributedRelation
-	31, // 7: spqr.GetDistributionReply.distribution:type_name -> spqr.Distribution
-	31, // 8: spqr.GetRelationDistributionReply.distribution:type_name -> spqr.Distribution
-	29, // 9: spqr.ListRelationSequencesReply.columnSequences:type_name -> spqr.ListRelationSequencesReply.ColumnSequencesEntry
-	36, // 10: spqr.CreateUniqueIndexRequest.idx:type_name -> spqr.UniqueIndex
-	30, // 11: spqr.ListUniqueIndexesReply.indexes:type_name -> spqr.ListUniqueIndexesReply.IndexesEntry
-	34, // 12: spqr.AlterSequenceDetachRelationRequest.relationName:type_name -> spqr.QualifiedName
-	34, // 13: spqr.GetSequenceRelationsReply.relNames:type_name -> spqr.QualifiedName
-	36, // 14: spqr.ListUniqueIndexesReply.IndexesEntry.value:type_name -> spqr.UniqueIndex
-	0,  // 15: spqr.DistributionService.CreateDistribution:input_type -> spqr.CreateDistributionRequest
-	3,  // 16: spqr.DistributionService.DropDistribution:input_type -> spqr.DropDistributionRequest
-	37, // 17: spqr.DistributionService.ListDistributions:input_type -> google.protobuf.Empty
-	4,  // 18: spqr.DistributionService.AlterDistributionAttach:input_type -> spqr.AlterDistributionAttachRequest
-	5,  // 19: spqr.DistributionService.AlterDistributionDetach:input_type -> spqr.AlterDistributionDetachRequest
-	8,  // 20: spqr.DistributionService.AlterDistributedRelation:input_type -> spqr.AlterDistributedRelationRequest
-	6,  // 21: spqr.DistributionService.AlterDistributedRelationSchema:input_type -> spqr.AlterDistributedRelationSchemaRequest
-	7,  // 22: spqr.DistributionService.AlterDistributedRelationDistributionKey:input_type -> spqr.AlterDistributedRelationDistributionKeyRequest
-	9,  // 23: spqr.DistributionService.GetDistribution:input_type -> spqr.GetDistributionRequest
-	11, // 24: spqr.DistributionService.GetRelationDistribution:input_type -> spqr.GetRelationDistributionRequest
-	13, // 25: spqr.DistributionService.NextRange:input_type -> spqr.NextRangeRequest
-	15, // 26: spqr.DistributionService.CurrVal:input_type -> spqr.CurrValRequest
-	37, // 27: spqr.DistributionService.ListSequences:input_type -> google.protobuf.Empty
-	19, // 28: spqr.DistributionService.ListRelationSequences:input_type -> spqr.ListRelationSequencesRequest
-	18, // 29: spqr.DistributionService.DropSequence:input_type -> spqr.DropSequenceRequest
-	26, // 30: spqr.DistributionService.AlterSequenceDetachRelation:input_type -> spqr.AlterSequenceDetachRelationRequest
-	27, // 31: spqr.DistributionService.GetSequenceRelations:input_type -> spqr.GetSequenceRelationsRequest
-	37, // 32: spqr.DistributionService.ListUniqueIndexes:input_type -> google.protobuf.Empty
-	23, // 33: spqr.DistributionService.ListDistributionUniqueIndexes:input_type -> spqr.ListDistributionUniqueIndexesRequest
-	21, // 34: spqr.DistributionService.CreateUniqueIndex:input_type -> spqr.CreateUniqueIndexRequest
-	22, // 35: spqr.DistributionService.DropUniqueIndex:input_type -> spqr.DropUniqueIndexRequest
-	25, // 36: spqr.DistributionService.ListRelationUniqueIndexes:input_type -> spqr.ListRelationUniqueIndexesRequest
-	1,  // 37: spqr.DistributionService.CreateDistribution:output_type -> spqr.CreateDistributionReply
-	37, // 38: spqr.DistributionService.DropDistribution:output_type -> google.protobuf.Empty
-	2,  // 39: spqr.DistributionService.ListDistributions:output_type -> spqr.ListDistributionsReply
-	37, // 40: spqr.DistributionService.AlterDistributionAttach:output_type -> google.protobuf.Empty
-	37, // 41: spqr.DistributionService.AlterDistributionDetach:output_type -> google.protobuf.Empty
-	37, // 42: spqr.DistributionService.AlterDistributedRelation:output_type -> google.protobuf.Empty
-	37, // 43: spqr.DistributionService.AlterDistributedRelationSchema:output_type -> google.protobuf.Empty
-	37, // 44: spqr.DistributionService.AlterDistributedRelationDistributionKey:output_type -> google.protobuf.Empty
-	10, // 45: spqr.DistributionService.GetDistribution:output_type -> spqr.GetDistributionReply
-	12, // 46: spqr.DistributionService.GetRelationDistribution:output_type -> spqr.GetRelationDistributionReply
-	14, // 47: spqr.DistributionService.NextRange:output_type -> spqr.NextRangeReply
-	16, // 48: spqr.DistributionService.CurrVal:output_type -> spqr.CurrValReply
-	17, // 49: spqr.DistributionService.ListSequences:output_type -> spqr.ListSequencesReply
-	20, // 50: spqr.DistributionService.ListRelationSequences:output_type -> spqr.ListRelationSequencesReply
-	37, // 51: spqr.DistributionService.DropSequence:output_type -> google.protobuf.Empty
-	37, // 52: spqr.DistributionService.AlterSequenceDetachRelation:output_type -> google.protobuf.Empty
-	28, // 53: spqr.DistributionService.GetSequenceRelations:output_type -> spqr.GetSequenceRelationsReply
-	24, // 54: spqr.DistributionService.ListUniqueIndexes:output_type -> spqr.ListUniqueIndexesReply
-	24, // 55: spqr.DistributionService.ListDistributionUniqueIndexes:output_type -> spqr.ListUniqueIndexesReply
-	37, // 56: spqr.DistributionService.CreateUniqueIndex:output_type -> google.protobuf.Empty
-	37, // 57: spqr.DistributionService.DropUniqueIndex:output_type -> google.protobuf.Empty
-	24, // 58: spqr.DistributionService.ListRelationUniqueIndexes:output_type -> spqr.ListUniqueIndexesReply
-	37, // [37:59] is the sub-list for method output_type
-	15, // [15:37] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	31, // 1: spqr.ListDistributionsReply.distributions:type_name -> spqr.Distribution
+	32, // 2: spqr.AlterDistributionAttachRequest.relations:type_name -> spqr.DistributedRelation
+	33, // 3: spqr.AlterDistributionDetachRequest.relNames:type_name -> spqr.QualifiedName
+	34, // 4: spqr.AlterDistributedRelationDistributionKeyRequest.distributionKey:type_name -> spqr.DistributionKeyEntry
+	32, // 5: spqr.AlterDistributedRelationRequest.relation:type_name -> spqr.DistributedRelation
+	31, // 6: spqr.GetDistributionReply.distribution:type_name -> spqr.Distribution
+	31, // 7: spqr.GetRelationDistributionReply.distribution:type_name -> spqr.Distribution
+	29, // 8: spqr.ListRelationSequencesReply.columnSequences:type_name -> spqr.ListRelationSequencesReply.ColumnSequencesEntry
+	35, // 9: spqr.CreateUniqueIndexRequest.idx:type_name -> spqr.UniqueIndex
+	30, // 10: spqr.ListUniqueIndexesReply.indexes:type_name -> spqr.ListUniqueIndexesReply.IndexesEntry
+	33, // 11: spqr.AlterSequenceDetachRelationRequest.relationName:type_name -> spqr.QualifiedName
+	33, // 12: spqr.GetSequenceRelationsReply.relNames:type_name -> spqr.QualifiedName
+	35, // 13: spqr.ListUniqueIndexesReply.IndexesEntry.value:type_name -> spqr.UniqueIndex
+	0,  // 14: spqr.DistributionService.CreateDistribution:input_type -> spqr.CreateDistributionRequest
+	3,  // 15: spqr.DistributionService.DropDistribution:input_type -> spqr.DropDistributionRequest
+	36, // 16: spqr.DistributionService.ListDistributions:input_type -> google.protobuf.Empty
+	4,  // 17: spqr.DistributionService.AlterDistributionAttach:input_type -> spqr.AlterDistributionAttachRequest
+	5,  // 18: spqr.DistributionService.AlterDistributionDetach:input_type -> spqr.AlterDistributionDetachRequest
+	8,  // 19: spqr.DistributionService.AlterDistributedRelation:input_type -> spqr.AlterDistributedRelationRequest
+	6,  // 20: spqr.DistributionService.AlterDistributedRelationSchema:input_type -> spqr.AlterDistributedRelationSchemaRequest
+	7,  // 21: spqr.DistributionService.AlterDistributedRelationDistributionKey:input_type -> spqr.AlterDistributedRelationDistributionKeyRequest
+	9,  // 22: spqr.DistributionService.GetDistribution:input_type -> spqr.GetDistributionRequest
+	11, // 23: spqr.DistributionService.GetRelationDistribution:input_type -> spqr.GetRelationDistributionRequest
+	13, // 24: spqr.DistributionService.NextRange:input_type -> spqr.NextRangeRequest
+	15, // 25: spqr.DistributionService.CurrVal:input_type -> spqr.CurrValRequest
+	36, // 26: spqr.DistributionService.ListSequences:input_type -> google.protobuf.Empty
+	19, // 27: spqr.DistributionService.ListRelationSequences:input_type -> spqr.ListRelationSequencesRequest
+	18, // 28: spqr.DistributionService.DropSequence:input_type -> spqr.DropSequenceRequest
+	26, // 29: spqr.DistributionService.AlterSequenceDetachRelation:input_type -> spqr.AlterSequenceDetachRelationRequest
+	27, // 30: spqr.DistributionService.GetSequenceRelations:input_type -> spqr.GetSequenceRelationsRequest
+	36, // 31: spqr.DistributionService.ListUniqueIndexes:input_type -> google.protobuf.Empty
+	23, // 32: spqr.DistributionService.ListDistributionUniqueIndexes:input_type -> spqr.ListDistributionUniqueIndexesRequest
+	21, // 33: spqr.DistributionService.CreateUniqueIndex:input_type -> spqr.CreateUniqueIndexRequest
+	22, // 34: spqr.DistributionService.DropUniqueIndex:input_type -> spqr.DropUniqueIndexRequest
+	25, // 35: spqr.DistributionService.ListRelationUniqueIndexes:input_type -> spqr.ListRelationUniqueIndexesRequest
+	1,  // 36: spqr.DistributionService.CreateDistribution:output_type -> spqr.CreateDistributionReply
+	36, // 37: spqr.DistributionService.DropDistribution:output_type -> google.protobuf.Empty
+	2,  // 38: spqr.DistributionService.ListDistributions:output_type -> spqr.ListDistributionsReply
+	36, // 39: spqr.DistributionService.AlterDistributionAttach:output_type -> google.protobuf.Empty
+	36, // 40: spqr.DistributionService.AlterDistributionDetach:output_type -> google.protobuf.Empty
+	36, // 41: spqr.DistributionService.AlterDistributedRelation:output_type -> google.protobuf.Empty
+	36, // 42: spqr.DistributionService.AlterDistributedRelationSchema:output_type -> google.protobuf.Empty
+	36, // 43: spqr.DistributionService.AlterDistributedRelationDistributionKey:output_type -> google.protobuf.Empty
+	10, // 44: spqr.DistributionService.GetDistribution:output_type -> spqr.GetDistributionReply
+	12, // 45: spqr.DistributionService.GetRelationDistribution:output_type -> spqr.GetRelationDistributionReply
+	14, // 46: spqr.DistributionService.NextRange:output_type -> spqr.NextRangeReply
+	16, // 47: spqr.DistributionService.CurrVal:output_type -> spqr.CurrValReply
+	17, // 48: spqr.DistributionService.ListSequences:output_type -> spqr.ListSequencesReply
+	20, // 49: spqr.DistributionService.ListRelationSequences:output_type -> spqr.ListRelationSequencesReply
+	36, // 50: spqr.DistributionService.DropSequence:output_type -> google.protobuf.Empty
+	36, // 51: spqr.DistributionService.AlterSequenceDetachRelation:output_type -> google.protobuf.Empty
+	28, // 52: spqr.DistributionService.GetSequenceRelations:output_type -> spqr.GetSequenceRelationsReply
+	24, // 53: spqr.DistributionService.ListUniqueIndexes:output_type -> spqr.ListUniqueIndexesReply
+	24, // 54: spqr.DistributionService.ListDistributionUniqueIndexes:output_type -> spqr.ListUniqueIndexesReply
+	36, // 55: spqr.DistributionService.CreateUniqueIndex:output_type -> google.protobuf.Empty
+	36, // 56: spqr.DistributionService.DropUniqueIndex:output_type -> google.protobuf.Empty
+	24, // 57: spqr.DistributionService.ListRelationUniqueIndexes:output_type -> spqr.ListUniqueIndexesReply
+	36, // [36:58] is the sub-list for method output_type
+	14, // [14:36] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_protos_distribution_proto_init() }

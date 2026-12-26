@@ -136,6 +136,11 @@ func (c *CoordShardInfo) Pid() uint32 {
 	return 0
 }
 
+// Pid implements shard.Shardinfo.
+func (c *CoordShardInfo) SourcePort() uint32 {
+	return 0
+}
+
 // ListPreparedStatements implements shard.Shardinfo.
 func (c *CoordShardInfo) ListPreparedStatements() []shard.PreparedStatementsMgrDescriptor {
 	return nil
@@ -182,4 +187,12 @@ func (c *CoordShardInfo) TxServed() int64 {
 
 func (c *CoordShardInfo) TxStatus() txstatus.TXStatus {
 	return txstatus.TXStatus(c.underlying.TxStatus)
+}
+
+func (c *CoordShardInfo) IsAlive() *bool {
+	return c.underlying.IsAlive
+}
+
+func (c *CoordShardInfo) OwnerClientID() uint64 {
+	return c.underlying.OwnerClientId
 }

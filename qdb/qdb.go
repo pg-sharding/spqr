@@ -72,6 +72,7 @@ const (
 type MigrationJournal interface {
 	SetMigration(ctx context.Context, name, value string) error
 	ResetMigration(ctx context.Context, name string) error
+	//meta:read
 	ListMigrations(ctx context.Context) (map[string]string, error)
 }
 
@@ -104,22 +105,22 @@ type QDB interface {
 	// Distribution management
 	CreateDistribution(ctx context.Context, distr *Distribution) ([]QdbStatement, error)
 	ListDistributions(ctx context.Context) ([]*Distribution, error)
-	DropDistribution(ctx context.Context, id string) error
+	DropDistribution(ctx context.Context, id string) ([]QdbStatement, error)
 	GetDistribution(ctx context.Context, id string) (*Distribution, error)
 	CheckDistribution(ctx context.Context, id string) (bool, error)
 	GetRelationDistribution(ctx context.Context, relation *rfqn.RelationFQN) (*Distribution, error)
 
 	// Reference relations
-	CreateReferenceRelation(ctx context.Context, r *ReferenceRelation) error
+	CreateReferenceRelation(ctx context.Context, r *ReferenceRelation) ([]QdbStatement, error)
 	GetReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) (*ReferenceRelation, error)
 	AlterReferenceRelationStorage(ctx context.Context, relationFQN *rfqn.RelationFQN, shs []string) error
 	ListReferenceRelations(ctx context.Context) ([]*ReferenceRelation, error)
-	DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error
+	DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error)
 
 	// Update distribution
 	AlterDistributionAttach(ctx context.Context, id string, rels []*DistributedRelation) error
-	AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error
-	AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) error
+	AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error)
+	AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error)
 	AlterDistributedRelationSchema(ctx context.Context, id string, relation *rfqn.RelationFQN, schemaName string) error
 	AlterDistributedRelationDistributionKey(ctx context.Context, id string, relation *rfqn.RelationFQN, distributionKey []DistributionKeyEntry) error
 	AlterReplicatedRelationSchema(ctx context.Context, dsID string, relation *rfqn.RelationFQN, schemaName string) error
@@ -175,13 +176,13 @@ type QDB interface {
 	CreateSequence(ctx context.Context, seqName string, initialValue int64) ([]QdbStatement, error)
 	CheckSequence(ctx context.Context, seqName string) (bool, error)
 	ListSequences(ctx context.Context) ([]string, error)
-	AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) error
+	AlterSequenceAttach(ctx context.Context, seqName string, relationFQN *rfqn.RelationFQN, colName string) ([]QdbStatement, error)
 	GetRelationSequence(ctx context.Context, relationFQN *rfqn.RelationFQN) (map[string]string, error)
 	NextRange(ctx context.Context, seqName string, rangeSize uint64) (*SequenceIdRange, error)
 	CurrVal(ctx context.Context, seqName string) (int64, error)
 	DropSequence(ctx context.Context, seqName string, force bool) error
 	GetSequenceRelations(ctx context.Context, seqName string) ([]*rfqn.RelationFQN, error)
-	AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error
+	AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) ([]QdbStatement, error)
 }
 
 type TwoPhaseTxState string
@@ -213,14 +214,14 @@ type DCStateKeeper interface {
 	TXInfo(ctx context.Context, gid string) (TwoPCInfo, error)
 	TXInfos(ctx context.Context) ([]TwoPCInfo, error)
 
-	AcquireTxOwnership(ctx context.Context, gid string, create bool) (bool, error)
+	AcquireTxOwnership(ctx context.Context, gid string, create bool, lock bool) (bool, error)
 	ReleaseTxOwnership(ctx context.Context, gid string) error
 
 	TXStatus(ctx context.Context, gid string) (TwoPhaseTxState, error)
 	TXCohortShards(ctx context.Context, gid string) ([]string, error)
 
-	RemoveTXData(ctx context.Context, gid string) error
-	ClearTxStatuses(ctx context.Context, crazyDrop bool, gids []string) error
+	RemoveTXData(ctx context.Context, gid string) (bool, error)
+	ClearTxStatuses(ctx context.Context, crazyDrop bool, gids []string) ([]string, error)
 }
 
 type XDCStateKeeper interface {

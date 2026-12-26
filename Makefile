@@ -116,7 +116,8 @@ test-cli-overrides: build_router
 
 unittest-race:
 	go test -race -count 20 -timeout 30s ./qdb/...
-	go test -v -race -count 20 -timeout 5m -run "TestDbPoolRaces|TestShardPoolConnectionAcquireLimit"  ./pkg/pool/
+	go test -race -run TestListPreparedStatementsDuringStore ./pkg/datashard/
+	go test -v -race -count 20 -timeout 5m -run "TestDbPoolRaces|TestShardPoolConnectionAcquire(Limit|Discard)"  ./pkg/pool/
 
 unittest:
 	go test -timeout 120s ./cmd/... ./pkg/... ./router/... ./coordinator/... ./yacc/console... ./yacc/hostspec/...
@@ -252,6 +253,9 @@ mockgen:
 	mockgen -source=./pkg/client/clientpool.go -destination=pkg/mock/client/mock_clientpool.go -package=mock
 	mockgen -source=qdb/qdb.go -destination=qdb/mock/qdb.go -package=mock
 	mockgen -source=./coordinator/coordinator.go -destination=./coordinator/mock/mock_coordinator.go -package=mock
+
+recordingmgrgen:
+	gowrap gen -p ./pkg/meta -i EntityMgr -t pkg/meta/templates/recording -o pkg/meta/recording_mgr_gen.go -g
 
 yaccgen:
 	make -C ./yacc/console gen

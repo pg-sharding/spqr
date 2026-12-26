@@ -27,9 +27,10 @@ var mockShard = &qdb.Shard{
 	RawHosts: []string{"host1", "host2"},
 }
 var mockKeyRange = &qdb.KeyRange{
-	LowerBound: [][]byte{{1, 2}},
-	ShardID:    mockShard.ID,
-	KeyRangeID: "key_range_id",
+	LowerBound:     [][]byte{{1, 2}},
+	ShardID:        mockShard.ID,
+	KeyRangeID:     "key_range_id",
+	DistributionId: "123",
 }
 var mockRouter = &qdb.Router{
 	Address: "address",
@@ -55,18 +56,24 @@ func TestMemQDBClearTxStatuses(t *testing.T) {
 		"rejected":   {Gid: "rejected", State: qdb.TwoPhaseP2Rejected},
 	}
 
-	assert.NoError(t, memqdb.ClearTxStatuses(context.Background(), false, []string{}))
+	cleared, err := memqdb.ClearTxStatuses(context.Background(), false, nil)
+	assert.NoError(t, err)
+	assert.ElementsMatch(t, []string{"committed", "rejected"}, cleared)
 	assert.Len(t, memqdb.State.TwoPhaseTx, 2)
 	assert.Contains(t, memqdb.State.TwoPhaseTx, "planned")
 	assert.Contains(t, memqdb.State.TwoPhaseTx, "committing")
 	assert.NotContains(t, memqdb.State.TwoPhaseTx, "committed")
 	assert.NotContains(t, memqdb.State.TwoPhaseTx, "rejected")
 
-	assert.NoError(t, memqdb.ClearTxStatuses(context.Background(), true, []string{"planned"}))
+	cleared, err = memqdb.ClearTxStatuses(context.Background(), true, []string{"planned"})
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"planned"}, cleared)
 	assert.Len(t, memqdb.State.TwoPhaseTx, 1)
 	assert.Contains(t, memqdb.State.TwoPhaseTx, "committing")
 
-	assert.NoError(t, memqdb.ClearTxStatuses(context.Background(), true, []string{}))
+	cleared, err = memqdb.ClearTxStatuses(context.Background(), true, nil)
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"committing"}, cleared)
 	assert.Empty(t, memqdb.State.TwoPhaseTx)
 }
 
@@ -111,14 +118,11 @@ func TestMemqdbRacing(t *testing.T) {
 
 	methods := []func(){
 		func() {
-			if stmts, err := memqdb.CreateDistribution(ctx, mockDistribution); err != nil {
-				panic("fail run CreateDistribution in race test (prepare phase)")
-			} else {
-				if err = memqdb.ExecNoTransaction(ctx, stmts); err != nil {
-					panic("fail run CreateDistribution in race test (exec phase)")
-				}
+			stmts, err := memqdb.CreateDistribution(ctx, mockDistribution)
+			assert.NoError(err)
+			if err := memqdb.ExecNoTransaction(ctx, stmts); err != nil {
+				assert.EqualError(err, `distribution "123" already exists`)
 			}
-
 		},
 		func() {
 			if stmts, err := memqdb.CreateKeyRange(ctx, mockKeyRange); err == nil {
@@ -158,12 +162,8 @@ func TestMemqdbRacing(t *testing.T) {
 			_ = memqdb.BeginTransaction(ctx, tran1)
 		},
 		func() {
-			dataDistribution1, err := json.Marshal(mockDistribution)
-			if err != nil {
-				panic("can't unmarshal distribution (exec no transaction test)!")
-			}
 			commands := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: mockDistribution.ID, Value: string(dataDistribution1), Extension: qdb.MapDistributions},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: mockDistribution.ID, Value: mockDistribution}, Extension: qdb.MapDistributions},
 			}
 			_ = memqdb.ExecNoTransaction(ctx, commands)
 		},
@@ -172,12 +172,8 @@ func TestMemqdbRacing(t *testing.T) {
 			if err != nil {
 				panic("can't create transaction structure (commit transaction test)!")
 			}
-			dataDistribution1, err := json.Marshal(mockDistribution)
-			if err != nil {
-				panic("can't unmarshal distribution case(1)!")
-			}
 			commands := []qdb.QdbStatement{
-				{CmdType: qdb.CmdPut, Key: mockDistribution.ID, Value: string(dataDistribution1), Extension: qdb.MapDistributions},
+				{Cmd: qdb.QdbCmd{Type: qdb.CmdPut, Key: mockDistribution.ID, Value: mockDistribution}, Extension: qdb.MapDistributions},
 			}
 			err = tran.Append(commands)
 			if err != nil {
@@ -249,7 +245,9 @@ func TestDistributions(t *testing.T) {
 		relation,
 	}))
 
-	assert.NoError(memqdb.AlterDistributionDetach(ctx, "ds1", &rfqn.RelationFQN{RelationName: "r1"}))
+	stmts, err := memqdb.AlterDistributionDetach(ctx, "ds1", &rfqn.RelationFQN{RelationName: "r1"})
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 	_, err = memqdb.GetRelationDistribution(ctx, qualifiedName)
 	assert.Error(err)
 
@@ -315,20 +313,18 @@ func TestDropReferenceRelation(t *testing.T) {
 		ColumnSequenceMapping: map[string]string{"id": "test2_id"},
 		ShardIDs:              []string{"sh1", "sh2"},
 	}
-	err = memqdb.CreateReferenceRelation(ctx, referenceRelation)
+	stmts, err := memqdb.CreateReferenceRelation(ctx, referenceRelation)
 	assert.NoError(err)
-	err = memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "test2"})
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
+	stmts, err = memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "test2"})
 	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 	_, err = memqdb.GetReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "test2"})
 	assert.Error(err)
 	assert.Equal(0, len(memqdb.State.Sequences))
 	assert.Equal(0, len(memqdb.State.ColumnSequence))
 	assert.Equal(0, len(memqdb.State.SequenceToValues))
 	assert.Equal(0, len(memqdb.State.ReferenceRelations))
-
-	statements, err := memqdb.DropKeyRange(ctx, "nonexistentKeyRange")
-	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 }
 
 func TestKeyRanges(t *testing.T) {
@@ -361,17 +357,18 @@ func TestKeyRanges(t *testing.T) {
 	assert.NoError(err)
 	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
 
-	_, err = memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
+	statements, err = memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
 		LowerBound:     [][]byte{[]byte("1111")},
 		ShardID:        "sh1",
 		KeyRangeID:     "krid2",
 		DistributionId: "dserr",
 	})
-	assert.Error(err)
+	assert.NoError(err)
+	assert.Error(memqdb.ExecNoTransaction(ctx, statements))
 
 	statements, err = memqdb.DropKeyRange(ctx, "nonexistentKeyRange")
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
+	assert.EqualError(memqdb.ExecNoTransaction(ctx, statements), `key range "nonexistentKeyRange" not found`)
 }
 
 func TestKeyRangeTimestamps(t *testing.T) {
@@ -381,11 +378,16 @@ func TestKeyRangeTimestamps(t *testing.T) {
 		is.NoError(err)
 		ctx := context.Background()
 
+		distribution, err := memqdb.CreateDistribution(ctx, qdb.NewDistribution("ds1", nil))
+		is.NoError(err)
+		is.NoError(memqdb.ExecNoTransaction(ctx, distribution))
+
 		createdAt := time.Now().UTC()
 		statements, err := memqdb.CreateKeyRange(ctx, &qdb.KeyRange{
-			LowerBound: [][]byte{[]byte("1111")},
-			ShardID:    "sh1",
-			KeyRangeID: "krts1",
+			LowerBound:     [][]byte{[]byte("1111")},
+			ShardID:        "sh1",
+			KeyRangeID:     "krts1",
+			DistributionId: "ds1",
 		})
 		is.NoError(err)
 		is.NoError(memqdb.ExecNoTransaction(ctx, statements))
@@ -516,7 +518,9 @@ func TestMemQDB_GetTXsReturnsSnapshot(t *testing.T) {
 		assert.Equal(t, []string{"sh1"}, tx.ShardsIDs)
 	}
 
-	assert.NoError(t, memqdb.RemoveTXData(ctx, "gid"))
+	removed, err := memqdb.RemoveTXData(ctx, "gid")
+	assert.NoError(t, err)
+	assert.True(t, removed)
 	assert.Contains(t, txs, "gid")
 }
 
@@ -532,8 +536,9 @@ func TestMemQDB_NextVal(t *testing.T) {
 	err = memqdb.ExecNoTransaction(context.TODO(), statements)
 	assert.NoError(err)
 
-	err = memqdb.AlterSequenceAttach(ctx, "seq", &rfqn.RelationFQN{RelationName: "test"}, "id")
+	stmts, err := memqdb.AlterSequenceAttach(ctx, "seq", &rfqn.RelationFQN{RelationName: "test"}, "id")
 	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	// Test concurrency
 	var wg sync.WaitGroup
@@ -600,10 +605,9 @@ func TestMemQDB_DropKeyRange(t *testing.T) {
 
 	// Drop non-existent KR
 	statements, err = memqdb.DropKeyRange(ctx, "krid1")
-	// Deleting keys that are already missing from the map is more is better than trying to behave differently when they are present.
-	assert.Equal(3, len(statements))
 	assert.NoError(err)
-	assert.NoError(memqdb.ExecNoTransaction(ctx, statements))
+	assert.Len(statements, 3)
+	assert.EqualError(memqdb.ExecNoTransaction(ctx, statements), `key range "krid1" not found`)
 
 	// Lock missing
 	keyRange2 := &qdb.KeyRange{
@@ -798,8 +802,9 @@ func TestDropDistribution_NonExistent(t *testing.T) {
 
 	ctx := context.TODO()
 
-	err = memqdb.DropDistribution(ctx, "nonexistent")
-	assert.Error(err)
+	stmts, err := memqdb.DropDistribution(ctx, "nonexistent")
+	assert.NoError(err)
+	assert.Error(memqdb.ExecNoTransaction(ctx, stmts))
 }
 
 func TestDropDistribution_Empty(t *testing.T) {
@@ -818,8 +823,9 @@ func TestDropDistribution_Empty(t *testing.T) {
 	assert.NoError(err)
 	assert.Equal("ds1", ds.ID)
 
-	err = memqdb.DropDistribution(ctx, "ds1")
+	stmts, err := memqdb.DropDistribution(ctx, "ds1")
 	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	_, err = memqdb.GetDistribution(ctx, "ds1")
 	assert.Error(err)
@@ -847,8 +853,9 @@ func TestDropDistribution_WithRelations(t *testing.T) {
 
 	_, err = memqdb.GetRelationDistribution(ctx, rel.QualifiedName())
 	assert.NoError(err)
-
-	assert.NoError(memqdb.DropDistribution(ctx, "ds1"))
+	stmts, err := memqdb.DropDistribution(ctx, "ds1")
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	_, err = memqdb.GetDistribution(ctx, "ds1")
 	assert.Error(err)
@@ -889,7 +896,9 @@ func TestDropDistribution_WithMultipleRelations(t *testing.T) {
 		assert.NoError(err)
 	}
 
-	assert.NoError(memqdb.DropDistribution(ctx, "ds1"))
+	stmts, err := memqdb.DropDistribution(ctx, "ds1")
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	for _, rel := range []*qdb.DistributedRelation{rel1, rel2, rel3} {
 		_, err = memqdb.GetRelationDistribution(ctx, rel.QualifiedName())
@@ -909,8 +918,12 @@ func TestDropDistribution_Twice(t *testing.T) {
 	assert.NoError(err)
 	assert.NoError(memqdb.ExecNoTransaction(ctx, chunk))
 
-	assert.NoError(memqdb.DropDistribution(ctx, "ds1"))
-	assert.Error(memqdb.DropDistribution(ctx, "ds1"))
+	stmts, err := memqdb.DropDistribution(ctx, "ds1")
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
+	stmts, err = memqdb.DropDistribution(ctx, "ds1")
+	assert.NoError(err)
+	assert.Error(memqdb.ExecNoTransaction(ctx, stmts))
 }
 
 func TestDropDistribution_DoesNotAffectOtherDistributions(t *testing.T) {
@@ -938,7 +951,9 @@ func TestDropDistribution_DoesNotAffectOtherDistributions(t *testing.T) {
 	assert.NoError(memqdb.AlterDistributionAttach(ctx, "ds2", []*qdb.DistributedRelation{relDS2}))
 	assert.NoError(memqdb.AlterDistributionAttach(ctx, "ds3", []*qdb.DistributedRelation{relDS3}))
 
-	assert.NoError(memqdb.DropDistribution(ctx, "ds1"))
+	stmts, err := memqdb.DropDistribution(ctx, "ds1")
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	ds2, err := memqdb.GetDistribution(ctx, "ds2")
 	assert.NoError(err)
@@ -971,7 +986,9 @@ func TestDropDistribution_NotInListAfterDrop(t *testing.T) {
 		assert.NoError(memqdb.ExecNoTransaction(ctx, chunk))
 	}
 
-	assert.NoError(memqdb.DropDistribution(ctx, "ds1"))
+	stmts, err := memqdb.DropDistribution(ctx, "ds1")
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	dists, err := memqdb.ListDistributions(ctx)
 	assert.NoError(err)
@@ -1002,7 +1019,9 @@ func TestDropDistribution_RelationCanBeReattachedAfterDrop(t *testing.T) {
 	}
 	assert.NoError(memqdb.AlterDistributionAttach(ctx, "ds1", []*qdb.DistributedRelation{rel}))
 
-	assert.NoError(memqdb.DropDistribution(ctx, "ds1"))
+	stmts, err := memqdb.DropDistribution(ctx, "ds1")
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	chunk, err = memqdb.CreateDistribution(ctx, qdb.NewDistribution("ds2", nil))
 	assert.NoError(err)
@@ -1035,14 +1054,21 @@ func TestDropReferenceRelation_PrefixNameBug(t *testing.T) {
 		ShardIDs:      []string{},
 	}
 
-	assert.NoError(memqdb.CreateReferenceRelation(ctx, rrPrefixName))
-	assert.NoError(memqdb.CreateReferenceRelation(ctx, rrWithPrefixName))
+	stmts, err := memqdb.CreateReferenceRelation(ctx, rrPrefixName)
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
+
+	stmts, err = memqdb.CreateReferenceRelation(ctx, rrWithPrefixName)
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	rrs, err := memqdb.ListReferenceRelations(ctx)
 	assert.NoError(err)
 	assert.Len(rrs, 2)
 
-	assert.NoError(memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "zz"}))
+	stmts, err = memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "zz"})
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	_, err = memqdb.GetReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "zz"})
 	assert.Error(err)
@@ -1051,7 +1077,9 @@ func TestDropReferenceRelation_PrefixNameBug(t *testing.T) {
 	assert.NoError(err)
 	assert.Equal("zzx", gotWithPrefixName.TableName)
 
-	assert.NoError(memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "zzx"}))
+	stmts, err = memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: "zzx"})
+	assert.NoError(err)
+	assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 
 	rrs, err = memqdb.ListReferenceRelations(ctx)
 	assert.NoError(err)
@@ -1067,14 +1095,17 @@ func TestDropReferenceRelation_PrefixNameBug_BothOrders(t *testing.T) {
 		ctx := context.TODO()
 
 		for _, name := range []string{"a", "ab", "abc"} {
-			assert.NoError(memqdb.CreateReferenceRelation(ctx, &qdb.ReferenceRelation{
+			stmts, err := memqdb.CreateReferenceRelation(ctx, &qdb.ReferenceRelation{
 				TableName: name, SchemaVersion: 1, ShardIDs: []string{},
-			}))
+			})
+			assert.NoError(err)
+			assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 		}
 
 		for _, name := range []string{"a", "ab", "abc"} {
-			assert.NoError(memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: name}),
-				"failed to drop %s", name)
+			stmts, err := memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: name})
+			assert.NoError(err)
+			assert.NoError(memqdb.ExecNoTransaction(ctx, stmts), "failed to drop %s", name)
 		}
 		rrs, err := memqdb.ListReferenceRelations(ctx)
 		assert.NoError(err)
@@ -1088,14 +1119,17 @@ func TestDropReferenceRelation_PrefixNameBug_BothOrders(t *testing.T) {
 		ctx := context.TODO()
 
 		for _, name := range []string{"a", "ab", "abc"} {
-			assert.NoError(memqdb.CreateReferenceRelation(ctx, &qdb.ReferenceRelation{
+			stmts, err := memqdb.CreateReferenceRelation(ctx, &qdb.ReferenceRelation{
 				TableName: name, SchemaVersion: 1, ShardIDs: []string{},
-			}))
+			})
+			assert.NoError(err)
+			assert.NoError(memqdb.ExecNoTransaction(ctx, stmts))
 		}
 
 		for _, name := range []string{"abc", "ab", "a"} {
-			assert.NoError(memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: name}),
-				"failed to drop %s", name)
+			stmts, err := memqdb.DropReferenceRelation(ctx, &rfqn.RelationFQN{RelationName: name})
+			assert.NoError(err)
+			assert.NoError(memqdb.ExecNoTransaction(ctx, stmts), "failed to drop %s", name)
 		}
 		rrs, err := memqdb.ListReferenceRelations(ctx)
 		assert.NoError(err)

@@ -293,9 +293,12 @@ func (a *Adapter) ListAllKeyRanges(ctx context.Context) ([]*kr.KeyRange, error) 
 	return krs, nil
 }
 
-// DEPRECATED
-func (a *Adapter) CreateKeyRange(_ context.Context, _ *kr.KeyRange) ([]qdb.QdbStatement, error) {
-	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (CreateKeyRange in Adapter). Use ExecuteNoTran or CommitTran")
+func (a *Adapter) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
+	c := proto.NewKeyRangeServiceClient(a.conn)
+	_, err := c.CreateKeyRange(ctx, &proto.CreateKeyRangeRequest{
+		KeyRangeInfo: kr.ToProto(),
+	})
+	return spqrerror.CleanGrpcError(err)
 }
 
 // DEPRECATED
@@ -469,8 +472,8 @@ func (a *Adapter) RedistributeKeyRange(ctx context.Context, req *kr.Redistribute
 	return spqrerror.CleanGrpcError(err)
 }
 
-func (a *Adapter) RebalanceDistribution(_ context.Context, _ string, _ *kr.CustomDataTypeRange, _ []string) error {
-	return spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution is not supported via adapter")
+func (a *Adapter) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
+	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution is not supported via adapter")
 }
 
 // RenameKeyRange renames a key range.
@@ -735,9 +738,17 @@ func (a *Adapter) ListDistributions(ctx context.Context) ([]*distributions.Distr
 	return models.ConvertManyWithError(resp.Distributions, distributions.DistributionFromProto)
 }
 
-// DEPRECATED
-func (a *Adapter) CreateDistribution(_ context.Context, _ *distributions.Distribution) ([]qdb.QdbStatement, error) {
-	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (CreateDistribution in Adapter). Use ExecuteNoTran or CommitTran")
+func (a *Adapter) CreateDistribution(ctx context.Context, distribution *distributions.Distribution) error {
+	c := proto.NewDistributionServiceClient(a.conn)
+
+	_, err := c.CreateDistribution(ctx, &proto.CreateDistributionRequest{
+		Distributions: []*proto.Distribution{distributions.DistributionToProto(distribution)},
+	})
+	if err != nil {
+		return spqrerror.CleanGrpcError(err)
+	}
+
+	return err
 }
 
 // TODO : unit tests

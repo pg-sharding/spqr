@@ -3,16 +3,20 @@
 package prep_stmt_test
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/pg-sharding/spqr/pkg/catalog"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/txstatus"
 	"github.com/pg-sharding/spqr/router/xproto"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPrepStmtSimple(t *testing.T) {
@@ -1119,6 +1123,93 @@ func TestPrepStmtMultishardXproto(t *testing.T) {
 			},
 		},
 	}
+
+	protoTestRunner(t, frontend, tt)
+}
+
+func TestPrepStmtGuardedCreateTable(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
+	table := "xproto_guarded_create_table"
+	frontend, conn, err := bootstrapConnection(t)
+	require.NoError(t, err, "startup failed")
+
+	defer func() { _ = conn.Close() }()
+
+	tt := []MessageGroup{{
+		Request: []pgproto3.FrontendMessage{
+			&pgproto3.Parse{
+				Name:  "xproto_guarded_create_table",
+				Query: "CREATE TABLE " + table + " (id int) /* __spqr__auto_distribution: ds1, __spqr__distribution_key: id */;",
+			},
+			&pgproto3.Bind{
+				PreparedStatement: "xproto_guarded_create_table",
+			},
+			&pgproto3.Execute{},
+			&pgproto3.Sync{},
+			&pgproto3.Parse{
+				Name:  "xproto_guarded_drop_table",
+				Query: "DROP TABLE " + table + ";",
+			},
+			&pgproto3.Bind{
+				PreparedStatement: "xproto_guarded_drop_table",
+			},
+			&pgproto3.Execute{},
+			&pgproto3.Sync{},
+			&pgproto3.Close{
+				Name:       "xproto_guarded_create_table",
+				ObjectType: 'S',
+			},
+			&pgproto3.Close{
+				Name:       "xproto_guarded_drop_table",
+				ObjectType: 'S',
+			},
+			&pgproto3.Sync{},
+		},
+		Response: []pgproto3.BackendMessage{
+			&pgproto3.ParseComplete{},
+			&pgproto3.BindComplete{},
+			&pgproto3.CommandComplete{
+				CommandTag: []byte("CREATE TABLE"),
+			},
+			&pgproto3.ReadyForQuery{
+				TxStatus: byte(txstatus.TXIDLE),
+			},
+			&pgproto3.ParseComplete{},
+			&pgproto3.BindComplete{},
+			&pgproto3.CommandComplete{
+				CommandTag: []byte("DROP TABLE"),
+			},
+			&pgproto3.ReadyForQuery{
+				TxStatus: byte(txstatus.TXIDLE),
+			},
+			&pgproto3.CloseComplete{},
+			&pgproto3.CloseComplete{},
+			&pgproto3.ReadyForQuery{
+				TxStatus: byte(txstatus.TXIDLE),
+			},
+		},
+	}, {
+		Request: []pgproto3.FrontendMessage{
+			&pgproto3.Query{
+				String: "SELECT __spqr__console_execute('ALTER DISTRIBUTION ds1 DETACH RELATION " + table + "')",
+			},
+		},
+		Response: []pgproto3.BackendMessage{
+			&pgproto3.RowDescription{
+				Fields: []pgproto3.FieldDescription{{
+					Name:         []byte("detach relation"),
+					DataTypeOID:  25,
+					DataTypeSize: -1,
+					TypeModifier: -1,
+				}},
+			},
+			&pgproto3.DataRow{Values: [][]byte{[]byte("relation name   -> " + table)}},
+			&pgproto3.DataRow{Values: [][]byte{[]byte("distribution id -> ds1")}},
+			&pgproto3.CommandComplete{CommandTag: []byte("SELECT 2")},
+			&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+		},
+	}}
 
 	protoTestRunner(t, frontend, tt)
 }
@@ -3811,6 +3902,24 @@ func TestExtendedErrorIgnoresUntilSync(t *testing.T) {
 				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
 			},
 		},
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Parse{
+					Name:  "err_test_server",
+					Query: "SELECT 1 / (random() * 0)::int",
+				},
+				&pgproto3.Bind{PreparedStatement: "err_test_server"},
+				&pgproto3.Execute{},
+				&pgproto3.Close{ObjectType: 'S', Name: "err_test_server"},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.ErrorResponse{Severity: "ERROR", Code: "22012"},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
 	} {
 		for _, msg := range msgroup.Request {
 			frontend.Send(msg)
@@ -4263,6 +4372,61 @@ func TestExtendedErrorDescribeAfterSync(t *testing.T) {
 		// 		},
 		// 	},
 		// },
+	}
+	protoTestRunner(t, frontend, tt)
+}
+
+func TestExtendedErrorRollbackAfterSync(t *testing.T) {
+
+	frontend, conn, err := bootstrapConnection(t)
+	assert.NoError(t, err, "startup failed")
+
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	tt := []MessageGroup{
+		{
+			CheckCodeOnly: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "BEGIN",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "err_test_nonexistent",
+				},
+				&pgproto3.Sync{},
+				&pgproto3.Parse{
+					Query: "ROLLBACK",
+				},
+				&pgproto3.Bind{},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("BEGIN"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.ErrorResponse{
+					Severity: "ERROR",
+					Code:     spqrerror.PG_PREPARED_STATEMENT_DOES_NOT_EXISTS,
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXERR),
+				},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("ROLLBACK"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
 	}
 	protoTestRunner(t, frontend, tt)
 }
@@ -6113,6 +6277,137 @@ func TestRewriteInsertXproto(t *testing.T) {
 	protoTestRunner(t, frontend, tt)
 }
 
+func TestExtendedDistributedInsertSelectUpsert(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
+	frontend, conn, err := bootstrapConnection(t)
+	assert.NoError(t, err, "startup failed")
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	tt := []MessageGroup{
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "BEGIN",
+				},
+				&pgproto3.Query{
+					String: "SET __spqr__.engine_v2 TO true",
+				},
+				&pgproto3.Query{
+					String: "INSERT INTO t2 (id, val) " +
+						"VALUES (1, 0), (12, 0), (1000, 0), (2000, 0)",
+				},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+			},
+			SkipCheckCommandTag: true,
+		},
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Parse{
+					Query: "INSERT INTO t2 (id, val) SELECT id, 1 FROM t2 WHERE id IN ($1, $2, $3, $4) " +
+						"ON CONFLICT (id) DO UPDATE SET val = t2.val + 1",
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{
+						[]byte("1"),
+						[]byte("12"),
+						[]byte("1000"),
+						[]byte("2000"),
+					},
+					ParameterFormatCodes: []int16{
+						xproto.FormatCodeText,
+						xproto.FormatCodeText,
+						xproto.FormatCodeText,
+						xproto.FormatCodeText,
+					},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+			},
+			SkipCheckCommandTag: true,
+		},
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "SELECT id, val FROM t2 " +
+						"WHERE id IN (1, 12, 1000, 2000) ORDER BY id",
+				},
+				&pgproto3.Query{
+					String: "ROLLBACK",
+				},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:                 []byte("id"),
+							TableAttributeNumber: 1,
+							DataTypeOID:          catalog.INT4OID,
+							DataTypeSize:         4,
+							TypeModifier:         -1,
+						},
+						{
+							Name:                 []byte("val"),
+							TableAttributeNumber: 2,
+							DataTypeOID:          catalog.INT4OID,
+							DataTypeSize:         4,
+							TypeModifier:         -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("1"), []byte("1")},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("12"), []byte("1")},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("1000"), []byte("1")},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("2000"), []byte("1")},
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SELECT 4"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("ROLLBACK"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+	}
+	protoTestRunner(t, frontend, tt)
+}
+
 func TestSplitUpdateXproto(t *testing.T) {
 	thisIsSPQRSpecificTest(t)
 
@@ -6272,6 +6567,100 @@ func TestSplitUpdateXproto(t *testing.T) {
 	protoTestRunner(t, frontend, tt)
 }
 
+func TestUUIDBindRouting(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
+	ctx := context.Background()
+	host := os.Getenv("POSTGRES_HOST")
+	if host == "" {
+		host = "[::1]"
+	}
+	port := os.Getenv("POSTGRES_PORT")
+	if port == "" {
+		port = "6432"
+	}
+
+	suffix := fmt.Sprintf("%d", os.Getpid())
+	distribution := "xproto_uuid_ds_" + suffix
+	table := "xproto_uuid_table_" + suffix
+
+	consoleConn, err := pgx.Connect(ctx, fmt.Sprintf(
+		"host=%s port=%s user=spqr-console dbname=spqr-console", host, port))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = consoleConn.Close(ctx) })
+	params := getConnectionParams()
+	appDSN := fmt.Sprintf("host=%s port=%s user=%s dbname=%s",
+		host, port, params["user"], params["database"])
+	if password := params["password"]; password != "" {
+		appDSN += " password=" + password
+	}
+	appConn, err := pgx.Connect(ctx, appDSN)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		_, _ = appConn.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+		_, _ = consoleConn.Exec(ctx, "DROP DISTRIBUTION "+distribution+" CASCADE")
+		_ = appConn.Close(ctx)
+	})
+
+	for _, query := range []string{
+		"CREATE DISTRIBUTION " + distribution + " COLUMN TYPES uuid",
+		"CREATE KEY RANGE xproto_uuid_hi_" + suffix + " FROM '88888888-8888-8888-8888-888888888888' ROUTE TO sh2 FOR DISTRIBUTION " + distribution,
+		"CREATE KEY RANGE xproto_uuid_lo_" + suffix + " FROM '00000000-0000-0000-0000-000000000000' ROUTE TO sh1 FOR DISTRIBUTION " + distribution,
+		"ALTER DISTRIBUTION " + distribution + " ATTACH RELATION " + table + " DISTRIBUTION KEY id",
+	} {
+		_, err := consoleConn.Exec(ctx, query)
+		require.NoError(t, err, query)
+	}
+	_, err = appConn.Exec(ctx, "CREATE TABLE "+table+" (id uuid)")
+	require.NoError(t, err)
+	_, err = appConn.Exec(ctx, "INSERT INTO "+table+" (id) VALUES ('88888888-0000-0000-0000-000000000001')")
+	require.NoError(t, err)
+
+	query := "SELECT 1 FROM " + table + " WHERE id = $1"
+	response := []pgproto3.BackendMessage{
+		&pgproto3.ParseComplete{},
+		&pgproto3.BindComplete{},
+		&pgproto3.DataRow{Values: [][]byte{[]byte("1")}},
+		&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")},
+		&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+	}
+
+	frontend, conn, err := bootstrapConnection(t)
+	require.NoError(t, err)
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	binaryUUID := []byte{0x88, 0x88, 0x88, 0x88, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}
+	protoTestRunner(t, frontend, []MessageGroup{
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Parse{Query: query, ParameterOIDs: []uint32{2950}},
+				&pgproto3.Bind{
+					Parameters:           [][]byte{[]byte("88888888000000000000000000000001")},
+					ParameterFormatCodes: []int16{xproto.FormatCodeText},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: response,
+		},
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Parse{Query: query, ParameterOIDs: []uint32{2950}},
+				&pgproto3.Bind{
+					Parameters:           [][]byte{binaryUUID},
+					ParameterFormatCodes: []int16{xproto.FormatCodeBinary},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: response,
+		},
+	})
+}
+
 func TestHintRoutingXproto(t *testing.T) {
 	thisIsSPQRSpecificTest(t)
 
@@ -6282,6 +6671,11 @@ func TestHintRoutingXproto(t *testing.T) {
 		_ = conn.Close()
 	}()
 
+	unknownHint := &pgproto3.NoticeResponse{
+		Severity: "WARNING",
+		Code:     "01000",
+		Message:  `hint "__spqr__unknown_hint" does not exist`,
+	}
 	tt := []MessageGroup{
 		{
 			Request: []pgproto3.FrontendMessage{
@@ -6433,6 +6827,131 @@ func TestHintRoutingXproto(t *testing.T) {
 				},
 			},
 		},
+		{
+			CheckCodeOnly: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "RESET ALL"},
+				&pgproto3.Query{String: "SET __spqr__distribution = 'ds1'"},
+				&pgproto3.Query{String: "INSERT INTO t (id) VALUES (1)"},
+				&pgproto3.Query{String: "INSERT INTO t (id) VALUES (20) /* __spqr__sharding_key: 20 */"},
+				&pgproto3.Parse{
+					Name:  "bound_routing_key",
+					Query: "SELECT id FROM t WHERE id < $1::int + $2::int",
+				},
+				&pgproto3.Query{String: "SET __spqr__sharding_key = '$2'"},
+				&pgproto3.Bind{
+					PreparedStatement: "bound_routing_key",
+					Parameters: [][]byte{
+						[]byte("2"),
+						[]byte("1"),
+					},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Bind{
+					PreparedStatement:    "bound_routing_key",
+					ParameterFormatCodes: []int16{xproto.FormatCodeText, xproto.FormatCodeBinary},
+					Parameters: [][]byte{
+						[]byte("2"),
+						{0, 0, 0, 12},
+					},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Query{String: "RESET __spqr__sharding_key"},
+				&pgproto3.Query{String: "DELETE FROM t WHERE id = 1"},
+				&pgproto3.Parse{
+					Query: "SELECT $1 FROM t /* __spqr__sharding_key: $0 */",
+				},
+				&pgproto3.Sync{},
+				&pgproto3.Parse{
+					Name:  "inline_sharding_key",
+					Query: "SELECT $1 FROM t /* __spqr__sharding_key: $1, __spqr__unknown_hint: true */",
+				},
+				&pgproto3.Bind{
+					PreparedStatement: "inline_sharding_key",
+					Parameters:        [][]byte{[]byte("20")},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Bind{
+					PreparedStatement: "inline_sharding_key",
+					Parameters:        [][]byte{[]byte("1")},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Query{String: "DELETE FROM t WHERE id = 20"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("RESET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.CommandComplete{CommandTag: []byte("INSERT 0 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.CommandComplete{CommandTag: []byte("SET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{Values: [][]byte{[]byte("1")}},
+				&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+
+				&pgproto3.BindComplete{},
+				&pgproto3.CommandComplete{CommandTag: []byte("SELECT 0")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.CommandComplete{CommandTag: []byte("RESET")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.CommandComplete{CommandTag: []byte("DELETE 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.ErrorResponse{Severity: "ERROR", Code: spqrerror.SPQR_VALUE_ERROR},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				unknownHint,
+				&pgproto3.DataRow{Values: [][]byte{[]byte("20")}},
+				&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.BindComplete{},
+				unknownHint,
+				&pgproto3.CommandComplete{CommandTag: []byte("SELECT 0")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.CommandComplete{CommandTag: []byte("DELETE 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+		{
+			CheckErrAll: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Parse{
+					Name:  "invalid_sharding_key_param",
+					Query: "SELECT $1 FROM t /* __spqr__sharding_key: $2 */",
+				},
+				&pgproto3.Sync{},
+				&pgproto3.Bind{
+					PreparedStatement: "invalid_sharding_key_param",
+				},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.ErrorResponse{
+					Severity: "ERROR",
+					Code:     spqrerror.SPQR_VALUE_ERROR,
+					Message:  "sharding key parameter $2 does not exist in the prepared statement",
+				},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.ErrorResponse{
+					Severity: "ERROR",
+					Code:     spqrerror.PG_PREPARED_STATEMENT_DOES_NOT_EXISTS,
+					Message:  "prepared statement \"invalid_sharding_key_param\" does not exist",
+				},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
 	}
 
 	protoTestRunner(t, frontend, tt)
@@ -6486,6 +7005,67 @@ func TestSimpleInTheMiddleOfExtended(t *testing.T) {
 	assert.NoError(t, conn.SetDeadline(time.Now().Add(30*time.Second)))
 
 	protoTestRunner(t, frontend, tt)
+}
+
+func TestSimpleExecutePreparedStatementXproto(t *testing.T) {
+	frontend, conn, err := bootstrapConnection(t)
+	assert.NoError(t, err, "startup failed")
+
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	response := []pgproto3.BackendMessage{
+		&pgproto3.CloseComplete{},
+		&pgproto3.ParseComplete{},
+	}
+	if !isPurePGTesting() {
+		response = append(response,
+			&pgproto3.BindComplete{},
+			&pgproto3.ParameterDescription{ParameterOIDs: []uint32{}},
+		)
+	}
+	response = append(response,
+		&pgproto3.RowDescription{
+			Fields: []pgproto3.FieldDescription{
+				{
+					Name:                 []byte("?column?"),
+					TableOID:             0,
+					TableAttributeNumber: 0,
+					DataTypeOID:          23,
+					DataTypeSize:         4,
+					TypeModifier:         -1,
+					Format:               0,
+				},
+			},
+		},
+		&pgproto3.DataRow{
+			Values: [][]byte{[]byte("1")},
+		},
+		&pgproto3.CommandComplete{
+			CommandTag: []byte("SELECT 1"),
+		},
+		&pgproto3.ReadyForQuery{
+			TxStatus: byte(txstatus.TXIDLE),
+		},
+	)
+
+	protoTestRunner(t, frontend, []MessageGroup{{
+		Request: []pgproto3.FrontendMessage{
+			&pgproto3.Close{
+				Name:       "p",
+				ObjectType: 'S',
+			},
+			&pgproto3.Parse{
+				Name:  "p",
+				Query: "select 1",
+			},
+			&pgproto3.Query{
+				String: "execute p",
+			},
+		},
+		Response: response,
+	}})
 }
 
 func TestPrepStmtPartialDeploy(t *testing.T) {
@@ -6625,6 +7205,42 @@ func TestPrepStmtPartialDeploy(t *testing.T) {
 	assert.NoError(t, conn.SetDeadline(time.Now().Add(30*time.Second)))
 
 	protoTestRunner(t, frontend, tt)
+}
+
+func TestPendingBeginTrailingComment(t *testing.T) {
+	frontend, conn, err := bootstrapConnection(t)
+	require.NoError(t, err, "startup failed")
+	defer func() { _ = conn.Close() }()
+	require.NoError(t, conn.SetDeadline(time.Now().Add(30*time.Second)))
+
+	protoTestRunner(t, frontend, []MessageGroup{
+		{
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{String: "BEGIN -- trailing comment"},
+				&pgproto3.Query{String: "SELECT 42 AS n"},
+				&pgproto3.Query{String: "ROLLBACK"},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("n"),
+							DataTypeOID:  catalog.INT4OID,
+							DataTypeSize: 4,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{Values: [][]byte{[]byte("42")}},
+				&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+	})
 }
 
 func TestSimpleBeginWithExtendedQueries(t *testing.T) {
@@ -6984,6 +7600,334 @@ func TestPostProcess(t *testing.T) {
 					TxStatus: byte(txstatus.TXACT),
 				},
 
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("ROLLBACK"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+		{
+			SkipCheckCommandTag: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "BEGIN",
+				},
+				&pgproto3.Query{
+					String: "SET LOCAL __spqr__.allow_postprocessing TO true",
+				},
+
+				&pgproto3.Query{
+					String: "SET LOCAL __spqr__.engine_v2 TO true",
+				},
+
+				&pgproto3.Parse{
+					Query: "SELECT EXISTS(SELECT 1 FROM t)",
+				},
+
+				&pgproto3.Bind{},
+				&pgproto3.Describe{
+					ObjectType: 'P',
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{
+					String: "ROLLBACK",
+				},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("BEGIN"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SET"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SET"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("exists"),
+							DataTypeOID:  catalog.BOOLOID,
+							DataTypeSize: 1,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{{'f'}},
+				},
+
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SELECT 1"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("ROLLBACK"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+		{
+			SkipCheckCommandTag: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "BEGIN",
+				},
+				&pgproto3.Query{
+					String: "SET LOCAL __spqr__.allow_postprocessing TO true",
+				},
+
+				&pgproto3.Query{
+					String: "SET LOCAL __spqr__.engine_v2 TO true",
+				},
+
+				&pgproto3.Parse{
+					Query: "SELECT count(1) FROM t WHERE $1",
+				},
+
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("true")},
+				},
+				&pgproto3.Describe{
+					ObjectType: 'P',
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{
+					String: "ROLLBACK",
+				},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("BEGIN"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SET"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SET"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("count"),
+							DataTypeOID:  catalog.INT8OID,
+							DataTypeSize: 8,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{{'0'}},
+				},
+
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SELECT 1"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("ROLLBACK"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+		{
+			SkipCheckCommandTag: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "BEGIN",
+				},
+				&pgproto3.Query{
+					String: "SET LOCAL __spqr__.allow_postprocessing TO true",
+				},
+				&pgproto3.Query{
+					String: "SET LOCAL __spqr__.engine_v2 TO true",
+				},
+				&pgproto3.Query{
+					String: "INSERT INTO t (id) VALUES (1), (11), (1000)",
+				},
+				&pgproto3.Parse{
+					Query: "SELECT SUM(id) FROM t WHERE $1",
+				},
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("true")},
+				},
+				&pgproto3.Describe{
+					ObjectType: 'P',
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Query{
+					String: "ROLLBACK",
+				},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("BEGIN"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SET"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SET"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:         []byte("sum"),
+							DataTypeOID:  catalog.INT8OID,
+							DataTypeSize: 8,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("1012")},
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SELECT 1"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("ROLLBACK"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+		/* test group by with distribution column fast path */
+		{
+			SkipCheckCommandTag: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "BEGIN",
+				},
+				&pgproto3.Query{
+					String: "SET LOCAL __spqr__.allow_postprocessing TO true",
+				},
+				&pgproto3.Query{
+					String: "SET LOCAL __spqr__.engine_v2 TO true",
+				},
+				&pgproto3.Query{
+					String: "INSERT INTO t (id) VALUES (1), (1), (1000)",
+				},
+				&pgproto3.Parse{
+					Query: "SELECT id, COUNT(*) FROM t GROUP BY id HAVING COUNT(*) > 1",
+				},
+				&pgproto3.Bind{},
+				&pgproto3.Describe{
+					ObjectType: 'P',
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Query{
+					String: "ROLLBACK",
+				},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("BEGIN"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SET"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.CommandComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.RowDescription{
+					Fields: []pgproto3.FieldDescription{
+						{
+							Name:                 []byte("id"),
+							DataTypeOID:          catalog.INT4OID,
+							DataTypeSize:         4,
+							TypeModifier:         -1,
+							TableAttributeNumber: 1,
+						},
+						{
+							Name:         []byte("count"),
+							DataTypeOID:  catalog.INT8OID,
+							DataTypeSize: 8,
+							TypeModifier: -1,
+						},
+					},
+				},
+				&pgproto3.DataRow{
+					Values: [][]byte{[]byte("1"), []byte("2")},
+				},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("SELECT 1"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
 				&pgproto3.CommandComplete{
 					CommandTag: []byte("ROLLBACK"),
 				},

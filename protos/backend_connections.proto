@@ -23,4 +23,6 @@ message BackendConnectionsInfo {
   int64 sync = 6;
   int64 tx_served = 7;
   int64 tx_status = 8;
+  uint64 owner_client_id = 9;
+  optional bool is_alive = 10;
 }

@@ -361,6 +361,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 		for retry := 0; retry < s.AcquireRetryCount; retry++ {
 			sh, err = s.pool.ConnectionHost(params.Clid, key, host)
 			if err != nil {
+				sh = nil
 				hostToReason[host.Address] = err.Error()
 
 				s.cache.MarkUnmatched(params.Tsa, host.Address, host.AZ, false, err.Error())
@@ -385,7 +386,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 				break
 			} else {
 				spqrlog.Zero.Error().
-					Err(err).
+					Str("reason", "tcp_not_established").
 					Str("host", host.Address).
 					Str("az", host.AZ).
 					Uint("client", params.Clid).
@@ -395,6 +396,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 					/* Uhh, this may be fatal.. */
 					return nil
 				}
+				sh = nil
 			}
 		}
 		/* sh == nil should be equivalent for err != nil check here
@@ -488,7 +490,6 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 		hostToReason[shard.Instance().Hostname()] = tcr.CR.Reason
 		_ = s.Put(shard)
 		return false
-
 	})
 	if sh != nil {
 		return sh, nil
@@ -701,7 +702,7 @@ func (s *DBPool) Put(sh shard.ShardHostInstance) error {
 	if sh == nil {
 		return fmt.Errorf("unable to put malformed connection to pool")
 	}
-	if sh.Sync() != 0 || sh.DataPending() || sh.IsStale() {
+	if !shard.IsSynchronized(sh) || sh.IsStale() {
 		spqrlog.Zero.Error().
 			Uint("shard", spqrlog.GetPointer(sh)).
 			Int64("sync", sh.Sync()).

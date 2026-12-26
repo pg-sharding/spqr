@@ -32,7 +32,7 @@ type shardHostPool struct {
 	host string
 	az   string
 
-	discardCount int64
+	discardCount atomic.Int64
 	acquireCount int64
 	reuseCount   int64
 
@@ -101,7 +101,7 @@ func (h *shardHostPool) View() Statistics {
 		UsedConnections:   int64(len(h.active)),
 		IdleConnections:   int64(len(h.pool)),
 		QueueResidualSize: int64(len(h.queue)),
-		DiscardCount:      h.discardCount,
+		DiscardCount:      h.discardCount.Load(),
 		AcquireCount:      h.acquireCount,
 		ReuseCount:        h.reuseCount,
 	}
@@ -186,6 +186,9 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 			continue
 		}
 
+		if owner, ok := sh.(shard.ClientOwnerSetter); ok {
+			owner.SetOwnerClientID(uint64(clid))
+		}
 		h.active[sh.ID()] = sh
 		h.reuseCount++
 		h.acquireCount++
@@ -215,6 +218,9 @@ func (h *shardHostPool) Connection(clid uint, shardKey kr.ShardKey) (shard.Shard
 		Str("key", shardKey.Name).
 		Str("host", h.host).Uint("id", sh.ID()).
 		Msg("allocated new connections")
+	if owner, ok := sh.(shard.ClientOwnerSetter); ok {
+		owner.SetOwnerClientID(uint64(clid))
+	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -244,7 +250,7 @@ func (h *shardHostPool) Discard(sh shard.ShardHostInstance) error {
 		Int64("sync count", sh.Sync()).
 		Msg("discard connection to hostname from pool")
 
-	h.discardCount++
+	h.discardCount.Add(1)
 
 	/* do not hold mutex while cleanup server connection */
 	err := sh.Close()
@@ -260,6 +266,9 @@ func (h *shardHostPool) Discard(sh shard.ShardHostInstance) error {
 
 	/* acquired tok, release it */
 	h.queue <- struct{}{}
+	if owner, ok := sh.(shard.ClientOwnerSetter); ok {
+		owner.SetOwnerClientID(0)
+	}
 
 	delete(h.active, sh.ID())
 
@@ -267,7 +276,7 @@ func (h *shardHostPool) Discard(sh shard.ShardHostInstance) error {
 }
 
 // Put puts the given shard back into the shard pool.
-// It first checks if the shard's transaction status is idle.
+// It first checks if the shard is idle and synchronized.
 // If not, it discards the shard.
 // Then, it removes the shard from the active map and adds it back to the pool.
 //
@@ -284,7 +293,7 @@ func (h *shardHostPool) Put(sh shard.ShardHostInstance) error {
 		Str("host", sh.Instance().Hostname()).
 		Msg("put connection back to pool")
 
-	if sh.TxStatus() != txstatus.TXIDLE {
+	if sh.TxStatus() != txstatus.TXIDLE || !shard.IsSynchronized(sh) {
 		return h.Discard(sh)
 	}
 
@@ -299,6 +308,9 @@ func (h *shardHostPool) Put(sh shard.ShardHostInstance) error {
 
 	/* acquired tok, release it */
 	h.queue <- struct{}{}
+	if owner, ok := sh.(shard.ClientOwnerSetter); ok {
+		owner.SetOwnerClientID(0)
+	}
 
 	delete(h.active, sh.ID())
 

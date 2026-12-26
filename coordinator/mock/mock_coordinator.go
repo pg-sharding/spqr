@@ -308,12 +308,11 @@ func (mr *MockCoordinatorMockRecorder) CommitTran(ctx, arg1 any) *gomock.Call {
 }
 
 // CreateDistribution mocks base method.
-func (m *MockCoordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) ([]qdb.QdbStatement, error) {
+func (m *MockCoordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateDistribution", ctx, ds)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // CreateDistribution indicates an expected call of CreateDistribution.
@@ -323,12 +322,11 @@ func (mr *MockCoordinatorMockRecorder) CreateDistribution(ctx, ds any) *gomock.C
 }
 
 // CreateKeyRange mocks base method.
-func (m *MockCoordinator) CreateKeyRange(ctx context.Context, arg1 *kr.KeyRange) ([]qdb.QdbStatement, error) {
+func (m *MockCoordinator) CreateKeyRange(ctx context.Context, arg1 *kr.KeyRange) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "CreateKeyRange", ctx, arg1)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // CreateKeyRange indicates an expected call of CreateKeyRange.
@@ -1130,17 +1128,18 @@ func (mr *MockCoordinatorMockRecorder) QDB() *gomock.Call {
 }
 
 // RebalanceDistribution mocks base method.
-func (m *MockCoordinator) RebalanceDistribution(ctx context.Context, distributionID string, datarange *kr.CustomDataTypeRange, shards []string) error {
+func (m *MockCoordinator) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RebalanceDistribution", ctx, distributionID, datarange, shards)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret := m.ctrl.Call(m, "RebalanceDistribution", ctx, req)
+	ret0, _ := ret[0].(*kr.RebalanceDistributionReply)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // RebalanceDistribution indicates an expected call of RebalanceDistribution.
-func (mr *MockCoordinatorMockRecorder) RebalanceDistribution(ctx, distributionID, datarange, shards any) *gomock.Call {
+func (mr *MockCoordinatorMockRecorder) RebalanceDistribution(ctx, req any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RebalanceDistribution", reflect.TypeOf((*MockCoordinator)(nil).RebalanceDistribution), ctx, distributionID, datarange, shards)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RebalanceDistribution", reflect.TypeOf((*MockCoordinator)(nil).RebalanceDistribution), ctx, req)
 }
 
 // RedistributeKeyRange mocks base method.

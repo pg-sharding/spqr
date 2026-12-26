@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caio/go-tdigest"
 	"github.com/pg-sharding/spqr/pkg/errcounter"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/prepstatement"
@@ -72,8 +71,15 @@ type RouterClient interface {
 	GetCancelKey() []byte
 }
 
+const (
+	waitEventNone uint32 = iota
+	waitEventClientRead
+	waitEventClientWrite
+)
+
 type PsqlClient struct {
 	session.SessionParamsHolder
+	waitEvent atomic.Uint32
 	/* cancel */
 	csm *pgproto3.CancelRequest
 
@@ -104,8 +110,8 @@ type PsqlClient struct {
 
 	cacheCC pgproto3.CommandComplete
 
-	RouterTime *tdigest.TDigest
-	ShardTime  *tdigest.TDigest
+	RouterTime statistics.TimeDigest
+	ShardTime  statistics.TimeDigest
 
 	TimeData *statistics.StartTimes
 
@@ -162,16 +168,8 @@ func (cl *PsqlClient) GetTimeQuantile(statType statistics.StatisticsType, q floa
 
 	switch statType {
 	case statistics.StatisticsTypeRouter:
-		if cl.RouterTime.Count() == 0 {
-			return 0
-		}
-
 		return cl.RouterTime.Quantile(q)
 	case statistics.StatisticsTypeShard:
-		if cl.ShardTime.Count() == 0 {
-			return 0
-		}
-
 		return cl.ShardTime.Quantile(q)
 	default:
 		return 0
@@ -228,9 +226,6 @@ func NewPsqlClient(pgconn conn.RawConn, pt port.RouterPortType, showNoticeMessag
 	cl.id = spqrlog.GetPointer(cl)
 
 	cl.serverP.Store(nil)
-
-	cl.RouterTime, _ = tdigest.New()
-	cl.ShardTime, _ = tdigest.New()
 
 	return cl
 }
@@ -799,7 +794,7 @@ func (cl *PsqlClient) DB() string {
 }
 
 func (cl *PsqlClient) receivePassword() (string, error) {
-	msg, err := cl.be.Receive()
+	msg, err := cl.receiveMessage()
 	if err != nil {
 		return "", err
 	}
@@ -833,13 +828,31 @@ func (cl *PsqlClient) PasswordMD5(salt [4]byte) (string, error) {
 	return cl.receivePassword()
 }
 
+func (cl *PsqlClient) receiveMessage() (pgproto3.FrontendMessage, error) {
+	cl.waitEvent.Store(waitEventClientRead)
+	defer cl.waitEvent.Store(waitEventNone)
+	return cl.be.Receive()
+}
+
+// WaitEvent returns the wait event for the client socket, if one is active.
+func (cl *PsqlClient) WaitEvent() (string, string) {
+	switch cl.waitEvent.Load() {
+	case waitEventClientRead:
+		return "Client", "ClientRead"
+	case waitEventClientWrite:
+		return "Client", "ClientWrite"
+	default:
+		return "", ""
+	}
+}
+
 func (cl *PsqlClient) Receive() (pgproto3.FrontendMessage, error) {
 	if cl.peekMsg != nil {
 		msg := cl.peekMsg
 		cl.peekMsg = nil
 		return msg, nil
 	}
-	msg, err := cl.be.Receive()
+	msg, err := cl.receiveMessage()
 	spqrlog.Zero.Trace().
 		Uint("client", cl.ID()).
 		Interface("message", msg).
@@ -855,7 +868,7 @@ func (cl *PsqlClient) Peek() (pgproto3.FrontendMessage, error) {
 			Msg("peek message from client")
 		return cl.peekMsg, nil
 	}
-	msg, err := cl.be.Receive()
+	msg, err := cl.receiveMessage()
 	spqrlog.Zero.Debug().
 		Uint("client", cl.ID()).
 		Interface("message", msg).
@@ -868,6 +881,8 @@ func (cl *PsqlClient) Peek() (pgproto3.FrontendMessage, error) {
 }
 
 func (cl *PsqlClient) Flush() error {
+	cl.waitEvent.Store(waitEventClientWrite)
+	defer cl.waitEvent.Store(waitEventNone)
 	return cl.be.Flush()
 }
 
@@ -881,7 +896,7 @@ func (cl *PsqlClient) Send(msg pgproto3.BackendMessage) error {
 
 	switch msg.(type) {
 	case *pgproto3.ReadyForQuery, *pgproto3.ErrorResponse, *pgproto3.AuthenticationCleartextPassword, *pgproto3.AuthenticationOk, *pgproto3.AuthenticationMD5Password, *pgproto3.AuthenticationGSS, *pgproto3.AuthenticationGSSContinue, *pgproto3.AuthenticationSASLFinal, *pgproto3.AuthenticationSASLContinue, *pgproto3.AuthenticationSASL, *pgproto3.CopyInResponse, *pgproto3.CopyOutResponse, *pgproto3.CopyBothResponse:
-		return cl.be.Flush()
+		return cl.Flush()
 	default:
 		return nil
 	}

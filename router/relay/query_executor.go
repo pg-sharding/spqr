@@ -14,7 +14,8 @@ import (
 )
 
 type QueryDesc struct {
-	Msg pgproto3.FrontendMessage
+	Msg           pgproto3.FrontendMessage
+	preparedQuery string
 
 	simple    bool
 	ParamsNum int

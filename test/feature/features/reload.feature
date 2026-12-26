@@ -6,35 +6,38 @@ Feature: Config reloading works
     ROUTER_CONFIG=/spqr/test/feature/conf/router_with_incorrect_password.yaml
     """
     Given cluster is up and running
-    When I run command on host "shard1"
+    When I execute SQL on host "shard1"
     """
-    psql -c "CREATE user regress2 WITH PASSWORD '12345678' LOGIN" -d postgres -U postgres -p 6432
+    CREATE ROLE regress2 LOGIN PASSWORD '12345678';
     """
-    Then command return code should be "0"
-    When I run command on host "shard1"
+    And I run SQL on host "shard1"
     """
-    datadir=$(sudo -u postgres psql -p 6432 -c "SHOW data_directory" | grep 'var/lib')
-    echo 'host all all all password' > $datadir/pg_hba.conf
-    service postgresql reload
+    SHOW hba_file;
     """
-    Then command return code should be "0"
-    And I wait for host "shard1" to respond
+    Then we save response row "0" column "hba_file"
+    When I write file {{.hba_file}} on host "shard1"
+    """
+    local all all trust
+    host all regress2 all password
+    host all all all trust
+    host replication all all trust
+    """
+    And I reload configuration on host "shard1"
 
-    When I run command on host "router"
+    When I run SQL in a new session on host "router" as user "regress2"
     """
-    psql -h localhost -p 6432 -U regress2 -d regress -c 'SELECT 1' 2>&1
+    SELECT 1;
     """
-    Then command return code should be "2"
-    And command output should match regexp
+    Then command return code should be "1"
+    And SQL error on host "router" should match json_regexp
     """
-    password authentication failed for user "regress2"
+    "password authentication failed for user \"regress2\""
     """
-    When I run command on host "router"
+    When I replace "(?m)^([ \t]+password: )12345679$" in router configuration on host "router"
     """
-    sed -i 's/12345679/12345678/g' $ROUTER_CONFIG
+    ${1}12345678
     """
-    Then command return code should be "0"
-    When I reload configuration on host "router"
+    And I reload configuration on host "router"
     When I run SQL on host "router" as user "regress2"
     """
     SELECT 1
@@ -52,27 +55,26 @@ Feature: Config reloading works
     ROUTER_CONFIG=/spqr/test/feature/conf/router_with_incorrect_password.yaml
     """
     Given cluster is up and running
-    When I run command on host "router"
+    When I run SQL in a new session on host "router" as user "regress"
     """
-    psql -h localhost -p 6432 -U regress -d regress -c "SELECT 1 /* __spqr__execute_on: sh1 */" 2>&1
+    SELECT 1 /* __spqr__execute_on: sh1 */;
     """
     Then command return code should be "0"
-    And command output should match regexp
+    And SQL notices should match regexp
     """
     NOTICE:.*send query to shard\(s\) : sh1
     """
-    When I run command on host "router"
+    When I replace "(?m)^show_notice_messages: true$" in router configuration on host "router"
     """
-    sed -i 's/show_notice_messages: true/show_notice_messages: false/g' $ROUTER_CONFIG
+    show_notice_messages: false
+    """
+    And I reload configuration on host "router"
+    When I run SQL in a new session on host "router" as user "regress"
+    """
+    SELECT 1 /* __spqr__execute_on: sh1 */;
     """
     Then command return code should be "0"
-    When I reload configuration on host "router"
-    When I run command on host "router"
-    """
-    psql -h localhost -p 6432 -U regress -d regress -c "SELECT 1 /* __spqr__execute_on: sh1 */" 2>&1
-    """
-    Then command return code should be "0"
-    And command output should not match regexp
+    And SQL notices should not match regexp
     """
     NOTICE:.*send query to shard\(s\) : sh1
     """
@@ -84,19 +86,23 @@ Feature: Config reloading works
     ROUTER_CONFIG=/spqr/test/feature/conf/router_with_auth_rules.yaml
     """
     Given cluster is up and running
-    When I run command on host "shard1"
+    When I execute SQL on host "shard1"
     """
-    psql -c "CREATE user regress2 WITH PASSWORD '12345678' LOGIN" -d postgres -U postgres -p 6432
+    CREATE ROLE regress2 LOGIN PASSWORD '12345678';
     """
-    Then command return code should be "0"
-    When I run command on host "shard1"
+    And I run SQL on host "shard1"
     """
-    datadir=$(sudo -u postgres psql -p 6432 -c "SHOW data_directory" | grep 'var/lib')
-    echo 'host all all all password' > $datadir/pg_hba.conf
-    service postgresql reload
+    SHOW hba_file;
     """
-    Then command return code should be "0"
-    And I wait for host "shard1" to respond
+    Then we save response row "0" column "hba_file"
+    When I write file {{.hba_file}} on host "shard1"
+    """
+    local all all trust
+    host all regress2 all password
+    host all all all trust
+    host replication all all trust
+    """
+    And I reload configuration on host "shard1"
 
     When I run SQL on host "router" as user "regress3"
     """
@@ -106,4 +112,126 @@ Feature: Config reloading works
     And SQL result should match regexp
     """
     1
+    """
+
+  @pure_pg
+  Scenario: Maintain params persists across reload
+    Given cluster environment is
+    """
+    ROUTER_CONFIG=/spqr/test/feature/conf/router_with_autoconf.yaml
+    """
+    Given cluster is up and running
+    When I run SQL on host "router"
+    """
+    SHOW __spqr__maintain_params;
+    """
+    Then SQL result should match json_exactly
+    """
+    [{"maintain params": "false"}]
+    """
+    When I execute SQL on host "router-admin"
+    """
+    ALTER SYSTEM SET __spqr__maintain_params = 'on';
+    """
+    And I reload configuration on host "router"
+    Then file "/var/log/spqr-router.log" on host "router" should eventually match regexp
+    """
+    executed autoconf
+    """
+    When I run SQL on host "router"
+    """
+    SHOW __spqr__maintain_params;
+    """
+    Then SQL result should match json_exactly
+    """
+    [{"maintain params": "true"}]
+    """
+
+  @pure_pg
+  Scenario: Default target session attrs reload works
+    Given cluster is up and running
+    When I run SQL in a new session on host "router" as user "regress"
+    """
+    SHOW __spqr__target_session_attrs;
+    """
+    Then command return code should be "0"
+    And SQL result should match json_exactly
+    """
+    [{"target session attrs": "smart-read-write"}]
+    """
+    When I replace "(?m)^query_routing:$" in router configuration on host "router"
+    """
+    query_routing:
+      default_target_session_attrs: read-only
+    """
+    And I reload configuration on host "router"
+    And I run SQL in a new session on host "router" as user "regress"
+    """
+    SHOW __spqr__target_session_attrs;
+    """
+    Then command return code should be "0"
+    And SQL result should match json_exactly
+    """
+    [{"target session attrs": "read-only"}]
+    """
+
+  @pure_pg
+  Scenario: Frontend rules reload works
+    Given cluster environment is
+    """
+    ROUTER_CONFIG=/spqr/test/feature/conf/router_with_incorrect_password.yaml
+    """
+    Given cluster is up and running
+    When I run SQL on host "shard1"
+    """
+    CREATE ROLE regress2 LOGIN PASSWORD '12345679';
+    """
+    Then command return code should be "0"
+    When I run SQL in a new session on host "router" as user "regress2"
+    """
+    SELECT 1;
+    """
+    Then command return code should be "0"
+    When I replace "(?m)^(    usr: regress2\n    pool_default: false\n    pool_mode: TRANSACTION\n    auth_rule:\n      auth_method: )ok$" in router configuration on host "router"
+    """
+    ${1}notok
+    """
+    And I reload configuration on host "router"
+    And I run SQL in a new session on host "router" as user "regress2"
+    """
+    SELECT 1;
+    """
+    Then command return code should be "1"
+    And SQL error on host "router" should match regexp
+    """
+    user regress2 regress blocked
+    """
+    When I replace "(?m)^([ \t]+auth_method: )notok$" in router configuration on host "router"
+    """
+    ${1}ok
+    """
+    And I reload configuration on host "router"
+    And I run SQL in a new session on host "router" as user "regress2"
+    """
+    SELECT 1;
+    """
+    Then command return code should be "0"
+
+  @pure_pg
+  Scenario: Log filename reload works
+    Given cluster is up and running
+    When I replace "(?m)^log_level: debug$" in router configuration on host "router"
+    """
+    log_level: debug
+    log_filename: /tmp/spqr-reloaded.log
+    """
+    And I reload configuration on host "router"
+    And I run SQL on host "router"
+    """
+    SELECT 1 AS reload_log_marker;
+    """
+    Then command return code should be "0"
+    And file "/tmp/spqr-reloaded.log" on host "router" should eventually match regexp
+    """
+    SELECT 1 AS reload_log_marker
     """

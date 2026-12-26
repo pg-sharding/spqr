@@ -11,16 +11,13 @@ import (
 func TestTransactionFromProto(t *testing.T) {
 	is := assert.New(t)
 	t.Run("happy path", func(_ *testing.T) {
-		distribution := &proto.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"integer"},
-		}
+		seqName := "something"
 		protoTran := &proto.MetaTransactionReply{
 			TransactionId: "6ca41a0b-8446-4098-abcf-d9802bea3447",
 			MetaCmdList: []*proto.MetaTransactionGossipCommand{
 				{
-					CreateDistribution: &proto.CreateDistributionGossip{
-						Distributions: []*proto.Distribution{distribution},
+					CreateSequence: &proto.CreateSequenceGossip{
+						SeqName: seqName,
 					},
 				},
 			},
@@ -29,8 +26,8 @@ func TestTransactionFromProto(t *testing.T) {
 		is.NoError(err)
 		chunk := NewMetaTransactionChunk([]*proto.MetaTransactionGossipCommand{
 			{
-				CreateDistribution: &proto.CreateDistributionGossip{
-					Distributions: []*proto.Distribution{distribution},
+				CreateSequence: &proto.CreateSequenceGossip{
+					SeqName: seqName,
 				},
 			},
 		},
@@ -51,40 +48,40 @@ func TestTransactionFromProto(t *testing.T) {
 func TestCheckCommandPart(t *testing.T) {
 	t.Run("pass through ERROR", func(t *testing.T) {
 		is := assert.New(t)
-		actual := checkCommandPart(nil, GRError, GRCreateKeyRange)
+		actual := checkCommandPart(nil, GRError, GRCreateSequence)
 		is.Equal(actual, GRError)
-		data := &proto.CreateDistributionGossip{}
+		data := &proto.CreateSequenceGossip{}
 		actual = checkCommandPart(data, GRError, GRUnknown)
 		is.Equal(actual, GRError)
-		var data1 *proto.CreateDistributionGossip
-		actual = checkCommandPart(data1, GRError, GRCreateKeyRange)
+		var data1 *proto.CreateSequenceGossip
+		actual = checkCommandPart(data1, GRError, GRCreateSequence)
 		is.Equal(actual, GRError)
 	})
 	t.Run("nil passed no changes", func(t *testing.T) {
 		is := assert.New(t)
-		actual := checkCommandPart(nil, GRCreateKeyRange, GRCreateKeyRange)
-		is.Equal(actual, GRCreateKeyRange)
+		actual := checkCommandPart(nil, GRCreateSequence, GRCreateSequence)
+		is.Equal(actual, GRCreateSequence)
 		actual = checkCommandPart(nil, GRUnknown, GRUnknown)
 		is.Equal(actual, GRUnknown)
 	})
 	t.Run("empty data passed no changes", func(t *testing.T) {
 		is := assert.New(t)
-		var data *proto.CreateDistributionGossip
-		actual := checkCommandPart(data, GRCreateDistributionRequest, GRCreateDistributionRequest)
-		is.Equal(actual, GRCreateDistributionRequest)
+		var data *proto.CreateSequenceGossip
+		actual := checkCommandPart(data, GRCreateSequence, GRCreateSequence)
+		is.Equal(actual, GRCreateSequence)
 		actual = checkCommandPart(data, GRUnknown, GRUnknown)
 		is.Equal(actual, GRUnknown)
 	})
 	t.Run("NO EMPTY data passed GRUnknown current", func(t *testing.T) {
 		is := assert.New(t)
-		data := &proto.CreateDistributionGossip{}
-		actual := checkCommandPart(data, GRUnknown, GRCreateDistributionRequest)
-		is.Equal(actual, GRCreateDistributionRequest)
+		data := &proto.CreateSequenceGossip{}
+		actual := checkCommandPart(data, GRUnknown, GRCreateSequence)
+		is.Equal(actual, GRCreateSequence)
 	})
 	t.Run("NO EMPTY data passed current IS NOT GRUnknown", func(t *testing.T) {
 		is := assert.New(t)
-		data := &proto.CreateDistributionGossip{}
-		actual := checkCommandPart(data, GRDropKeyRange, GRCreateDistributionRequest)
+		data := &proto.CreateSequenceGossip{}
+		actual := checkCommandPart(data, GRDropKeyRange, GRCreateSequence)
 		is.Equal(actual, GRError)
 	})
 }
@@ -93,25 +90,25 @@ func TestGetGossipRequestType(t *testing.T) {
 	is := assert.New(t)
 	t.Run("happy path proto.CreateDistributionGossip", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateDistribution: &proto.CreateDistributionGossip{},
+			CreateSequence: &proto.CreateSequenceGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
 		is.True(ok)
-		is.Equal(GRCreateDistributionRequest, actual)
+		is.Equal(GRCreateSequence, actual)
 	})
 	t.Run("happy path proto.CreateDistributionGossip", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateKeyRange: &proto.CreateKeyRangeGossip{},
+			CreateSequence: &proto.CreateSequenceGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
 		is.True(ok)
-		is.Equal(GRCreateKeyRange, actual)
+		is.Equal(GRCreateSequence, actual)
 	})
 
 	t.Run("failed algebraic type parsing", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateKeyRange:     &proto.CreateKeyRangeGossip{},
-			CreateDistribution: &proto.CreateDistributionGossip{},
+			DropKeyRange:   &proto.DropKeyRangeGossip{},
+			CreateSequence: &proto.CreateSequenceGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
 		is.False(ok)
@@ -128,7 +125,7 @@ func TestGetGossipRequestType(t *testing.T) {
 	})
 	t.Run("failed algebraic type parsing, case 2", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateKeyRange: &proto.CreateKeyRangeGossip{},
+			CreateSequence: &proto.CreateSequenceGossip{},
 			DropKeyRange:   &proto.DropKeyRangeGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
@@ -143,8 +140,8 @@ func TestGetGossipRequestType(t *testing.T) {
 	})
 	t.Run("failed algebraic type parsing, case: NOT NILL, NIL, NOT NILL", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
-			CreateDistribution: &proto.CreateDistributionGossip{},
-			DropKeyRange:       &proto.DropKeyRangeGossip{},
+			CreateSequence: &proto.CreateSequenceGossip{},
+			DropKeyRange:   &proto.DropKeyRangeGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
 		is.False(ok)
@@ -162,7 +159,7 @@ func TestGetGossipRequestType(t *testing.T) {
 	t.Run("fail proto.CreateSequenceGossip", func(_ *testing.T) {
 		cmd := &proto.MetaTransactionGossipCommand{
 			CreateSequence: &proto.CreateSequenceGossip{},
-			CreateKeyRange: &proto.CreateKeyRangeGossip{},
+			DropKeyRange:   &proto.DropKeyRangeGossip{},
 		}
 		actual, ok := GetGossipRequestType(cmd)
 		is.False(ok)
