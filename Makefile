@@ -120,7 +120,7 @@ unittest-race:
 	go test -v -race -count 20 -timeout 5m -run "TestDbPoolRaces|TestShardPoolConnectionAcquire(Limit|Discard)"  ./pkg/pool/
 
 unittest:
-	go test -timeout 300s ./cmd/... ./pkg/... ./router/... ./coordinator/... ./yacc/console... ./yacc/hostspec/...
+	go test -timeout 120s ./cmd/... ./pkg/... ./router/... ./coordinator/... ./yacc/console... ./yacc/hostspec/...
 	$(MAKE) unittest-race
 
 bench:
