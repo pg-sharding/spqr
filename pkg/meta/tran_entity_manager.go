@@ -238,23 +238,6 @@ func (t *TranEntityManager) ListSequences(ctx context.Context) ([]string, error)
 	return result, nil
 }
 
-func (t *TranEntityManager) CreateSequence(_ context.Context, seqName string, initialValue int64) error {
-	commands := []*proto.MetaTransactionGossipCommand{
-		{CreateSequence: &proto.CreateSequenceGossip{
-			SeqName:      seqName,
-			InitialValue: initialValue,
-		}},
-	}
-	if _, ok := t.sequences.Items()[seqName]; ok {
-		return fmt.Errorf("sequence %s already present in qdb", seqName)
-	}
-	if err := t.state.Append(commands); err != nil {
-		return err
-	}
-	t.sequences.Save(seqName, initialValue)
-	return nil
-}
-
 type MetaEntityList[T any] struct {
 	existsItems  map[string]T
 	deletedItems map[string]struct{}
