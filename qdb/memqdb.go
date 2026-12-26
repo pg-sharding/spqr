@@ -325,7 +325,13 @@ func (q *MemQDB) updateKeyRangeQdbStatements(keyRange *KeyRange) ([]QdbStatement
 }
 
 // TODO : unit tests
-func (q *MemQDB) CreateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
+func (q *MemQDB) CreateKeyRange(ctx context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
+	created := *keyRange
+	stampKeyRangeCreate(ctx, &created)
+	return q.RestoreKeyRange(&created)
+}
+
+func (q *MemQDB) RestoreKeyRange(keyRange *KeyRange) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: add key range")
 
 	commands, err := q.createKeyRangeQdbStatements(keyRange)
@@ -357,10 +363,12 @@ func (q *MemQDB) getKeyrangeInternal(id string) (*KeyRange, error) {
 }
 
 // TODO : unit tests
-func (q *MemQDB) UpdateKeyRange(_ context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
+func (q *MemQDB) UpdateKeyRange(ctx context.Context, keyRange *KeyRange) ([]QdbStatement, error) {
 	spqrlog.Zero.Debug().Interface("key-range", keyRange).Msg("memqdb: update key range")
 
-	return q.updateKeyRangeQdbStatements(keyRange)
+	updated := *keyRange
+	stampKeyRangeUpdate(ctx, &updated)
+	return q.updateKeyRangeQdbStatements(&updated)
 }
 
 // TODO : unit tests
@@ -621,27 +629,28 @@ func (q *MemQDB) ShareKeyRange(id string) error {
 }
 
 // TODO: unit tests
-func (q *MemQDB) RenameKeyRange(_ context.Context, krId, krIdNew string) error {
+func (q *MemQDB) RenameKeyRange(ctx context.Context, krID, krIDNew string) error {
 	spqrlog.Zero.Debug().
-		Str("id", krId).
-		Str("new id", krIdNew).
+		Str("id", krID).
+		Str("new id", krIDNew).
 		Msg("memqdb: rename key range")
 
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	kr, err := q.getKeyrangeInternal(krId)
+	kr, err := q.getKeyrangeInternal(krID)
 	if err != nil {
 		return err
 	}
-	kr.KeyRangeID = krIdNew
+	kr.KeyRangeID = krIDNew
 	kr.Locked = false
+	stampKeyRangeUpdate(ctx, kr)
 
 	stmts, err := q.createKeyRangeQdbStatements(kr)
 	if err != nil {
 		return err
 	}
-	dropStmts, err := q.dropKeyRangeQdbStatements(krId)
+	dropStmts, err := q.dropKeyRangeQdbStatements(krID)
 	if err != nil {
 		return err
 	}
