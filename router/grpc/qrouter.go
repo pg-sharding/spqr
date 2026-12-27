@@ -383,8 +383,13 @@ func (l *LocalQrouterServer) CloseRouter(_ context.Context, _ *emptypb.Empty) (*
 
 // TODO : unit tests
 
-func (l *LocalQrouterServer) DropKeyRange(_ context.Context, _ *protos.DropKeyRangeRequest) (*protos.ModifyReply, error) {
-	return nil, fmt.Errorf("DEPRECATED (DropKeyRange), remove after meta transaction implementation")
+func (l *LocalQrouterServer) DropKeyRange(ctx context.Context, req *protos.DropKeyRangeRequest) (*protos.ModifyReply, error) {
+	for _, krID := range req.GetId() {
+		if err := l.mgr.DropKeyRange(ctx, krID); err != nil {
+			return nil, err
+		}
+	}
+	return &protos.ModifyReply{}, nil
 }
 
 // TODO : unit tests

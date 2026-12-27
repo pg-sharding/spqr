@@ -1000,7 +1000,7 @@ func (qc *ClusteredCoordinator) DropKeyRangeAll(ctx context.Context) error {
 		resp, err := cl.DropAllKeyRanges(ctx, nil)
 		spqrlog.Zero.Debug().Err(err).
 			Interface("response", resp).
-			Msg("drop key range response")
+			Msg("drop key all ranges response")
 		return err
 	})
 }
@@ -1011,7 +1011,20 @@ func (qc *ClusteredCoordinator) DropKeyRange(ctx context.Context, id string) err
 	spqrlog.Zero.Debug().Msg("qdb coordinator dropping all sharding keys")
 
 	// Drop key range from qdb.
-	return qc.Coordinator.DropKeyRange(ctx, id)
+	if err := qc.Coordinator.DropKeyRange(ctx, id); err != nil {
+		return err
+	}
+
+	return qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {
+		cl := proto.NewKeyRangeServiceClient(cc)
+		resp, err := cl.DropKeyRange(ctx, &proto.DropKeyRangeRequest{
+			Id: []string{id},
+		})
+		spqrlog.Zero.Debug().Err(err).
+			Interface("response", resp).
+			Msg("drop key range response")
+		return err
+	})
 }
 
 // TODO : unit tests
