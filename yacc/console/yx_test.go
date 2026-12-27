@@ -2375,8 +2375,7 @@ func TestSyncReferenceTable(t *testing.T) {
 		{
 			query: "SYNC REFERENCE TABLES ON sh1",
 			exp: &spqrparser.SyncReferenceTables{
-				ShardID:          "sh1",
-				RelationSelector: "*",
+				ShardID: "sh1",
 			},
 			err: nil,
 		},
@@ -2384,7 +2383,15 @@ func TestSyncReferenceTable(t *testing.T) {
 			query: "SYNC REFERENCE TABLE ref_tt ON sh1",
 			exp: &spqrparser.SyncReferenceTables{
 				ShardID:          "sh1",
-				RelationSelector: "ref_tt",
+				RelationSelector: &rfqn.RelationFQN{RelationName: "ref_tt"},
+			},
+			err: nil,
+		},
+		{
+			query: "SYNC REFERENCE TABLE my_schema.ref_tt ON sh1",
+			exp: &spqrparser.SyncReferenceTables{
+				ShardID:          "sh1",
+				RelationSelector: &rfqn.RelationFQN{SchemaName: "my_schema", RelationName: "ref_tt"},
 			},
 			err: nil,
 		},

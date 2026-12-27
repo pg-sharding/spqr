@@ -278,7 +278,7 @@ func randomHex(n int) (string, error) {
 %type <trace> trace_stmt
 %type <stoptrace> stoptrace_stmt
 
-%type<qname> qualified_name
+%type<qname> qualified_name sync_reference_name
 %type<qnameList> qualified_name_list
 %type <ds> distribution_define_stmt
 %type <kr> key_range_define_stmt
@@ -2351,14 +2351,17 @@ invalidate_stmt:
 		}
 	}
 
+sync_reference_name:
+	qualified_name { $$ = $1 }
+	| reserved_keyword { $$ = &rfqn.RelationFQN{RelationName: $1} }
+
 sync_reference_tables_stmt:
 	SYNC REFERENCE tables_or_relations ON any_id
 	{
 		$$ = &SyncReferenceTables {
 			ShardID: $5,
-			RelationSelector: "*",
 		}
-	} | SYNC REFERENCE table_or_relation any_id ON any_id
+	} | SYNC REFERENCE table_or_relation sync_reference_name ON any_id
 	{
 		$$ = &SyncReferenceTables {
 			ShardID: $6,
