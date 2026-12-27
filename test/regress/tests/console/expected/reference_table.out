@@ -128,3 +128,4 @@ DROP DISTRIBUTION ALL CASCADE;
 -----------------
  REPLICATED
 (1 row)
+

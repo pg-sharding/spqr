@@ -112,7 +112,7 @@ CREATE REFERENCE RELATION nsp1.rr;
 (2 rows)
 
 SYNC REFERENCE TABLE nsp1.rr ON sh2;
-ERROR:  can't lock relation "nsp1.rr": ERROR: schema "nsp1" does not exist (SQLSTATE 42P01)
+ERROR:  can't lock relation "nsp1.rr": ERROR: schema "nsp1" does not exist (SQLSTATE 3F000)
 SHOW relations WHERE distribution_id = 'REPLICATED';
  relation_name | distribution_id | distribution_key | schema_name 
 ---------------+-----------------+------------------+-------------
@@ -132,3 +132,4 @@ DROP DISTRIBUTION ALL CASCADE;
 -----------------
  REPLICATED
 (1 row)
+
