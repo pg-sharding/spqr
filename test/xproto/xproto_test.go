@@ -4324,6 +4324,78 @@ func TestClose(t *testing.T) {
 	}
 }
 
+func TestClosePreparedStatementInFailedTransaction(t *testing.T) {
+	frontend, conn, err := bootstrapConnection(t)
+	assert.NoError(t, err, "startup failed")
+
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	tt := []MessageGroup{
+		{
+			CheckCodeOnly: true,
+			Request: []pgproto3.FrontendMessage{
+				// Close stale state from the previous protoTestRunner iteration.
+				&pgproto3.Close{Name: "close_failed_tx", ObjectType: 'S'},
+				&pgproto3.Close{Name: "close_failed_tx_error", ObjectType: 'S'},
+				&pgproto3.Parse{Name: "close_failed_tx", Query: "SELECT 42"},
+				&pgproto3.Parse{
+					Name:          "close_failed_tx_error",
+					Query:         "SELECT 1 / $1::int",
+					ParameterOIDs: []uint32{23},
+				},
+				&pgproto3.Sync{},
+
+				&pgproto3.Query{String: "BEGIN"},
+				&pgproto3.Bind{
+					PreparedStatement:    "close_failed_tx_error",
+					Parameters:           [][]byte{[]byte("0")},
+					ParameterFormatCodes: []int16{xproto.FormatCodeText},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+
+				&pgproto3.Close{Name: "close_failed_tx", ObjectType: 'S'},
+				&pgproto3.Sync{},
+				&pgproto3.Query{String: "ROLLBACK"},
+
+				&pgproto3.Parse{Name: "close_failed_tx", Query: "SELECT 43"},
+				&pgproto3.Sync{},
+				&pgproto3.Bind{PreparedStatement: "close_failed_tx"},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CloseComplete{},
+				&pgproto3.CloseComplete{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.ParseComplete{},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+
+				&pgproto3.CommandComplete{CommandTag: []byte("BEGIN")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXACT)},
+				&pgproto3.BindComplete{},
+				&pgproto3.ErrorResponse{Severity: "ERROR", Code: "22012"},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
+
+				&pgproto3.CloseComplete{},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXERR)},
+				&pgproto3.CommandComplete{CommandTag: []byte("ROLLBACK")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+
+				&pgproto3.ParseComplete{},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+				&pgproto3.BindComplete{},
+				&pgproto3.DataRow{Values: [][]byte{[]byte("43")}},
+				&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")},
+				&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)},
+			},
+		},
+	}
+	protoTestRunner(t, frontend, tt)
+}
+
 func TestCloseNonExistedNamedPstmt(t *testing.T) {
 
 	frontend, conn, err := bootstrapConnection(t)
