@@ -1424,18 +1424,22 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 		}
 	}
 
-	if err := lc.DropKeyRange(ctx, krAppendage.ID); err != nil {
-		return err
-	}
-
 	if krLeft.ID != krBase.ID {
 		krBase.LowerBound = krAppendage.LowerBound
 	}
-	// TODO: move check to meta layer
-	if err := meta.ValidateKeyRangeForModify(ctx, lc, krBase); err != nil {
+	stmts, err := lc.qdb.DropKeyRange(ctx, krAppendage.ID)
+	if err != nil {
 		return err
 	}
-	return lc.UpdateKeyRange(ctx, krBase)
+	updateKrStmts, err := lc.qdb.UpdateKeyRange(ctx, krBase.ToDB())
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, updateKrStmts...)
+	if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
+		return err
+	}
+	return DropKeyRangeMetaOnShard(ctx, "", krAppendage.ID)
 }
 
 // Caller should lock key range
