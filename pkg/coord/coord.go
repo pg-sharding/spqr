@@ -31,6 +31,7 @@ type Coordinator struct {
 	qdb         qdb.XQDB
 	dcs         qdb.DCStateKeeper
 	maxTxnBatch uint16
+	KRMeta      KeyRangeMetaUpdater
 }
 
 var _ meta.EntityMgr = &Coordinator{}
@@ -40,6 +41,7 @@ func NewCoordinator(q qdb.XQDB, d qdb.DCStateKeeper, maxTxnBatch uint16) Coordin
 		qdb:         q,
 		dcs:         d,
 		maxTxnBatch: maxTxnBatch,
+		KRMeta:      shardKeyRangeMetaUpdater{},
 	}
 }
 
@@ -47,6 +49,7 @@ func (lc *Coordinator) Snapshot() meta.EntityMgr {
 	qdbSnap := lc.qdb.Snapshot()
 
 	coord := NewCoordinator(qdbSnap, lc.dcs, lc.maxTxnBatch)
+	coord.KRMeta = NoopKeyRangeMetaUpdater{}
 	return &coord
 }
 
@@ -435,7 +438,7 @@ func (lc *Coordinator) DropKeyRange(ctx context.Context, id string) error {
 	if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
 		return err
 	}
-	return updateKeyRangeMetaOnShard(ctx, "", datatransfers.DeleteKeyRangeMeta, id)
+	return lc.KRMeta.Drop(ctx, "", id)
 }
 
 // DropKeyRangeAll implements meta.EntityMgr.
@@ -449,7 +452,7 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 	}
 
 	for _, kr := range krs {
-		if err := updateKeyRangeMetaOnShard(ctx, "", datatransfers.DeleteKeyRangeMeta, kr.KeyRangeID); err != nil {
+		if err := lc.KRMeta.Drop(ctx, "", kr.KeyRangeID); err != nil {
 			return err
 		}
 	}
@@ -665,13 +668,13 @@ func (lc *Coordinator) RenameKeyRange(ctx context.Context, krID string, krIDNew 
 	if !config.CoordinatorConfig().UseSPQRGuard {
 		return lc.qdb.RenameKeyRange(ctx, krID, krIDNew)
 	}
-	if err := updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.InsertKeyRangeMeta, krIDNew); err != nil {
+	if err := lc.KRMeta.Create(ctx, keyRange.ShardID, krIDNew); err != nil {
 		return err
 	}
 	if err := lc.qdb.RenameKeyRange(ctx, krID, krIDNew); err != nil {
 		return err
 	}
-	return updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.DeleteKeyRangeMeta, krID)
+	return lc.KRMeta.Drop(ctx, keyRange.ShardID, krID)
 }
 
 // RetryMoveTaskGroup implements meta.EntityMgr.
@@ -1439,7 +1442,7 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 	if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
 		return err
 	}
-	return DropKeyRangeMetaOnShard(ctx, "", krAppendage.ID)
+	return lc.KRMeta.Drop(ctx, "", krAppendage.ID)
 }
 
 // Caller should lock key range

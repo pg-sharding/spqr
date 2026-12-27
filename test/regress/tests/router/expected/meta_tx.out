@@ -127,6 +127,16 @@ COMMIT;
  Commit
 (1 row)
 
+\c regress
+SET __spqr__execute_on=sh1;
+SELECT key_range_id FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = 'kr3';
+NOTICE: send query to shard(s) : sh1
+ key_range_id 
+--------------
+ kr3
+(1 row)
+
+\c spqr-console
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
  distribution_id | column_types | default_shard 
 -----------------+--------------+---------------
@@ -186,6 +196,12 @@ CREATE DISTRIBUTION ds4 COLUMN TYPES integer;
  distribution id -> ds4
 (1 row)
 
+DROP KEY RANGE kr3;
+ key_range_id 
+--------------
+ kr3
+(1 row)
+
 DROP UNIQUE INDEX ui;
  id 
 ----
@@ -224,6 +240,16 @@ ROLLBACK;
  Rollback
 (1 row)
 
+\c regress
+SET __spqr__execute_on=sh1;
+SELECT key_range_id FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = 'kr3';
+NOTICE: send query to shard(s) : sh1
+ key_range_id 
+--------------
+ kr3
+(1 row)
+
+\c spqr-console
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
  distribution_id | column_types | default_shard 
 -----------------+--------------+---------------
@@ -279,4 +305,3 @@ DROP DISTRIBUTION ALL CASCADE;
  ds2
  ds3
 (4 rows)
-

@@ -572,8 +572,11 @@ func (qc *ClusteredCoordinator) watchRouters(ctx context.Context) {
 }
 
 func (qc *ClusteredCoordinator) Snapshot() meta.EntityMgr {
-	coord, _ := NewClusteredCoordinator(qc.tlsconfig.Load(), qc.db, qc.maxTxnBatch)
-	return coord
+	snap, _ := NewClusteredCoordinator(qc.tlsconfig.Load(), qc.db, qc.maxTxnBatch)
+	if snap != nil {
+		snap.KRMeta = coord.NoopKeyRangeMetaUpdater{}
+	}
+	return snap
 }
 
 func NewClusteredCoordinator(tlsconfig *tls.Config, db qdb.XQDB, maxTxnBatch uint16) (*ClusteredCoordinator, error) {
@@ -893,7 +896,7 @@ func (qc *ClusteredCoordinator) CreateKeyRange(ctx context.Context, keyRange *kr
 	}
 
 	if config.CoordinatorConfig().UseSPQRGuard {
-		if err := coord.CreateKeyRangeMetaOnShard(ctx, keyRange.ShardID, keyRange.ID); err != nil {
+		if err := qc.KRMeta.Create(ctx, keyRange.ShardID, keyRange.ID); err != nil {
 			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
 		}
 	}
@@ -959,7 +962,7 @@ func (qc *ClusteredCoordinator) Split(ctx context.Context, req *kr.SplitKeyRange
 		if err != nil {
 			return err
 		}
-		if err := coord.CreateKeyRangeMetaOnShard(ctx, sourceKeyRange.ShardID, req.KeyRangeID); err != nil {
+		if err := qc.KRMeta.Create(ctx, sourceKeyRange.ShardID, req.KeyRangeID); err != nil {
 			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
 		}
 	}
@@ -1115,10 +1118,10 @@ func (qc *ClusteredCoordinator) Move(ctx context.Context, req *kr.MoveKeyRange, 
 		if err := qc.Coordinator.Move(ctx, req, icpCH); err != nil {
 			return err
 		}
-		if err := coord.DropKeyRangeMetaOnShard(ctx, "", req.KeyRangeID); err != nil {
+		if err := qc.KRMeta.Drop(ctx, "", req.KeyRangeID); err != nil {
 			return err
 		}
-		if err := coord.CreateKeyRangeMetaOnShard(ctx, req.ShardID, req.KeyRangeID); err != nil {
+		if err := qc.KRMeta.Create(ctx, req.ShardID, req.KeyRangeID); err != nil {
 			return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
 		}
 		return qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {

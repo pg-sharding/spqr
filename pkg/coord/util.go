@@ -12,13 +12,25 @@ import (
 	"github.com/pg-sharding/spqr/qdb"
 )
 
-func CreateKeyRangeMetaOnShard(ctx context.Context, shardID string, krID string) error {
+type KeyRangeMetaUpdater interface {
+	Create(ctx context.Context, shardID, krID string) error
+	Drop(ctx context.Context, shardID, krID string) error
+}
+
+type shardKeyRangeMetaUpdater struct{}
+
+func (shardKeyRangeMetaUpdater) Create(ctx context.Context, shardID, krID string) error {
 	return updateKeyRangeMetaOnShard(ctx, shardID, datatransfers.InsertKeyRangeMeta, krID)
 }
 
-func DropKeyRangeMetaOnShard(ctx context.Context, shardID string, krID string) error {
+func (shardKeyRangeMetaUpdater) Drop(ctx context.Context, shardID, krID string) error {
 	return updateKeyRangeMetaOnShard(ctx, shardID, datatransfers.DeleteKeyRangeMeta, krID)
 }
+
+type NoopKeyRangeMetaUpdater struct{}
+
+func (NoopKeyRangeMetaUpdater) Create(context.Context, string, string) error { return nil }
+func (NoopKeyRangeMetaUpdater) Drop(context.Context, string, string) error   { return nil }
 
 func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string, args ...any) error {
 	if !config.CoordinatorConfig().UseSPQRGuard {
