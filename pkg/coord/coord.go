@@ -432,7 +432,10 @@ func (lc *Coordinator) DropKeyRange(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return lc.qdb.ExecNoTransaction(ctx, stmts)
+	if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
+		return err
+	}
+	return updateKeyRangeMetaOnShard(ctx, "", datatransfers.DeleteKeyRangeMeta, id)
 }
 
 // DropKeyRangeAll implements meta.EntityMgr.
