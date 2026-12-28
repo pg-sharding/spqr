@@ -229,8 +229,10 @@ type QRouter struct {
 	ForbidDirectShardQueries bool `json:"forbid_direct_shard_queries" toml:"forbid_direct_shard_queries" yaml:"forbid_direct_shard_queries"`
 	AllowFluxChunkAccess     bool `json:"allow_flux_chunk_access" toml:"allow_flux_chunk_access" yaml:"allow_flux_chunk_access"`
 
-	// Experimental feature. Always send RandomShardDispatch to the first of current routes
+	// Experimental feature. Always send RandomShardDispatch to the first of current routes.
 	ExperimentalUnrandomShardDispatch bool `json:"unrandom_shard_dispatch" toml:"unrandom_shard_dispatch" yaml:"unrandom_shard_dispatch"`
+	// Experimental feature. Prefetch data from first execution target only.
+	ExperimentalPartialDeLinearize bool `json:"partial_delinearize" toml:"partial_delinearize" yaml:"partial_delinearize"`
 }
 
 const (

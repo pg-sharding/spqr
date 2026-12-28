@@ -81,7 +81,7 @@ func AdjustPlanStateForFluxAccess(rm *rmeta.RoutingMetadataContext, p plan.Plan)
 	return nil
 }
 
-func AdjustPlanStateForAutoLinearize(rm *rmeta.RoutingMetadataContext, p plan.Plan) error {
+func AdjustPlanStateForAutoLinearize(rm *rmeta.RoutingMetadataContext, p plan.Plan, shards []kr.ShardKey) error {
 	_, ok := p.(*plan.ShardDispatchPlan)
 	if ok {
 		/* Single-shard dispatch cannot cause distributed deadlocks. */
@@ -90,6 +90,10 @@ func AdjustPlanStateForAutoLinearize(rm *rmeta.RoutingMetadataContext, p plan.Pl
 
 	if rm.HasHazardUpsert || rm.HasReferenceRelUpdate {
 		p.Opts().AutoLinearize = true
+	}
+
+	if len(p.ExecutionTargets()) == len(shards) && !rm.HasHazardUpsert {
+		p.Opts().AllowDeLinearize = true
 	}
 
 	return nil

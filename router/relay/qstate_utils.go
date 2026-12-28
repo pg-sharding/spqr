@@ -38,6 +38,7 @@ func DispatchSlice(qd *QueryDesc,
 	}
 
 	forceLinearize := p.Opts().AutoLinearize
+	deLinearize := p.Opts().AllowDeLinearize
 
 	guc, err := cl.FindBoolGUC(session.SPQR_LINEARIZE_DISPATCH)
 	if err != nil {
@@ -46,7 +47,14 @@ func DispatchSlice(qd *QueryDesc,
 
 	forceLinearize = forceLinearize || guc.Get(cl)
 
-	for _, targ := range et {
+	guc, err = cl.FindBoolGUC(session.SPQR_PARTIAL_DELINEARIZE_DISPATCH)
+	if err != nil {
+		return err
+	}
+
+	deLinearize = deLinearize && guc.Get(cl)
+
+	for i, targ := range et {
 
 		if qd.simple {
 
@@ -68,7 +76,7 @@ func DispatchSlice(qd *QueryDesc,
 				}
 			}
 
-			if forceLinearize {
+			if forceLinearize && (!deLinearize || i == 0) {
 				guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 				if err != nil {
 					return err
@@ -96,7 +104,7 @@ func DispatchSlice(qd *QueryDesc,
 					return err
 				}
 
-				if forceLinearize {
+				if forceLinearize && (!deLinearize || i == 0) {
 					guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 					if err != nil {
 						return err
@@ -122,7 +130,7 @@ func DispatchSlice(qd *QueryDesc,
 						return err
 					}
 
-					if forceLinearize {
+					if forceLinearize && (!deLinearize || i == 0) {
 						guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 						if err != nil {
 							return err

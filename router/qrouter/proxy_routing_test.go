@@ -398,6 +398,7 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 		{
 			query: "UPDATE distrr_mm_test SET t = 'm' WHERE id IN (3, 34) /* __spqr__engine_v2: true */;",
 			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AllowDeLinearize: true}},
 				SubPlan: &plan.ScatterPlan{
 					SubPlan: &plan.ModifyTable{},
 				},
@@ -415,6 +416,7 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 		{
 			query: "DELETE FROM distrr_mm_test WHERE id IN (3, 34) /* __spqr__engine_v2: true */;",
 			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AllowDeLinearize: true}},
 				SubPlan: &plan.ScatterPlan{
 					SubPlan: &plan.ModifyTable{},
 				},
@@ -432,7 +434,7 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 		{
 			query: "INSERT INTO distrr_mm_test (id) VALUES (3), (34) /* __spqr__engine_v2: false */;",
 			exp: &plan.ScatterPlan{
-				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true}},
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true, AllowDeLinearize: true}},
 				SubPlan:  &plan.ModifyTable{},
 				OverwriteQuery: map[string]string{
 					"sh1": `INSERT INTO distrr_mm_test (id) VALUES (3) /* __spqr__engine_v2: false */;`,
@@ -452,7 +454,7 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 		{
 			query: `INSERT INTO distrr_mm_test (id, a, b, c) VALUES (3, now(), 'abb', '{"a" : "b()"}'), (34, now(), 'bcc', '{"c" : "d()"}') /* __spqr__engine_v2: false */;`,
 			exp: &plan.ScatterPlan{
-				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true}},
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true, AllowDeLinearize: true}},
 				SubPlan:  &plan.ModifyTable{},
 				OverwriteQuery: map[string]string{
 					"sh1": `INSERT INTO distrr_mm_test (id, a, b, c) VALUES (3, now(), 'abb', '{"a" : "b()"}') /* __spqr__engine_v2: false */;`,
@@ -472,7 +474,7 @@ func TestScatterQueryRoutingEngineV2(t *testing.T) {
 		{
 			query: "INSERT INTO distrr_mm_test (id) VALUES (3), (34) /* __spqr__engine_v2: true */;",
 			exp: &plan.ScatterPlan{
-				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true}},
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true, AllowDeLinearize: true}},
 				SubPlan:  &plan.ModifyTable{},
 				OverwriteQuery: map[string]string{
 					"sh1": `INSERT INTO distrr_mm_test (id) VALUES (3) /* __spqr__engine_v2: true */;`,
@@ -608,6 +610,7 @@ func TestRoutingByExpression(t *testing.T) {
 			WITH vals(x,y) AS (VALUES(5, 'jidw'), (100, 'jidw'))
 			SELECT * FROM distrr_mm_test d JOIN vals v ON d.id1 = v.x AND d.id2 = v.y;`,
 			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AllowDeLinearize: true}},
 				ExecTargets: []kr.ShardKey{
 					{
 						Name: "sh2",
@@ -622,6 +625,7 @@ func TestRoutingByExpression(t *testing.T) {
 		{
 			query: "UPDATE distrr_mm_test SET t = 'm' WHERE id1 IN (5, 100) AND id2 IN ('jidw', 'jidw');",
 			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AllowDeLinearize: true}},
 				SubPlan: &plan.ScatterPlan{
 					SubPlan: &plan.ModifyTable{},
 				},
@@ -631,6 +635,7 @@ func TestRoutingByExpression(t *testing.T) {
 		{
 			query: "DELETE FROM distrr_mm_test WHERE id1 IN (5, 100) AND id2 IN ('jidw', 'jidw');",
 			exp: &plan.ScatterPlan{
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AllowDeLinearize: true}},
 				SubPlan: &plan.ScatterPlan{
 					SubPlan: &plan.ModifyTable{},
 				},
@@ -771,6 +776,7 @@ func TestReferenceRelationSequenceRouting(t *testing.T) {
 					H: planopts.PlanOpts{
 						ResultRelationIsRef: true,
 						AutoLinearize:       true,
+						AllowDeLinearize:    true,
 					},
 				},
 				CommonOverwriteQuery: `INSERT INTO test_ref_rel (id1, i) VALUES (11, 1), (12, 2);`,
@@ -865,6 +871,7 @@ func TestReferenceRelationRouting(t *testing.T) {
 						H: planopts.PlanOpts{
 							ResultRelationIsRef: true,
 							AutoLinearize:       true,
+							AllowDeLinearize:    true,
 						},
 					},
 					CommonOverwriteQuery: "INSERT INTO test_ref_rel VALUES(1) returning *;",
@@ -890,6 +897,7 @@ func TestReferenceRelationRouting(t *testing.T) {
 					H: planopts.PlanOpts{
 						ResultRelationIsRef: true,
 						AutoLinearize:       true,
+						AllowDeLinearize:    true,
 					},
 				},
 				CommonOverwriteQuery: "INSERT INTO test_ref_rel VALUES(1) ;",
@@ -908,7 +916,7 @@ func TestReferenceRelationRouting(t *testing.T) {
 		{
 			query: `WITH data as (VALUES(1)) INSERT INTO test_ref_rel SELECT * FROM data;`,
 			exp: &plan.ScatterPlan{
-				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true}},
+				BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true, AllowDeLinearize: true}},
 				SubPlan: &plan.ScatterPlan{
 					BasePlan: plan.BasePlan{
 						H: planopts.PlanOpts{
@@ -953,6 +961,7 @@ func TestReferenceRelationRouting(t *testing.T) {
 					H: planopts.PlanOpts{
 						ResultRelationIsRef: true,
 						AutoLinearize:       true,
+						AllowDeLinearize:    true,
 					},
 				},
 				SubPlan: &plan.ModifyTable{
@@ -982,6 +991,7 @@ func TestReferenceRelationRouting(t *testing.T) {
 					H: planopts.PlanOpts{
 						ResultRelationIsRef: true,
 						AutoLinearize:       true,
+						AllowDeLinearize:    true,
 					},
 				},
 				SubPlan: &plan.ModifyTable{
