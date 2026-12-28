@@ -35,6 +35,7 @@ func TestParseSyntaxErrorIncludesQuery(t *testing.T) {
 	}
 	errorResponse := msg.(*pgproto3.ErrorResponse)
 	assert.Equal(t, spqrerror.PG_SYNTAX_ERROR, errorResponse.Code)
+	assert.Equal(t, int32(9), errorResponse.Position)
 	assert.Equal(t, query, errorResponse.InternalQuery)
 
 	msg, err = frontend.Receive()
