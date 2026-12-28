@@ -62,6 +62,7 @@ func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string
 			if err != nil {
 				return err
 			}
+			defer func() { _ = conn.Close(ctx) }()
 
 			tx, err := conn.Begin(ctx)
 			if err != nil {
