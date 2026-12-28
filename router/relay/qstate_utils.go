@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgproto3"
+	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/plan"
 	"github.com/pg-sharding/spqr/pkg/session"
@@ -68,7 +69,7 @@ func DispatchSlice(qd *QueryDesc,
 				}
 			}
 
-			if forceLinearize && i == 0 {
+			if forceLinearize && (!config.RouterConfig().Qr.ExperimentalPartialDeLinearize || i == 0) {
 				guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 				if err != nil {
 					return err
@@ -96,7 +97,7 @@ func DispatchSlice(qd *QueryDesc,
 					return err
 				}
 
-				if forceLinearize && i == 0 {
+				if forceLinearize && (!config.RouterConfig().Qr.ExperimentalPartialDeLinearize || i == 0) {
 					guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 					if err != nil {
 						return err
@@ -122,7 +123,7 @@ func DispatchSlice(qd *QueryDesc,
 						return err
 					}
 
-					if forceLinearize && i == 0 {
+					if forceLinearize && (!config.RouterConfig().Qr.ExperimentalPartialDeLinearize || i == 0) {
 						guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 						if err != nil {
 							return err
