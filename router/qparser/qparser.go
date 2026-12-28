@@ -69,9 +69,10 @@ func (qp *QParser) Parse(query string) ([]lyx.Node, []string, error) {
 	routerStmts, pos, err := lyx.Parse(query)
 	if err != nil {
 		return nil, comments, &spqrerror.SpqrError{
-			Err:       err,
-			Position:  int32(pos),
-			ErrorCode: spqrerror.PG_SYNTAX_ERROR,
+			Err:           err,
+			Position:      int32(pos),
+			ErrorCode:     spqrerror.PG_SYNTAX_ERROR,
+			InternalQuery: query,
 		}
 	}
 
