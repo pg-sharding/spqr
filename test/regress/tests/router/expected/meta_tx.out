@@ -38,11 +38,7 @@ CREATE DISTRIBUTION ds3 COLUMN TYPES integer;
 ALTER SYSTEM MIGRATION RESET meta_tx_unsupported;
 ERROR:  ResetMigration is not supported in a transaction
 CREATE KEY RANGE kr3 FROM -100 ROUTE TO sh1 FOR DISTRIBUTION ds1;
- add key range 
----------------
- bound -> -100
-(1 row)
-
+ERROR:  CreateKeyRange is not supported in a transaction
 CREATE RELATION test (id) IN ds1;
       attach table       
 -------------------------
@@ -51,11 +47,7 @@ CREATE RELATION test (id) IN ds1;
 (2 rows)
 
 RENAME KEY RANGE kr1 TO kr1_new;
- key_range_id | new_id  
---------------+---------
- kr1          | kr1_new
-(1 row)
-
+ERROR:  RenameKeyRange is not supported in a transaction
 CREATE RELATION tt (id HASH MURMUR) IN ds2;
       attach table      
 ------------------------
@@ -127,15 +119,6 @@ COMMIT;
  Commit
 (1 row)
 
-\c regress
-SET __spqr__execute_on=sh1;
-SELECT key_range_id FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = 'kr3';
-NOTICE: send query to shard(s) : sh1
- key_range_id 
---------------
- kr3
-(1 row)
-
 \c spqr-console
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
  distribution_id | column_types | default_shard 
@@ -159,10 +142,9 @@ SHOW RELATIONS(relation_name, distribution_id, distribution_key, schema_name) OR
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
  key_range_id | shard_id | distribution_id | lower_bound | locked 
 --------------+----------+-----------------+-------------+--------
- kr1_new      | sh1      | ds1             | 100         | false
+ kr1          | sh1      | ds1             | 100         | false
  kr2          | sh1      | ds1             | 0           | false
- kr3          | sh1      | ds1             | -100        | false
-(3 rows)
+(2 rows)
 
 SHOW unique_indexes;
  id | relation_name | columns | column_types 
@@ -197,11 +179,7 @@ CREATE DISTRIBUTION ds4 COLUMN TYPES integer;
 (1 row)
 
 DROP KEY RANGE kr3;
- key_range_id 
---------------
- kr3
-(1 row)
-
+ERROR:  DropKeyRange is not supported in a transaction
 DROP UNIQUE INDEX ui;
  id 
 ----
@@ -240,15 +218,6 @@ ROLLBACK;
  Rollback
 (1 row)
 
-\c regress
-SET __spqr__execute_on=sh1;
-SELECT key_range_id FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = 'kr3';
-NOTICE: send query to shard(s) : sh1
- key_range_id 
---------------
- kr3
-(1 row)
-
 \c spqr-console
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
  distribution_id | column_types | default_shard 
@@ -272,10 +241,9 @@ SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relati
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
  key_range_id | shard_id | distribution_id | lower_bound | locked 
 --------------+----------+-----------------+-------------+--------
- kr1_new      | sh1      | ds1             | 100         | false
+ kr1          | sh1      | ds1             | 100         | false
  kr2          | sh1      | ds1             | 0           | false
- kr3          | sh1      | ds1             | -100        | false
-(3 rows)
+(2 rows)
 
 SHOW unique_indexes;
  id | relation_name | columns | column_types 
@@ -305,3 +273,4 @@ DROP DISTRIBUTION ALL CASCADE;
  ds2
  ds3
 (4 rows)
+

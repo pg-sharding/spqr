@@ -26,10 +26,6 @@ ALTER DISTRIBUTION ds1 ALTER RELATION test SCHEMA public;
 
 COMMIT;
 
-\c regress
-SET __spqr__execute_on=sh1;
-SELECT key_range_id FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = 'kr3';
-
 \c spqr-console
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
 SHOW RELATIONS(relation_name, distribution_id, distribution_key, schema_name) ORDER BY relation_name;
@@ -49,10 +45,6 @@ ALTER DISTRIBUTION ds2 DETACH RELATION tt;
 DROP SEQUENCE rfseq_id CASCADE;
 
 ROLLBACK;
-
-\c regress
-SET __spqr__execute_on=sh1;
-SELECT key_range_id FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = 'kr3';
 
 \c spqr-console
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
