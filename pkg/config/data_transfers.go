@@ -35,6 +35,14 @@ func (dc *DatatransferConnections) ApplyDefaults() {
 }
 
 func (dc *DatatransferConnections) PostProcess() error {
+	if dc.ShardsData == nil {
+		return fmt.Errorf("shards must be present and not null")
+	}
+	for name, shard := range dc.ShardsData {
+		if shard == nil {
+			return fmt.Errorf("configuration for shard %q must not be null", name)
+		}
+	}
 	return nil
 }
 
