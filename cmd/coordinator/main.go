@@ -44,34 +44,21 @@ func getMaxTxnBatchSize(configCoord *config.Coordinator) uint16 {
 	return maxTxnBatchSize
 }
 
-func loadCoordinatorConfig(cmd *cobra.Command, load func(cfgPath string) (string, error)) error {
-	cfgStr, err := load(cfgPath)
+func loadCoordinatorConfig(cmd *cobra.Command) error {
+	apply := func(c *config.Coordinator) {
+		if logLevel != "" {
+			c.LogLevel = logLevel
+		}
+		if cmd.Flags().Changed("pretty-log") {
+			c.PrettyLogging = prettyLogging
+		}
+	}
+	cfgStr, err := config.LoadCoordinatorCfg(cfgPath, apply)
 	if err != nil {
 		return err
 	}
 	log.Println("Running config:", cfgStr)
 
-	if logLevel != "" {
-		config.CoordinatorConfig().LogLevel = logLevel
-	}
-	if cmd.Flags().Changed("pretty-log") {
-		config.CoordinatorConfig().PrettyLogging = prettyLogging
-	}
-	return nil
-}
-
-func loadRolesConfig() error {
-	if !config.CoordinatorConfig().EnableRoleSystem {
-		return nil
-	}
-	if config.CoordinatorConfig().RolesFile == "" {
-		return fmt.Errorf("role system enabled but no roles file specified, see `enable_role_system` and `roles_file` in config")
-	}
-	rolesCfgStr, err := config.LoadRolesCfg(config.CoordinatorConfig().RolesFile)
-	if err != nil {
-		return err
-	}
-	log.Println("Running roles config:", rolesCfgStr)
 	return nil
 }
 
@@ -80,12 +67,11 @@ func reloadLogger() error {
 	return spqrlog.TryReloadLogger(cfg.LogFileName, cfg.LogLevel, false, cfg.PrettyLogging, config.LoggerConfig().DiodeSize, config.LoggerConfig().PollInterval)
 }
 
-func reloadConfig(cmd *cobra.Command, coordinator *coord.ClusteredCoordinator) error {
-	if err := loadCoordinatorConfig(cmd, config.ReloadCoordinatorCfg); err != nil {
+func reloadConfig(coordinator *coord.ClusteredCoordinator) error {
+	if err := config.RereadAllConfigs(); err != nil {
 		return err
 	}
-
-	return errors.Join(reloadLogger(), loadRolesConfig(), coordinator.Reload())
+	return errors.Join(reloadLogger(), coordinator.Reload())
 }
 
 var rootCmd = &cobra.Command{
@@ -99,10 +85,7 @@ var rootCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		if err := loadCoordinatorConfig(cmd, config.LoadCoordinatorCfg); err != nil {
-			return err
-		}
-		if err := loadRolesConfig(); err != nil {
+		if err := loadCoordinatorConfig(cmd); err != nil {
 			return err
 		}
 
@@ -155,7 +138,7 @@ var rootCmd = &cobra.Command{
 						spqrlog.Zero.Error().Err(err).Msg("failed to reload logger")
 					}
 				case syscall.SIGHUP:
-					if err := reloadConfig(cmd, coordinator); err != nil {
+					if err := reloadConfig(coordinator); err != nil {
 						spqrlog.Zero.Error().Err(err).Msg("failed to reload config")
 					}
 				default:

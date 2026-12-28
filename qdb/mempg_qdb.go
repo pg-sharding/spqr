@@ -23,13 +23,9 @@ func NewMemPgQDB(backupPath string) (*MemPgQDB, error) {
 	if err != nil {
 		return nil, err
 	}
-	shardsCfg, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return nil, err
-	}
 	return &MemPgQDB{
 		MemQDB:      memQDB,
-		stateKeeper: NewPgQDB(shardsCfg),
+		stateKeeper: NewPgQDB(config.ShardsDataConfig()),
 	}, nil
 }
 

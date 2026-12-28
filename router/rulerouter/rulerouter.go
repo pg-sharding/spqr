@@ -40,7 +40,7 @@ type RuleRouter interface {
 	connmgr.ConnectionMgr
 
 	Shutdown() error
-	Reload(configPath string) error
+	Reload() error
 	PreRoute(conn net.Conn, pt port.RouterPortType) (rclient.RouterClient, error)
 
 	AddClient(cl rclient.RouterClient)
@@ -55,8 +55,6 @@ type RuleRouterImpl struct {
 	rmgr rulemgr.RulesMgr
 
 	tlsconfig *tls.Config
-
-	rcfg *config.Router
 
 	clmp sync.Map
 
@@ -172,7 +170,7 @@ func (r *RuleRouterImpl) FailedInitCount() int64 {
 }
 
 // TODO : unit tests
-func (r *RuleRouterImpl) Reload(configPath string) error {
+func (r *RuleRouterImpl) Reload() error {
 	/*
 			* Reload config changes:
 			* While reloading router config we need
@@ -187,10 +185,6 @@ func (r *RuleRouterImpl) Reload(configPath string) error {
 		}
 	}
 
-	_, err := config.LoadRouterCfg(configPath)
-	if err != nil {
-		return err
-	}
 	rcfg := config.RouterConfig()
 	topology.InitShardMapping(topology.DataShardMapFromConfig(rcfg.ShardMapping))
 
@@ -199,20 +193,13 @@ func (r *RuleRouterImpl) Reload(configPath string) error {
 	r.rmgr.Reload(rcfg.FrontendRules, rcfg.BackendRules)
 
 	if r.notifier != nil {
-		if err = r.notifier.Ready(); err != nil {
+		if err := r.notifier.Ready(); err != nil {
 			return err
 		}
 	}
 
-	if rcfg.EnableRoleSystem && rcfg.RolesFile != "" {
-		_, err := config.LoadRolesCfg(rcfg.RolesFile)
-		if err != nil {
-			return err
-		}
-		err = catalog.Reload(rcfg.EnableRoleSystem, config.RolesConfig().TableGroups)
-		if err != nil {
-			return err
-		}
+	if err := catalog.Reload(rcfg.EnableRoleSystem, config.RolesConfig().TableGroups); err != nil {
+		return err
 	}
 
 	r.LastReload = time.Now()
@@ -223,7 +210,6 @@ func (r *RuleRouterImpl) Reload(configPath string) error {
 func NewRouter(tmgr topology.TopologyMgr, tlsconfig *tls.Config, rcfg *config.Router, notifier *notifier.Notifier) *RuleRouterImpl {
 	return &RuleRouterImpl{
 		RoutePool: NewRouterPoolImpl(tmgr),
-		rcfg:      rcfg,
 		rmgr:      rulemgr.NewMgr(rcfg.FrontendRules, rcfg.BackendRules),
 		tlsconfig: tlsconfig,
 		clmp:      sync.Map{},
