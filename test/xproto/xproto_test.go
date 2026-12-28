@@ -4455,8 +4455,20 @@ func TestExtendedErrorRollbackAfterSyncUnnamedCached(t *testing.T) {
 					String: "BEGIN",
 				},
 				&pgproto3.Parse{
+					// cache the unnamed statement before the error
 					Query: "SELECT $1::int4",
 				},
+				&pgproto3.Sync{},
+				// Empty string is not a valid int4: 22P02, tx failed.
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("")},
+				},
+				&pgproto3.Sync{},
+				&pgproto3.Parse{
+					Query: "ROLLBACK",
+				},
+				&pgproto3.Bind{},
+				&pgproto3.Execute{},
 				&pgproto3.Sync{},
 			},
 			Response: []pgproto3.BackendMessage{
@@ -4470,18 +4482,6 @@ func TestExtendedErrorRollbackAfterSyncUnnamedCached(t *testing.T) {
 				&pgproto3.ReadyForQuery{
 					TxStatus: byte(txstatus.TXACT),
 				},
-			},
-		},
-		{
-			CheckCodeOnly: true,
-			Request: []pgproto3.FrontendMessage{
-				// Empty string is not a valid int4: 22P02, tx failed.
-				&pgproto3.Bind{
-					Parameters: [][]byte{[]byte("")},
-				},
-				&pgproto3.Sync{},
-			},
-			Response: []pgproto3.BackendMessage{
 				&pgproto3.ErrorResponse{
 					Severity: "ERROR",
 					Code:     "22P02",
@@ -4489,19 +4489,6 @@ func TestExtendedErrorRollbackAfterSyncUnnamedCached(t *testing.T) {
 				&pgproto3.ReadyForQuery{
 					TxStatus: byte(txstatus.TXERR),
 				},
-			},
-		},
-		{
-			CheckCodeOnly: true,
-			Request: []pgproto3.FrontendMessage{
-				&pgproto3.Parse{
-					Query: "ROLLBACK",
-				},
-				&pgproto3.Bind{},
-				&pgproto3.Execute{},
-				&pgproto3.Sync{},
-			},
-			Response: []pgproto3.BackendMessage{
 				&pgproto3.ParseComplete{},
 				&pgproto3.BindComplete{},
 				&pgproto3.CommandComplete{
