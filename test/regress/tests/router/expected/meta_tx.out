@@ -38,7 +38,11 @@ CREATE DISTRIBUTION ds3 COLUMN TYPES integer;
 ALTER SYSTEM MIGRATION RESET meta_tx_unsupported;
 ERROR:  ResetMigration is not supported in a transaction
 CREATE KEY RANGE kr3 FROM -100 ROUTE TO sh1 FOR DISTRIBUTION ds1;
-ERROR:  CreateKeyRange is not supported in a transaction
+ add key range 
+---------------
+ bound -> -100
+(1 row)
+
 CREATE RELATION test (id) IN ds1;
       attach table       
 -------------------------
@@ -47,7 +51,11 @@ CREATE RELATION test (id) IN ds1;
 (2 rows)
 
 RENAME KEY RANGE kr1 TO kr1_new;
-ERROR:  RenameKeyRange is not supported in a transaction
+ key_range_id | new_id  
+--------------+---------
+ kr1          | kr1_new
+(1 row)
+
 CREATE RELATION tt (id HASH MURMUR) IN ds2;
       attach table      
 ------------------------
@@ -142,9 +150,10 @@ SHOW RELATIONS(relation_name, distribution_id, distribution_key, schema_name) OR
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
  key_range_id | shard_id | distribution_id | lower_bound | locked 
 --------------+----------+-----------------+-------------+--------
- kr1          | sh1      | ds1             | 100         | false
+ kr1_new      | sh1      | ds1             | 100         | false
  kr2          | sh1      | ds1             | 0           | false
-(2 rows)
+ kr3          | sh1      | ds1             | -100        | false
+(3 rows)
 
 SHOW unique_indexes;
  id | relation_name | columns | column_types 
@@ -179,7 +188,11 @@ CREATE DISTRIBUTION ds4 COLUMN TYPES integer;
 (1 row)
 
 DROP KEY RANGE kr3;
-ERROR:  DropKeyRange is not supported in a transaction
+ key_range_id 
+--------------
+ kr3
+(1 row)
+
 DROP UNIQUE INDEX ui;
  id 
 ----
@@ -241,9 +254,10 @@ SHOW RELATIONS(relation_name, distribution_id, distribution_key) ORDER BY relati
 SHOW KEY_RANGES(key_range_id, shard_id, distribution_id, lower_bound, locked) ORDER BY key_range_id;
  key_range_id | shard_id | distribution_id | lower_bound | locked 
 --------------+----------+-----------------+-------------+--------
- kr1          | sh1      | ds1             | 100         | false
+ kr1_new      | sh1      | ds1             | 100         | false
  kr2          | sh1      | ds1             | 0           | false
-(2 rows)
+ kr3          | sh1      | ds1             | -100        | false
+(3 rows)
 
 SHOW unique_indexes;
  id | relation_name | columns | column_types 

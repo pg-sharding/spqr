@@ -115,8 +115,10 @@ func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distr
 }
 
 func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "CreateKeyRange is not supported in a transaction")
-	return
+	if err := rec.EntityMgr.CreateKeyRange(ctx, kr); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateKeyRange", kr)
 }
 
 func (rec *RecordingEntityMgr) CreateReferenceRelation(ctx context.Context, r *rrelation.ReferenceRelation, e []*rrelation.AutoIncrementEntry) (err error) {
@@ -146,8 +148,10 @@ func (rec *RecordingEntityMgr) DropDistribution(ctx context.Context, id string) 
 }
 
 func (rec *RecordingEntityMgr) DropKeyRange(ctx context.Context, krid string) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DropKeyRange is not supported in a transaction")
-	return
+	if err := rec.EntityMgr.DropKeyRange(ctx, krid); err != nil {
+		return err
+	}
+	return rec.appendXRecord("DropKeyRange", krid)
 }
 
 func (rec *RecordingEntityMgr) DropKeyRangeAll(ctx context.Context) (err error) {
@@ -227,8 +231,10 @@ func (rec *RecordingEntityMgr) RegisterRouter(ctx context.Context, r *topology.R
 }
 
 func (rec *RecordingEntityMgr) RenameKeyRange(ctx context.Context, krid string, kridNew string) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RenameKeyRange is not supported in a transaction")
-	return
+	if err := rec.EntityMgr.RenameKeyRange(ctx, krid, kridNew); err != nil {
+		return err
+	}
+	return rec.appendXRecord("RenameKeyRange", krid, kridNew)
 }
 
 func (rec *RecordingEntityMgr) ResetMigration(ctx context.Context, name string) (err error) {
@@ -312,8 +318,10 @@ func (rec *RecordingEntityMgr) UpdateCoordinator(ctx context.Context, address st
 }
 
 func (rec *RecordingEntityMgr) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "UpdateKeyRange is not supported in a transaction")
-	return
+	if err := rec.EntityMgr.UpdateKeyRange(ctx, kr); err != nil {
+		return err
+	}
+	return rec.appendXRecord("UpdateKeyRange", kr)
 }
 
 func (rec *RecordingEntityMgr) WriteBalancerTask(ctx context.Context, task *tasks.BalancerTask) (err error) {
