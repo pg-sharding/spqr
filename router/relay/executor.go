@@ -115,7 +115,7 @@ func (s *QueryStateExecutorImpl) CleanupConnection(p pool.MultiShardTSAPool, v s
 		return p.Discard(v)
 	}
 
-	if v.Sync() != 0 || v.DataPending() {
+	if !shard.IsSynchronized(v) {
 		/* will automatically discard connection,
 		but we will not perform cleanup, which may stuck forever */
 		return p.Put(v)

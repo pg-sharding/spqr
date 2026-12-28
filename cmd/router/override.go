@@ -136,7 +136,7 @@ func ApplyOverrides(cfg *config.Router, ov Overrides, qdbImpl string) error {
 
 	if ov.PGAdvisoryLockBehaviour != nil && *ov.PGAdvisoryLockBehaviour != "" {
 		cfg.Qr.AdvisoryLockBehaviour = config.AdvisoryLockBehaviour(*ov.PGAdvisoryLockBehaviour)
-	} else {
+	} else if cfg.Qr.AdvisoryLockBehaviour == "" {
 		cfg.Qr.AdvisoryLockBehaviour = config.AdvisoryLockBehaviour(config.AdvisoryLockBehaviourScatter)
 	}
 

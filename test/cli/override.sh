@@ -142,6 +142,7 @@ check_effective_config() {
   assert_eq "log_level" "$want_log_level" "$LOG_LEVEL"
   assert_eq "router_port" "$want_router_port" "$ROUTER_PORT"
   assert_eq "query_routing.default_route_behaviour" "$want_drb" "$DRB"
+  assert_eq "query_routing.advisory_lock_behaviour" "BLOCK" "$(echo "$json" | jq -r '.query_routing.advisory_lock_behaviour')"
   assert_true "show_notice_messages" "$SHOW_NOTICES"
 }
 

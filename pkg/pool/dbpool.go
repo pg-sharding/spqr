@@ -702,7 +702,7 @@ func (s *DBPool) Put(sh shard.ShardHostInstance) error {
 	if sh == nil {
 		return fmt.Errorf("unable to put malformed connection to pool")
 	}
-	if sh.Sync() != 0 || sh.DataPending() || sh.IsStale() {
+	if !shard.IsSynchronized(sh) || sh.IsStale() {
 		spqrlog.Zero.Error().
 			Uint("shard", spqrlog.GetPointer(sh)).
 			Int64("sync", sh.Sync()).

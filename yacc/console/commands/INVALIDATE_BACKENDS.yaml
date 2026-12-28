@@ -5,7 +5,7 @@ description: |
   Marks all backend connections as stale, causing them to be re-established.
 
 syntax: |
-  INVALIDATE BACKENDS
+  INVALIDATE BACKENDS [ WHERE hostname = 'host:port' ]
 
 examples:
   - description: Invalidate all backend connections

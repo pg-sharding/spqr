@@ -1,12 +1,30 @@
 package datashard
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/pg-sharding/spqr/pkg/prepstatement"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestListPreparedStatementsDuringStore(t *testing.T) {
+	sh := &Conn{
+		stmtDef:  make(map[uint64]*prepstatement.PreparedStatementDefinition),
+		stmtDesc: make(map[uint64]*prepstatement.PreparedStatementDescriptor),
+	}
+	def := &prepstatement.PreparedStatementDefinition{Name: "p", Query: "SELECT 1"}
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		assert.NoError(t, sh.StorePrepareStatement(1, sh.ID(), def, &prepstatement.PreparedStatementDescriptor{}))
+	})
+	sh.ListPreparedStatements()
+	wg.Wait()
+
+	assert.Len(t, sh.ListPreparedStatements(), 1)
+}
 
 func TestHasPrepareStatement(t *testing.T) {
 

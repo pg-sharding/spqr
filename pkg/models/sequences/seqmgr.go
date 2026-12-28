@@ -17,7 +17,9 @@ type SequenceMgr interface {
 	NextRange(ctx context.Context, seqName string, rangeSize uint64) (*qdb.SequenceIdRange, error)
 	//meta:read
 	CurrVal(ctx context.Context, seqName string) (int64, error)
+	//meta:write
 	AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error
 
+	//meta:write
 	DropSequence(ctx context.Context, name string, force bool) error
 }

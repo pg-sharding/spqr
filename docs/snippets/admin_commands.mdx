@@ -60,7 +60,7 @@ Marks all backend connections as stale, causing them to be re-established.
 
 
 ```sql
-INVALIDATE BACKENDS
+INVALIDATE BACKENDS [ WHERE hostname = 'host:port' ]
 ```
 
 **Examples:**

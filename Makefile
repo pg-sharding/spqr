@@ -116,7 +116,8 @@ test-cli-overrides: build_router
 
 unittest-race:
 	go test -race -count 20 -timeout 30s ./qdb/...
-	go test -v -race -count 20 -timeout 5m -run "TestDbPoolRaces|TestShardPoolConnectionAcquireLimit"  ./pkg/pool/
+	go test -race -run TestListPreparedStatementsDuringStore ./pkg/datashard/
+	go test -v -race -count 20 -timeout 5m -run "TestDbPoolRaces|TestShardPoolConnectionAcquire(Limit|Discard)"  ./pkg/pool/
 
 unittest:
 	go test -timeout 120s ./cmd/... ./pkg/... ./router/... ./coordinator/... ./yacc/console... ./yacc/hostspec/...
@@ -260,7 +261,7 @@ yaccgen:
 	make -C ./yacc/console gen
 	make -C ./yacc/hostspec gen
 
-gen: gogen yaccgen mockgen
+gen: gogen yaccgen mockgen recordingmgrgen
 
 generate:
 	docker build -f docker/generator/Dockerfile -t spqr-generator .
@@ -272,6 +273,7 @@ generate:
 	docker cp spqr-generator-1:/spqr/router/mock/. router/mock
 	docker cp spqr-generator-1:/spqr/coordinator/mock/. coordinator/mock
 	docker cp spqr-generator-1:/spqr/qdb/mock/. qdb/mock
+	docker cp spqr-generator-1:/spqr/pkg/meta/recording_mgr_gen.go pkg/meta/recording_mgr_gen.go
 	docker container rm spqr-generator-1
 
 version = $(shell git describe --tags --abbrev=0)

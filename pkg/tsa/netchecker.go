@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgproto3"
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/shard"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/pkg/txstatus"
@@ -43,6 +44,7 @@ func (NetChecker) CheckTSA(sh shard.ShardHostInstance, timeout time.Duration) (C
 
 	readWrite := false
 	reason := "empty"
+	var checkErr error
 
 	if timeout != 0 {
 		// Reset deadline so connection will be re-usable after storing in the pool/
@@ -95,7 +97,14 @@ func (NetChecker) CheckTSA(sh shard.ShardHostInstance, timeout time.Duration) (C
 				}, fmt.Errorf("unexpected datarow received: %v", qt.Values)
 			}
 
+		case *pgproto3.ErrorResponse:
+			/* The background checker can return this connection to the pool after ReadyForQuery. */
+			checkErr = spqrerror.New(qt.Code, qt.Message)
+
 		case *pgproto3.ReadyForQuery:
+			if checkErr != nil {
+				return CheckResult{Reason: checkErr.Error()}, checkErr
+			}
 			if txstatus.TXStatus(qt.TxStatus) != txstatus.TXIDLE {
 				spqrlog.Zero.Debug().
 					Uint("shard", sh.ID()).

@@ -1065,9 +1065,11 @@ func (qr *ProxyQrouter) PostProcessPlan(ctx context.Context,
 		if rm.SPH.EnhancedMultiShardProcessing() {
 			var err error
 			if v.SubPlan == nil && !v.HasOverwriteQuery() {
-				switch rm.Stmt.(type) {
-				case *lyx.Select:
-				default:
+				stmt := rm.Stmt
+				if explain, ok := stmt.(*lyx.ExplainStmt); ok {
+					stmt = explain.Query
+				}
+				if _, ok := stmt.(*lyx.Select); !ok {
 					/* XXX: very dirty hack */
 					/* Top level plan */
 

@@ -78,25 +78,24 @@ func (lc *LocalInstanceMetadataMgr) AlterDistributedRelation(ctx context.Context
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "sequence are supported for replicated relations only")
 	}
 
-	err = lc.qdb.AlterDistributedRelation(ctx, id, distributions.DistributedRelationToDB(rel))
+	stmts, err := lc.qdb.AlterDistributedRelation(ctx, id, distributions.DistributedRelationToDB(rel))
 	if err != nil {
 		return err
 	}
+	qualifiedName := rel.QualifiedName()
 	for colName, SeqName := range rel.ColumnSequenceMapping {
-		statements, err := lc.qdb.CreateSequence(ctx, SeqName, 0)
+		createSeqStmts, err := lc.qdb.CreateSequence(ctx, SeqName, 0)
 		if err != nil {
 			return err
 		}
-		err = lc.qdb.ExecNoTransaction(ctx, statements)
+		attachSeqStmts, err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
 		if err != nil {
 			return err
 		}
-		qualifiedName := rel.QualifiedName()
-		if err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName); err != nil {
-			return err
-		}
+		stmts = append(stmts, createSeqStmts...)
+		stmts = append(stmts, attachSeqStmts...)
 	}
-	return nil
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // TODO : unit tests
@@ -165,8 +164,8 @@ func (lc *LocalInstanceMetadataMgr) RedistributeKeyRange(_ context.Context, _ *k
 	return ErrNotCoordinator
 }
 
-func (lc *LocalInstanceMetadataMgr) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) error {
-	return ErrNotCoordinator
+func (lc *LocalInstanceMetadataMgr) RebalanceDistribution(_ context.Context, _ *kr.RebalanceDistribution) (*kr.RebalanceDistributionReply, error) {
+	return nil, ErrNotCoordinator
 }
 
 // TODO : unit tests

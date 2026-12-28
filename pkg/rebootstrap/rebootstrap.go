@@ -73,8 +73,12 @@ func MemQDBReBootstrap(ctx context.Context, memqdb *qdb.MemQDB, etcdConn *qdb.Et
 	}
 
 	for _, rr := range refRels {
-		if err := swapDb.CreateReferenceRelation(ctx, rr); err != nil {
+		stmts, err := swapDb.CreateReferenceRelation(ctx, rr)
+		if err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("failed to initialize instance")
+			return err
+		}
+		if err := swapDb.ExecNoTransaction(ctx, stmts); err != nil {
 			return err
 		}
 	}
@@ -157,8 +161,12 @@ func MemQDBReBootstrapGRPC(ctx context.Context, memqdb *qdb.MemQDB, cc *grpc.Cli
 	}
 
 	for _, rr := range refRels {
-		if err := swapDb.CreateReferenceRelation(ctx, rr); err != nil {
+		stmts, err := swapDb.CreateReferenceRelation(ctx, rr)
+		if err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("failed to initialize instance")
+			return err
+		}
+		if err := swapDb.ExecNoTransaction(ctx, stmts); err != nil {
 			return err
 		}
 	}

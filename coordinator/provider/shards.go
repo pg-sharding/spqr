@@ -189,6 +189,10 @@ func (c *CoordShardInfo) TxStatus() txstatus.TXStatus {
 	return txstatus.TXStatus(c.underlying.TxStatus)
 }
 
+func (c *CoordShardInfo) IsAlive() *bool {
+	return c.underlying.IsAlive
+}
+
 func (c *CoordShardInfo) OwnerClientID() uint64 {
 	return c.underlying.OwnerClientId
 }

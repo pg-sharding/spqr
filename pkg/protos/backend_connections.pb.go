@@ -77,6 +77,7 @@ type BackendConnectionsInfo struct {
 	TxServed            int64                  `protobuf:"varint,7,opt,name=tx_served,json=txServed,proto3" json:"tx_served,omitempty"`
 	TxStatus            int64                  `protobuf:"varint,8,opt,name=tx_status,json=txStatus,proto3" json:"tx_status,omitempty"`
 	OwnerClientId       uint64                 `protobuf:"varint,9,opt,name=owner_client_id,json=ownerClientId,proto3" json:"owner_client_id,omitempty"`
+	IsAlive             *bool                  `protobuf:"varint,10,opt,name=is_alive,json=isAlive,proto3,oneof" json:"is_alive,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -174,13 +175,20 @@ func (x *BackendConnectionsInfo) GetOwnerClientId() uint64 {
 	return 0
 }
 
+func (x *BackendConnectionsInfo) GetIsAlive() bool {
+	if x != nil && x.IsAlive != nil {
+		return *x.IsAlive
+	}
+	return false
+}
+
 var File_protos_backend_connections_proto protoreflect.FileDescriptor
 
 const file_protos_backend_connections_proto_rawDesc = "" +
 	"\n" +
 	" protos/backend_connections.proto\x12\x04spqr\x1a\x1bgoogle/protobuf/empty.proto\"Q\n" +
 	"\x1bListBackendConnectionsReply\x122\n" +
-	"\x05conns\x18\x01 \x03(\v2\x1c.spqr.BackendConnectionsInfoR\x05conns\"\xb0\x02\n" +
+	"\x05conns\x18\x01 \x03(\v2\x1c.spqr.BackendConnectionsInfoR\x05conns\"\xdd\x02\n" +
 	"\x16BackendConnectionsInfo\x122\n" +
 	"\x15backend_connection_id\x18\x01 \x01(\x04R\x13backendConnectionId\x12$\n" +
 	"\x0eshard_key_name\x18\x02 \x01(\tR\fshardKeyName\x12\x1a\n" +
@@ -190,7 +198,10 @@ const file_protos_backend_connections_proto_rawDesc = "" +
 	"\x04sync\x18\x06 \x01(\x03R\x04sync\x12\x1b\n" +
 	"\ttx_served\x18\a \x01(\x03R\btxServed\x12\x1b\n" +
 	"\ttx_status\x18\b \x01(\x03R\btxStatus\x12&\n" +
-	"\x0fowner_client_id\x18\t \x01(\x04R\rownerClientId2r\n" +
+	"\x0fowner_client_id\x18\t \x01(\x04R\rownerClientId\x12\x1e\n" +
+	"\bis_alive\x18\n" +
+	" \x01(\bH\x00R\aisAlive\x88\x01\x01B\v\n" +
+	"\t_is_alive2r\n" +
 	"\x19BackendConnectionsService\x12U\n" +
 	"\x16ListBackendConnections\x12\x16.google.protobuf.Empty\x1a!.spqr.ListBackendConnectionsReply\"\x00B\fZ\n" +
 	"spqr/protob\x06proto3"
@@ -229,6 +240,7 @@ func file_protos_backend_connections_proto_init() {
 	if File_protos_backend_connections_proto != nil {
 		return
 	}
+	file_protos_backend_connections_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

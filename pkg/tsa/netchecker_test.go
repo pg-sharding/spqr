@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	mockshard "github.com/pg-sharding/spqr/pkg/mock/shard"
+	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/tsa"
 	"github.com/pg-sharding/spqr/pkg/txstatus"
 	"github.com/stretchr/testify/assert"
@@ -73,6 +74,21 @@ func TestChecker_CheckTSA(t *testing.T) {
 		assert.False(t, result.Alive)
 		assert.False(t, result.RW)
 		assert.Equal(t, "received an error while receiving the next message", result.Reason)
+	})
+
+	t.Run("ErrorResponse_before_idle", func(t *testing.T) {
+		resp := &pgproto3.ErrorResponse{Code: "57014", Message: "canceling statement due to statement timeout"}
+		mockShard.EXPECT().Send(&pgproto3.Query{String: "SHOW transaction_read_only"}).Return(nil)
+		mockShard.EXPECT().Receive().Return(resp, nil)
+		mockShard.EXPECT().Receive().Return(&pgproto3.ReadyForQuery{TxStatus: byte(txstatus.TXIDLE)}, nil)
+
+		result, err := checker.CheckTSA(mockShard, 0)
+		assert.False(t, result.Alive)
+		assert.Equal(t, resp.Message, result.Reason)
+		var pgErr *spqrerror.SpqrError
+		if assert.ErrorAs(t, err, &pgErr) {
+			assert.Equal(t, resp.Code, pgErr.ErrorCode)
+		}
 	})
 
 	t.Run("Unsync_connection", func(t *testing.T) {

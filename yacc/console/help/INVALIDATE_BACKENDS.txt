@@ -3,7 +3,7 @@ NAME
     to be re-established.
 
 SYNTAX
-    INVALIDATE BACKENDS
+    INVALIDATE BACKENDS [ WHERE hostname = 'host:port' ]
 
 DESCRIPTION
     Marks all backend connections as stale, causing them to be re-established.

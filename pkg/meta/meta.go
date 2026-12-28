@@ -511,13 +511,8 @@ func createReplicatedDistribution(ctx context.Context, mngr EntityMgr) (*distrib
 			Id:       distributions.REPLICATED,
 			ColTypes: nil,
 		}
-		tranMngr := NewTranEntityManager(mngr)
-		if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
+		if err := mngr.CreateDistribution(ctx, distribution); err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
-			return nil, err
-		}
-		if err = tranMngr.ExecNoTran(ctx); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (execute phase)")
 			return nil, err
 		}
 		return distribution, nil
@@ -551,11 +546,7 @@ func createNonReplicatedDistribution(ctx context.Context,
 		}
 	}
 
-	tranMngr := NewTranEntityManager(mngr)
-	if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
-		return nil, err
-	}
-	if err := tranMngr.ExecNoTran(ctx); err != nil {
+	if err := mngr.CreateDistribution(ctx, distribution); err != nil {
 		return nil, err
 	}
 	if defaultShard != nil {
@@ -1462,12 +1453,30 @@ func ProcMetadataCommand(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
-		return nil, mgr.RebalanceDistribution(ctx, &kr.RebalanceDistribution{
+		res, err := mgr.RebalanceDistribution(ctx, &kr.RebalanceDistribution{
 			DistributionID: stmt.Distribution.ID,
 			DataRange:      dataTypeRange,
 			Shards:         stmt.Shards,
-			DryRun:         false,
+			DryRun:         stmt.DryRun,
 		})
+		if err != nil {
+			return nil, err
+		}
+		tts := &tupleslot.TupleTableSlot{
+			Desc: engine.GetVPHeader("lower_bound", "upper_bound", "source_shard", "dest_shard"),
+		}
+		for _, move := range res.Moves {
+			printBound := func(bound kr.KeyRangeBound) string {
+				if bound == nil {
+					return "-"
+				}
+				krL := kr.KeyRange{ColumnTypes: ds.ColTypes, LowerBound: bound}
+				return krL.SendFunc(0)
+			}
+
+			tts.WriteDataRow(printBound(move.LowerBound), printBound(move.UpperBound), move.SourceShard, move.DestinationShard)
+		}
+		return tts, err
 	case *spqrparser.StopRebalance:
 		return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "STOP REBALANCE is not implemented yet")
 	case *spqrparser.Invalidate:
@@ -1493,7 +1502,9 @@ func ProcMetadataCommand(ctx context.Context,
 		case spqrparser.BackendConnectionsInvalidateTarget:
 			if err := ci.ForEachPool(func(p pool.Pool) error {
 				return p.ForEach(func(sh shard.ShardHostCtl) error {
-					sh.MarkStale() /* request backend invalidation */
+					if stmt.Hostname == "" || sh.InstanceHostname() == stmt.Hostname {
+						sh.MarkStale()
+					}
 					return nil
 				})
 			}); err != nil {

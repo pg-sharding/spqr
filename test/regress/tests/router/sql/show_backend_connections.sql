@@ -16,6 +16,8 @@ select * from test /* target-session-attrs: read-only */;
 
 SHOW backend_connections GROUP BY user;
 
+SHOW backend_connections GROUP BY is_alive;
+
 SHOW backend_connections GROUP BY hostname;
 
 SHOW backend_connections GROUP BY unknown;
@@ -23,6 +25,10 @@ SHOW backend_connections GROUP BY unknown;
 SHOW backend_connections GROUP BY user, hostname;
 
 SHOW backend_connections GROUP BY user, unknown;
+
+INVALIDATE BACKENDS WHERE hostname = 'spqr_shard_1:6432';
+
+SHOW backend_connections GROUP BY hostname;
 
 \c regress
 

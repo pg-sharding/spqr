@@ -54,6 +54,7 @@ func GetMasterConnection(ctx context.Context, s *config.ShardConnect, taskGroupI
 		var isMaster bool
 		row := conn.QueryRow(ctx, "SELECT NOT pg_is_in_recovery() as is_master;")
 		if err = row.Scan(&isMaster); err != nil {
+			_ = conn.Close(ctx)
 			return nil, err
 		}
 		if isMaster {

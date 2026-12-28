@@ -3,14 +3,14 @@ package distributions
 import (
 	"context"
 
-	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
 
 type DistributionMgr interface {
 	//meta:read
 	ListDistributions(ctx context.Context) ([]*Distribution, error)
-	CreateDistribution(ctx context.Context, ds *Distribution) ([]qdb.QdbStatement, error)
+	//meta:write
+	CreateDistribution(ctx context.Context, ds *Distribution) error
 	//meta:write
 	DropDistribution(ctx context.Context, id string) error
 	//meta:read
