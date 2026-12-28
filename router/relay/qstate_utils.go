@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgproto3"
-	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
 	"github.com/pg-sharding/spqr/pkg/plan"
 	"github.com/pg-sharding/spqr/pkg/session"
@@ -39,6 +38,7 @@ func DispatchSlice(qd *QueryDesc,
 	}
 
 	forceLinearize := p.Opts().AutoLinearize
+	deLinearize := p.Opts().AllowDeLinearize
 
 	guc, err := cl.FindBoolGUC(session.SPQR_LINEARIZE_DISPATCH)
 	if err != nil {
@@ -46,6 +46,13 @@ func DispatchSlice(qd *QueryDesc,
 	}
 
 	forceLinearize = forceLinearize || guc.Get(cl)
+
+	guc, err = cl.FindBoolGUC(session.SPQR_PARTIAL_DELINEARIZE_DISPATCH)
+	if err != nil {
+		return err
+	}
+
+	deLinearize = deLinearize && guc.Get(cl)
 
 	for i, targ := range et {
 
@@ -69,7 +76,7 @@ func DispatchSlice(qd *QueryDesc,
 				}
 			}
 
-			if forceLinearize && (!config.RouterConfig().Qr.ExperimentalPartialDeLinearize || i == 0) {
+			if forceLinearize && (!deLinearize || i == 0) {
 				guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 				if err != nil {
 					return err
@@ -97,7 +104,7 @@ func DispatchSlice(qd *QueryDesc,
 					return err
 				}
 
-				if forceLinearize && (!config.RouterConfig().Qr.ExperimentalPartialDeLinearize || i == 0) {
+				if forceLinearize && (!deLinearize || i == 0) {
 					guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 					if err != nil {
 						return err
@@ -123,7 +130,7 @@ func DispatchSlice(qd *QueryDesc,
 						return err
 					}
 
-					if forceLinearize && (!config.RouterConfig().Qr.ExperimentalPartialDeLinearize || i == 0) {
+					if forceLinearize && (!deLinearize || i == 0) {
 						guc, err := cl.FindBoolGUC(session.SPQR_REPLY_NOTICE)
 						if err != nil {
 							return err

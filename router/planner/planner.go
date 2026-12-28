@@ -1161,7 +1161,7 @@ func MetadataVirtualFunctionCall(ctx context.Context,
 					},
 				}, nil
 			default:
-				return &plan.ScatterPlan{BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true}}}, nil
+				return &plan.ScatterPlan{BasePlan: plan.BasePlan{H: planopts.PlanOpts{AutoLinearize: true, AllowDeLinearize: true}}}, nil
 			}
 		default:
 			return nil, spqrerror.NewByCode(spqrerror.SPQR_COMPLEX_QUERY)

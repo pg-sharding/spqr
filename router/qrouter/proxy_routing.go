@@ -1628,7 +1628,8 @@ func (qr *ProxyQrouter) PlanQueryExtended(
 
 	/* Postprocessing time. XXX: Adjust multishard select query for aux values case. */
 
-	if err := planner.AdjustPlanStateForAutoLinearize(rm, p); err != nil {
+	
+	if err := planner.AdjustPlanStateForAutoLinearize(rm, p, qr.DataShardsRoutes()); err != nil {
 		return nil, err
 	}
 
