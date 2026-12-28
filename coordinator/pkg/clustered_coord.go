@@ -3489,8 +3489,25 @@ func (qc *ClusteredCoordinator) DropReferenceRelation(ctx context.Context, relat
 
 // CreateDistribution creates distribution in QDB.
 // Sending data to routers is done through ExecNoTran or CommTran.
-func (qc *ClusteredCoordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) ([]qdb.QdbStatement, error) {
-	return qc.Coordinator.CreateDistribution(ctx, ds)
+func (qc *ClusteredCoordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) error {
+	if err := qc.Coordinator.CreateDistribution(ctx, ds); err != nil {
+		return err
+	}
+
+	return qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {
+		cl := proto.NewDistributionServiceClient(cc)
+		resp, err := cl.CreateDistribution(ctx, &proto.CreateDistributionRequest{
+			Distributions: []*proto.Distribution{distributions.DistributionToProto(ds)},
+		})
+		if err != nil {
+			return err
+		}
+
+		spqrlog.Zero.Debug().
+			Interface("response", resp).
+			Msg("create distribution response")
+		return nil
+	})
 }
 
 // DropDistribution deletes distribution from QDB

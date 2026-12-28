@@ -511,13 +511,8 @@ func createReplicatedDistribution(ctx context.Context, mngr EntityMgr) (*distrib
 			Id:       distributions.REPLICATED,
 			ColTypes: nil,
 		}
-		tranMngr := NewTranEntityManager(mngr)
-		if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
+		if err := mngr.CreateDistribution(ctx, distribution); err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
-			return nil, err
-		}
-		if err = tranMngr.ExecNoTran(ctx); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (execute phase)")
 			return nil, err
 		}
 		return distribution, nil
@@ -551,11 +546,7 @@ func createNonReplicatedDistribution(ctx context.Context,
 		}
 	}
 
-	tranMngr := NewTranEntityManager(mngr)
-	if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
-		return nil, err
-	}
-	if err := tranMngr.ExecNoTran(ctx); err != nil {
+	if err := mngr.CreateDistribution(ctx, distribution); err != nil {
 		return nil, err
 	}
 	if defaultShard != nil {
