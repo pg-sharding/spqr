@@ -12,6 +12,8 @@ import (
 )
 
 func TestParseSyntaxErrorIncludesQuery(t *testing.T) {
+	thisIsSPQRSpecificTest(t)
+
 	frontend, conn, err := bootstrapConnection(t)
 	require.NoError(t, err, "startup failed")
 	defer func() {
