@@ -1143,6 +1143,7 @@ func TraverseShards(ctx context.Context, cb func(ctx context.Context, conn *pgx.
 		if err != nil {
 			return err
 		}
+		defer func() { _ = conn.Close(ctx) }()
 		if err := retry.Do(ctx, retry.WithMaxRetries(10, retry.NewConstant(time.Second)), func(ctx context.Context) error { return cb(ctx, conn) }); err != nil {
 			spqrlog.Zero.Error().Str("shard id", id).Err(err).Msg("error in traverse shards")
 			return err
