@@ -15,7 +15,7 @@ func TestLoadShardDataCfgRejectsNull(t *testing.T) {
 		"shards:\n  sh1: null": "sh1",
 	} {
 		assert.NoError(t, os.WriteFile(path, []byte(input), 0600))
-		_, err := LoadShardDataCfg(path)
+		_, err := LoadShardDataConfig(path)
 		assert.ErrorContains(t, err, field)
 	}
 }
