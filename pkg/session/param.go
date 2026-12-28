@@ -123,12 +123,12 @@ const (
 	SPQR_ALLOW_SPLIT_UPDATE   = "__spqr__allow_split_update"
 	SPQR_ALLOW_POSTPROCESSING = "__spqr__allow_postprocessing"
 
-	SPQR_LINEARIZE_DISPATCH      = "__spqr__linearize_dispatch"
-	SPQR_PARTIAL_DELINEARIZE_DISPATCH      = "__spqr__partial_delinearize_dispatch"
-	SPQR_ALLOW_AUTOPROTECT_2PC   = "__spqr__allow_autoprotect_2pc"
-	SPQR_ALLOW_FLUX_ACCESS       = "__spqr__flux_access"
-	SPQR_SESSION_CONNECTIONS_PIN = "__spqr__session_connections_pin"
-	SPQR_EAGER_CLEANUP_2PC       = "__spqr__eager_cleanup_2pc"
+	SPQR_LINEARIZE_DISPATCH           = "__spqr__linearize_dispatch"
+	SPQR_PARTIAL_DELINEARIZE_DISPATCH = "__spqr__partial_delinearize_dispatch"
+	SPQR_ALLOW_AUTOPROTECT_2PC        = "__spqr__allow_autoprotect_2pc"
+	SPQR_ALLOW_FLUX_ACCESS            = "__spqr__flux_access"
+	SPQR_SESSION_CONNECTIONS_PIN      = "__spqr__session_connections_pin"
+	SPQR_EAGER_CLEANUP_2PC            = "__spqr__eager_cleanup_2pc"
 
 	SPQR_ADVISORY_LOCK_BEHAVIOUR = "__spqr__advisory_lock_behaviour"
 
