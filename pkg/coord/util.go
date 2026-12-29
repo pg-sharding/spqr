@@ -32,9 +32,6 @@ func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransac
 	return nil
 }
 
-// ShardMetaOp applies a piece of spqrguard metadata to a single shard
-// inside an open transaction. shardID is the shard currently being processed,
-// so ops can skip themselves on foreign shards.
 type ShardMetaOp func(ctx context.Context, shardID string, tx pgx.Tx) error
 
 // DeleteKeyRanges returns an op deleting the given key ranges on every shard it runs on.
