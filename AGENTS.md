@@ -20,6 +20,7 @@ Every line of a PR is read by a human maintainer. Small, focused PRs get reviewe
 - `spqr-pr` — title, description, commit message, scope.
 - `spqr-tests` — which test to write and how.
 - `spqr-self-review` — run before pushing.
+- [`spqr-release`](.claude/skills/spqr-release/SKILL.md) — prepare a verified GitHub release draft for manual publication.
 
 ## Before pushing
 
