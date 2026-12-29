@@ -2,6 +2,7 @@ package pool
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"net"
@@ -352,6 +353,10 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 				Msg("host does not match execute host filter, skipping")
 			continue
 		}
+		if cached, ok := s.cache.Match(params.Tsa, host.Address, host.AZ); ok && !cached.Alive {
+			hostToReason[host.Address] = cached.Reason
+			continue
+		}
 
 		/* XXX: Retries? */
 
@@ -373,6 +378,11 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 					Uint("client", params.Clid).
 					Int("retry", retry).
 					Msg("failed to get connection to host for client")
+
+				var netErr net.Error
+				if errors.As(err, &netErr) && netErr.Timeout() {
+					break
+				}
 				continue
 			}
 
