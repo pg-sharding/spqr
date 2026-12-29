@@ -84,6 +84,44 @@ NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 COPY test_distr_ref_rel(id, val) FROM STDIN WITH DELIMITER '|';
 NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
 set __spqr__default_route_behaviour to allow;
+BEGIN;
+SELECT id FROM test_distr_ref_rel WHERE id = 200;
+NOTICE: send query to shard(s) : sh3
+ id  
+-----
+ 200
+(1 row)
+
+SELECT i FROM test_ref_rel_part WHERE i = 1;
+NOTICE: send query to shard(s) : sh3
+ i 
+---
+ 1
+(1 row)
+
+SELECT i FROM test_ref_rel_part WHERE i = 1 FOR NO KEY UPDATE;
+NOTICE: send query to shard(s) : sh1
+ i 
+---
+ 1
+(1 row)
+
+SELECT i FROM test_ref_rel_part WHERE i = 1 FOR UPDATE /* __spqr__preferred_engine: v2 */;
+NOTICE: send query to shard(s) : sh1
+ i 
+---
+ 1
+(1 row)
+
+SELECT FROM test_distr_ref_rel WHERE id IN (200, 1) FOR UPDATE;
+NOTICE: auto-linearize query dispatch because of row locks
+NOTICE: dispatch prefetching results from shard sh1
+NOTICE: dispatch prefetching results from shard sh3
+NOTICE: send query to shard(s) : sh1,sh3
+--
+(2 rows)
+
+ROLLBACK;
 SELECT * FROM test_ref_rel /* __spqr__sharding_key: 1, __spqr__distribution: REPLICATED */;
 ERROR:  sharding key hints require a single-column distribution
 QUERY:  SELECT * FROM test_ref_rel /* __spqr__sharding_key: 1, __spqr__distribution: REPLICATED */;

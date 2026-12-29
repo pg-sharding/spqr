@@ -1296,6 +1296,9 @@ func (p *PlannerV2) PlanDistributedQuery(
 			} else if ds.ID() != distributions.REPLICATED {
 				return nil, rerrors.NewComplexQueryError()
 			}
+			if stmt == rm.Stmt && rm.LocksReferenceRelation() {
+				return rm.GetPrePlan(ctx)
+			}
 		default:
 			return nil, rerrors.NewComplexQueryError()
 		}
