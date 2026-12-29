@@ -60,9 +60,6 @@ func OnlyOn(shardID string, op ShardMetaOp) ShardMetaOp {
 	}
 }
 
-// UpdateKeyRangeMetaOnShards applies the given ops on the shard with id shardId,
-// or on every shard when shardId is empty. All ops for one shard run in a single
-// transaction, so a failure rolls the whole shard back.
 func UpdateKeyRangeMetaOnShards(ctx context.Context, shardId string, ops ...ShardMetaOp) error {
 	if !config.CoordinatorConfig().UseSPQRGuard {
 		return nil
