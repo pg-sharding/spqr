@@ -41,6 +41,56 @@ func TestQParser(t *testing.T) {
 			exp:    []string{" __spqr__engine_v2: false ", " __spqr__execute_on: sh3 "},
 			err:    nil,
 		},
+		{
+			sample: "select '/* __spqr__execute_on: sh3 */'",
+			exp:    []string{},
+			err:    nil,
+		},
+		{
+			sample: "select E'it\\'s /* __spqr__execute_on: sh3 */'",
+			exp:    []string{},
+			err:    nil,
+		},
+		{
+			sample: "select 1 as \"/* __spqr__execute_on: sh3 */\"",
+			exp:    []string{},
+			err:    nil,
+		},
+		{
+			sample: "select $a$ $$ /* __spqr__execute_on: sh3 */ $a$",
+			exp:    []string{},
+			err:    nil,
+		},
+		{
+			sample: "select 1 -- /* __spqr__execute_on: sh3 */",
+			exp:    []string{},
+			err:    nil,
+		},
+		{
+			sample: "select '/*' /* __spqr__execute_on: sh3 */",
+			exp:    []string{" __spqr__execute_on: sh3 "},
+			err:    nil,
+		},
+		{
+			sample: "select 'a\\' /* __spqr__execute_on: sh3 */",
+			exp:    []string{" __spqr__execute_on: sh3 "},
+			err:    nil,
+		},
+		{
+			sample: "select 1 -- it's\n/* __spqr__execute_on: sh3 */",
+			exp:    []string{" __spqr__execute_on: sh3 "},
+			err:    nil,
+		},
+		{
+			sample: "select $1, a$b$ /* __spqr__execute_on: sh3 */ from t",
+			exp:    []string{" __spqr__execute_on: sh3 "},
+			err:    nil,
+		},
+		{
+			sample: "select 1 as a$$tag$ /* __spqr__execute_on: sh3 */",
+			exp:    []string{" __spqr__execute_on: sh3 "},
+			err:    nil,
+		},
 	} {
 
 		qp := &qparser.QParser{}
