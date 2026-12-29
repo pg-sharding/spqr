@@ -38,10 +38,7 @@ func CreateKeyRangeMetaOnShard(ctx context.Context, shardID string, krID string)
 }
 
 func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string, args ...any) error {
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
-	}
+	conns := config.ShardsDataConfig()
 
 	shardDataArr := make([]*config.ShardConnect, 0)
 	if shardId != "" {
@@ -62,6 +59,7 @@ func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string
 			if err != nil {
 				return err
 			}
+			defer func() { _ = conn.Close(ctx) }()
 
 			tx, err := conn.Begin(ctx)
 			if err != nil {
