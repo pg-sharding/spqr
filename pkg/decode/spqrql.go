@@ -6,6 +6,7 @@ import (
 
 	"github.com/pg-sharding/spqr/pkg/models/kr"
 	protos "github.com/pg-sharding/spqr/pkg/protos"
+	"github.com/pg-sharding/spqr/qdb"
 	"github.com/pg-sharding/spqr/router/rfqn"
 )
 
@@ -29,8 +30,16 @@ func KeyRange(krg *kr.KeyRange) string {
 // - ds (*protos.Distribution): a pointer to a Distribution struct containing the distribution information.
 // Return type:
 // - string: the SQL query for creating the distribution.
-func Distribution(ds *protos.Distribution) string {
-	return fmt.Sprintf("CREATE DISTRIBUTION %s COLUMN TYPES %s;", ds.Id, strings.Join(ds.ColumnTypes, ", "))
+func Distribution(ds *protos.Distribution) (string, error) {
+	colTypeDefs := make([]string, len(ds.ColumnTypes))
+	for i, colType := range ds.ColumnTypes {
+		colTypeDef, err := qdb.ColumnTypeDeclaration(colType)
+		if err != nil {
+			return "", err
+		}
+		colTypeDefs[i] = colTypeDef
+	}
+	return fmt.Sprintf("CREATE DISTRIBUTION %s COLUMN TYPES %s;", ds.Id, strings.Join(colTypeDefs, ", ")), nil
 }
 
 // DistributedRelation return query to attach relation to distribution

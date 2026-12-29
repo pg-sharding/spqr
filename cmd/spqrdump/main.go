@@ -259,7 +259,11 @@ func DumpDistributions() error {
 	} else {
 		for _, ds := range dss.Distributions {
 			if ds.Id != distributions.REPLICATED {
-				fmt.Println(decode.Distribution(ds))
+				distributionDef, err := decode.Distribution(ds)
+				if err != nil {
+					return err
+				}
+				fmt.Println(distributionDef)
 				for _, rel := range ds.Relations {
 					fmt.Println(decode.DistributedRelation(rel, ds.Id))
 				}
@@ -302,7 +306,7 @@ func DumpDistributionsPsql() error {
 			&protos.Distribution{
 				Id:          id,
 				ColumnTypes: strings.Split(types, ","),
-			}), nil
+			})
 	})
 }
 
