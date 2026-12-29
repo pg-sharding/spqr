@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/datatransfers"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
@@ -23,37 +24,72 @@ func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransac
 		reqType, _ := mtran.GetGossipRequestType(gossipRequest)
 		switch reqType {
 		case mtran.GRDropKeyRange:
-			for _, id := range gossipRequest.DropKeyRange.Id {
-				if err := updateKeyRangeMetaOnShard(ctx, "", datatransfers.DeleteKeyRangeMeta, id); err != nil {
-					return err
-				}
+			if err := UpdateKeyRangeMetaOnShards(ctx, "", DeleteKeyRanges(gossipRequest.DropKeyRange.Id...)); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-func CreateKeyRangeMetaOnShard(ctx context.Context, shardID string, krID string) error {
-	return updateKeyRangeMetaOnShard(ctx, shardID, datatransfers.InsertKeyRangeMeta, krID)
+// ShardMetaOp applies a piece of spqrguard metadata to a single shard
+// inside an open transaction. shardID is the shard currently being processed,
+// so ops can skip themselves on foreign shards.
+type ShardMetaOp func(ctx context.Context, shardID string, tx pgx.Tx) error
+
+// DeleteKeyRanges returns an op deleting the given key ranges on every shard it runs on.
+func DeleteKeyRanges(ids ...string) ShardMetaOp {
+	return func(ctx context.Context, _ string, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, datatransfers.DeleteKeyRangesMeta, ids)
+		return err
+	}
 }
 
-func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string, args ...any) error {
+// InsertKeyRanges returns an op inserting the given key ranges on every shard it runs on.
+func InsertKeyRanges(ids ...string) ShardMetaOp {
+	return func(ctx context.Context, _ string, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, datatransfers.InsertKeyRangesMeta, ids)
+		return err
+	}
+}
+
+// OnlyOn restricts an op to a single shard, making it a no-op on any other shard.
+func OnlyOn(shardID string, op ShardMetaOp) ShardMetaOp {
+	return func(ctx context.Context, currentShardID string, tx pgx.Tx) error {
+		if currentShardID != shardID {
+			return nil
+		}
+		return op(ctx, currentShardID, tx)
+	}
+}
+
+// UpdateKeyRangeMetaOnShards applies the given ops on the shard with id shardId,
+// or on every shard when shardId is empty. All ops for one shard run in a single
+// transaction, so a failure rolls the whole shard back.
+func UpdateKeyRangeMetaOnShards(ctx context.Context, shardId string, ops ...ShardMetaOp) error {
+	if !config.CoordinatorConfig().UseSPQRGuard {
+		return nil
+	}
+
 	conns := config.ShardsDataConfig()
 
 	shardDataArr := make([]*config.ShardConnect, 0)
+	shardIDArr := make([]string, 0)
 	if shardId != "" {
 		shardData, ok := conns.ShardsData[shardId]
 		if !ok {
 			return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("could not update key range on shard: shard \"%s\" does not exist in shard data config", shardId))
 		}
 		shardDataArr = append(shardDataArr, shardData)
+		shardIDArr = append(shardIDArr, shardId)
 	} else {
-		for _, shardData := range conns.ShardsData {
+		for shardID, shardData := range conns.ShardsData {
 			shardDataArr = append(shardDataArr, shardData)
+			shardIDArr = append(shardIDArr, shardID)
 		}
 	}
 	errs := make([]string, 0)
-	for _, shardData := range shardDataArr {
+	for i, shardData := range shardDataArr {
 		if err := func() error {
 			conn, err := datatransfers.GetMasterConnection(ctx, shardData, "key_range_meta_update")
 			if err != nil {
@@ -70,8 +106,13 @@ func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string
 				_ = tx.Rollback(ctx)
 			}()
 
-			if _, err := tx.Exec(ctx, query, args...); err != nil {
-				return err
+			for _, op := range ops {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if err := op(ctx, shardIDArr[i], tx); err != nil {
+					return err
+				}
 			}
 
 			return tx.Commit(ctx)

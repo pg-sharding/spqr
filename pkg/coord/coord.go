@@ -19,7 +19,6 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
-	proto "github.com/pg-sharding/spqr/pkg/protos"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/pkg/transferworker"
 	"github.com/pg-sharding/spqr/qdb"
@@ -442,18 +441,12 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 		return err
 	}
 
-	krIDs := make([]string, len(krs))
+	krIDs := make([]string, 0, len(krs))
 	for _, kr := range krs {
 		krIDs = append(krIDs, kr.KeyRangeID)
 	}
 
-	return UpdateKeyRangeMeta(ctx, []*proto.MetaTransactionGossipCommand{
-		{
-			DropKeyRange: &proto.DropKeyRangeGossip{
-				Id: krIDs,
-			},
-		},
-	})
+	return UpdateKeyRangeMetaOnShards(ctx, "", DeleteKeyRanges(krIDs...))
 }
 
 // DropReferenceRelation implements meta.EntityMgr.
@@ -671,13 +664,13 @@ func (lc *Coordinator) RenameKeyRange(ctx context.Context, krID string, krIDNew 
 	if !config.CoordinatorConfig().UseSPQRGuard {
 		return lc.qdb.RenameKeyRange(ctx, krID, krIDNew)
 	}
-	if err := updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.InsertKeyRangeMeta, krIDNew); err != nil {
-		return err
-	}
 	if err := lc.qdb.RenameKeyRange(ctx, krID, krIDNew); err != nil {
 		return err
 	}
-	return updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.DeleteKeyRangeMeta, krID)
+	return UpdateKeyRangeMetaOnShards(ctx, keyRange.ShardID,
+		DeleteKeyRanges(krID),
+		InsertKeyRanges(krIDNew),
+	)
 }
 
 // RetryMoveTaskGroup implements meta.EntityMgr.

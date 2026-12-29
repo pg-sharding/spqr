@@ -272,7 +272,7 @@ func MoveKeys(ctx context.Context, fromId, toId string, krg *kr.KeyRange, ds *di
 				spqrlog.Zero.Info().Str("relation", rel.QualifiedName().String()).Msg("deleted data from source shard")
 			}
 			if config.CoordinatorConfig().UseSPQRGuard {
-				if _, err := ftx.Exec(ctx, DeleteKeyRangeMeta, krg.ID); err != nil {
+				if _, err := ftx.Exec(ctx, DeleteKeyRangesMeta, []string{krg.ID}); err != nil {
 					return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "could not move the data: could not update key range metadata on shard: %s", err)
 				}
 			}
@@ -830,7 +830,7 @@ func copyData(ctx context.Context, shards *config.DatatransferConnections, from,
 		spqrlog.Zero.Info().Str("key range id", krg.ID).Str("relation", relFullName).Msg("copied relation data for key range move")
 	}
 	if config.CoordinatorConfig().UseSPQRGuard {
-		if _, err := tx.Exec(ctx, InsertKeyRangeMeta, krg.ID); err != nil {
+		if _, err := tx.Exec(ctx, InsertKeyRangesMeta, []string{krg.ID}); err != nil {
 			return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
 		}
 	}
