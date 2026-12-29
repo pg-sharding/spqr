@@ -291,6 +291,7 @@ krproto
 krsqb
 krsqdb
 krsql
+krts
 ktadd
 KVs
 laooog
@@ -621,6 +622,7 @@ textoid
 tfstate
 tgid
 timeb
+timestamppb
 timestamptz
 tle
 tlist
