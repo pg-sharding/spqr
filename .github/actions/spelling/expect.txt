@@ -106,6 +106,7 @@ dcs
 ddl
 debian
 dedup
+delinearize
 denchick
 denis
 deparsed
@@ -245,7 +246,6 @@ innerres
 inputdir
 installable
 interactor
-INTERVALOID
 IPrepare
 IReload
 IRun
@@ -494,6 +494,7 @@ retst
 reuseport
 rfqn
 RFQNIs
+rfseq
 rgrpc
 Rjaken
 RJj
@@ -598,6 +599,7 @@ subselects
 SVFOP
 SVGID
 syscache
+synctest
 tablesample
 targ
 taskgroup

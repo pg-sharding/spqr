@@ -1374,44 +1374,18 @@ func (q *EtcdQDB) AlterReferenceRelationStorage(ctx context.Context, relation *r
 }
 
 // DropReferenceRelation implements XQDB.
-func (q *EtcdQDB) DropReferenceRelation(ctx context.Context, relation *rfqn.RelationFQN) error {
+func (q *EtcdQDB) DropReferenceRelation(_ context.Context, relation *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("tablename", relation.String()).
 		Msg("etcdqdb: drop reference relation")
 
 	nodePath := referenceRelationNodePath(relation)
 
-	resp, err := q.cli.Get(ctx, nodePath)
-	if err != nil {
-		return err
-	}
-	matched := exactMatchedKVs(resp, nodePath)
-
-	switch len(matched) {
-	case 0:
-		return spqrerror.Newf(spqrerror.SPQR_OBJECT_NOT_EXIST, "reference relation \"%s\" not found", relation)
-	case 1:
-
-		var rrs *ReferenceRelation
-		if err := json.Unmarshal(matched[0].Value, &rrs); err != nil {
-			return err
-		}
-
-		resp, err := q.cli.Delete(ctx, nodePath)
-
-		spqrlog.Zero.Trace().
-			Interface("response", resp).
-			Msg("etcdqdb: drop reference relation")
-
-		if err != nil {
-			return err
-		}
-		/* Drop all related mappings */
-		_, err = q.cli.Delete(ctx, relationMappingNodePath(relation))
-		return err
-	default:
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "too much reference relations matched: %d", len(matched))
-	}
+	return []QdbStatement{
+		NewQdbStatement(CmdDelete, nodePath, "").
+			WithCondition(ConditionKeyPresent, nodePath, "", fmt.Sprintf("reference relation \"%s\"", relation.String())),
+		NewQdbStatement(CmdDelete, relationMappingNodePath(relation), ""),
+	}, nil
 }
 
 // ListReferenceRelations implements XQDB.
@@ -1508,48 +1482,27 @@ func (q *EtcdQDB) ListDistributions(ctx context.Context) ([]*Distribution, error
 	return dds, nil
 }
 
-func (q *EtcdQDB) DropDistribution(ctx context.Context, id string) error {
+func (q *EtcdQDB) DropDistribution(ctx context.Context, id string) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Msg("etcdqdb: drop distribution")
 
-	resp, err := q.cli.Get(ctx, distributionNodePath(id))
+	distr, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	matched := exactMatchedKVs(resp, distributionNodePath(id))
 
-	switch len(matched) {
-	case 0:
-		return spqrerror.New(spqrerror.SPQR_OBJECT_NOT_EXIST, "no such distribution present in qdb")
-	case 1:
-
-		var distrib *Distribution
-		if err := json.Unmarshal(matched[0].Value, &distrib); err != nil {
-			return err
-		}
-
-		resp, err := q.cli.Delete(ctx, distributionNodePath(id))
-
-		spqrlog.Zero.Trace().
-			Interface("response", resp).
-			Msg("etcdqdb: drop distribution")
-
-		if err != nil {
-			return err
-		}
-
-		for _, r := range distrib.Relations {
-			_, err := q.cli.Delete(ctx, relationMappingNodePath(r.QualifiedName()))
-			if err != nil {
-				return err
-			}
-		}
-
-		return nil
-	default:
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "too much distributions matched: %d", len(matched))
+	stmts := []QdbStatement{
+		NewQdbStatement(CmdDelete, distributionNodePath(id), "").
+			WithCondition(ConditionKeyPresent, distributionNodePath(id), "", fmt.Sprintf("distribution \"%s\"", id)),
 	}
+	for _, rel := range distr.Relations {
+		stmts = append(stmts,
+			NewQdbStatement(CmdDelete, relationMappingNodePath(rel.QualifiedName()), ""),
+		)
+	}
+
+	return stmts, nil
 }
 
 // TODO : unit tests
@@ -1618,7 +1571,7 @@ func (q *EtcdQDB) AlterDistributionAttach(ctx context.Context, id string, rels [
 }
 
 // TODO: unit tests
-func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relation *rfqn.RelationFQN) error {
+func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relation *rfqn.RelationFQN) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Str("relation", relation.String()).
@@ -1626,56 +1579,51 @@ func (q *EtcdQDB) AlterDistributionDetach(ctx context.Context, id string, relati
 
 	distribution, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	distribution.Version++
 
-	if err := q.AlterSequenceDetachRelation(ctx, relation); err != nil {
-		return err
+	stmts, err := q.AlterSequenceDetachRelation(ctx, relation)
+	if err != nil {
+		return nil, err
 	}
 
 	delete(distribution.Relations, relation.RelationName)
-	var operations []QdbStatement
-	if operations, err = q.putDistribution(ctx, distribution); err != nil {
-		return err
+	putDistStmts, err := q.putDistribution(ctx, distribution)
+	if err != nil {
+		return nil, err
 	}
-	if err = q.ExecNoTransaction(ctx, operations); err != nil {
-		return err
-	}
-	_, err = q.cli.Delete(ctx, relationMappingNodePath(relation))
-	return err
+	stmts = append(stmts, putDistStmts...)
+	stmts = append(stmts, NewQdbStatement(CmdDelete, relationMappingNodePath(relation), ""))
+	return stmts, nil
 }
 
 // TODO : unit tests
-func (q *EtcdQDB) AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) error {
+func (q *EtcdQDB) AlterDistributedRelation(ctx context.Context, id string, rel *DistributedRelation) ([]QdbStatement, error) {
 	spqrlog.Zero.Trace().
 		Str("id", id).
 		Msg("etcdqdb: alter distributed table")
 
 	distribution, err := q.GetDistribution(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	distribution.Version++
 
 	if dsRel, ok := distribution.Relations[rel.Name]; !ok {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else {
 		rel.Version = dsRel.Version + 1
 	}
 	distribution.Relations[rel.Name] = rel
 	qname := rel.QualifiedName()
 	if ds, err := q.GetRelationDistribution(ctx, qname); err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is not attached", rel.Name)
 	} else if ds.ID != id {
-		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", rel.Name, ds.ID, id)
+		return nil, spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "relation \"%s\" is attached to distribution \"%s\", attempt to alter in distribution \"%s\"", rel.Name, ds.ID, id)
 	}
 
-	if operations, err := q.putDistribution(ctx, distribution); err != nil {
-		return err
-	} else {
-		return q.ExecNoTransaction(ctx, operations)
-	}
+	return q.putDistribution(ctx, distribution)
 }
 
 // TODO : unit tests
@@ -2766,15 +2714,10 @@ func (q *EtcdQDB) AlterSequenceAttach(_ context.Context, seqName string, relatio
 	}, nil
 }
 
-func (q *EtcdQDB) AlterSequenceDetachRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
-
-	resp, err := q.cli.Delete(ctx, relationSequenceMappingNodePath(relationFQN), clientv3.WithPrefix())
-	spqrlog.Zero.Trace().
-		Str("relation", relationFQN.RelationName).
-		Interface("response", resp).
-		Err(err).
-		Msg("etcdqdb: detach relation from sequence")
-	return err
+func (q *EtcdQDB) AlterSequenceDetachRelation(_ context.Context, relationFQN *rfqn.RelationFQN) ([]QdbStatement, error) {
+	return []QdbStatement{
+		NewQdbStatement(CmdDelete, relationSequenceMappingNodePath(relationFQN), "").WithPrefix(),
+	}, nil
 }
 
 func (q *EtcdQDB) GetRelationSequence(ctx context.Context, relationFQN *rfqn.RelationFQN) (map[string]string, error) {
@@ -2990,7 +2933,11 @@ func qdbCmdToEtcd(cmd QdbCmd) (clientv3.Op, error) {
 		}
 		return clientv3.OpPut(cmd.Key, val), nil
 	case CmdDelete:
-		return clientv3.OpDelete(cmd.Key), nil
+		opts := []clientv3.OpOption{}
+		if cmd.WithPrefix {
+			opts = append(opts, clientv3.WithPrefix())
+		}
+		return clientv3.OpDelete(cmd.Key, opts...), nil
 	default:
 		return clientv3.Op{}, spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "malformed operation type: %d", cmd.Type)
 	}

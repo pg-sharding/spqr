@@ -293,21 +293,21 @@ func (lc *Coordinator) AlterDistributedRelation(ctx context.Context, id string, 
 		return spqrerror.Newf(spqrerror.SPQR_INVALID_REQUEST, "sequences are supported for replicated relations only")
 	}
 	qdbRel := distributions.DistributedRelationToDB(rel)
-	if err := lc.qdb.AlterDistributedRelation(ctx, id, qdbRel); err != nil {
+	stmts, err := lc.qdb.AlterDistributedRelation(ctx, id, qdbRel)
+	if err != nil {
 		return err
 	}
 
+	qualifiedName := rel.QualifiedName()
 	for colName, seqName := range rel.ColumnSequenceMapping {
-		qualifiedName := rel.QualifiedName()
-		stmts, err := lc.qdb.AlterSequenceAttach(ctx, seqName, &qualifiedName, colName)
+		attachSeqStmts, err := lc.qdb.AlterSequenceAttach(ctx, seqName, &qualifiedName, colName)
 		if err != nil {
 			return err
 		}
-		if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
-			return err
-		}
+		stmts = append(stmts, attachSeqStmts...)
 	}
-	return nil
+
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // AlterDistributedRelationDistributionKey implements meta.EntityMgr.
@@ -349,12 +349,11 @@ func (lc *Coordinator) CreateReferenceRelation(ctx context.Context, r *rrelation
 
 	statements := make([]qdb.QdbStatement, 0)
 	if _, err := lc.GetDistribution(ctx, selectedDistribId); err != nil {
-		createDistrStmts, err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
+		err := lc.CreateDistribution(ctx, &distributions.Distribution{Id: selectedDistribId})
 		if err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
 			return err
 		}
-		statements = append(statements, createDistrStmts...)
 	}
 
 	ret := map[string]string{}
@@ -406,18 +405,26 @@ func (lc *Coordinator) CurrVal(ctx context.Context, seqName string) (int64, erro
 
 // DropDistribution implements meta.EntityMgr.
 func (lc *Coordinator) DropDistribution(ctx context.Context, id string) error {
+	stmts := make([]qdb.QdbStatement, 0)
 	if id == distributions.REPLICATED {
 		ds, err := lc.qdb.GetDistribution(ctx, id)
 		if err != nil {
 			return err
 		}
 		for _, r := range ds.Relations {
-			if err := lc.qdb.DropReferenceRelation(ctx, r.QualifiedName()); err != nil {
+			dropRefRelStmts, err := lc.qdb.DropReferenceRelation(ctx, r.QualifiedName())
+			if err != nil {
 				return err
 			}
+			stmts = append(stmts, dropRefRelStmts...)
 		}
 	}
-	return lc.qdb.DropDistribution(ctx, id)
+	dropDistStmts, err := lc.qdb.DropDistribution(ctx, id)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, dropDistStmts...)
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // DropKeyRange implements meta.EntityMgr.
@@ -451,11 +458,16 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 
 // DropReferenceRelation implements meta.EntityMgr.
 func (lc *Coordinator) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
-	err := lc.qdb.DropReferenceRelation(ctx, relationFQN)
+	stmts, err := lc.qdb.DropReferenceRelation(ctx, relationFQN)
 	if err != nil {
 		return err
 	}
-	return lc.AlterDistributionDetach(ctx, distributions.REPLICATED, relationFQN)
+	detachStmts, err := lc.qdb.AlterDistributionDetach(ctx, distributions.REPLICATED, relationFQN)
+	if err != nil {
+		return err
+	}
+	stmts = append(stmts, detachStmts...)
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // DropSequence implements meta.EntityMgr.
@@ -1122,32 +1134,32 @@ func (lc *Coordinator) ListDistributions(ctx context.Context) ([]*distributions.
 	return res, nil
 }
 
-func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) ([]qdb.QdbStatement, error) {
+func (lc *Coordinator) CreateDistribution(ctx context.Context, ds *distributions.Distribution) error {
 	if len(ds.ColTypes) == 0 && ds.Id != distributions.REPLICATED {
-		return nil, fmt.Errorf("empty distributions are disallowed")
+		return fmt.Errorf("empty distributions are disallowed")
 	}
 	stmts := make([]qdb.QdbStatement, 0)
 	for _, rel := range ds.Relations {
 		for colName, SeqName := range rel.ColumnSequenceMapping {
 			createSeqStmts, err := lc.qdb.CreateSequence(ctx, SeqName, 0)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			stmts = append(stmts, createSeqStmts...)
 			qualifiedName := rel.QualifiedName()
 			seqAttachStmts, err := lc.qdb.AlterSequenceAttach(ctx, SeqName, &qualifiedName, colName)
 			if err != nil {
-				return nil, err
+				return err
 			}
+			stmts = append(stmts, createSeqStmts...)
 			stmts = append(stmts, seqAttachStmts...)
 		}
 	}
 	createDistrStmts, err := lc.qdb.CreateDistribution(ctx, distributions.DistributionToDB(ds))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	stmts = append(stmts, createDistrStmts...)
-	return stmts, nil
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // TODO : unit tests
@@ -1173,7 +1185,11 @@ func (lc *Coordinator) AlterDistributionDetach(ctx context.Context, id string, r
 	if len(rel.UniqueIndexesByColumn) > 0 {
 		return fmt.Errorf("cannot detach relation \"%s\" because there are unique indexes depending on it\nHINT: Use DROP ... CASCADE to drop unique indexes automatically", relationFQN.RelationName)
 	}
-	return lc.qdb.AlterDistributionDetach(ctx, id, relationFQN)
+	stmts, err := lc.qdb.AlterDistributionDetach(ctx, id, relationFQN)
+	if err != nil {
+		return err
+	}
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // ShareKeyRange shares a key range with the LocalCoordinator.
@@ -1583,7 +1599,11 @@ func (lc *Coordinator) GetSequenceRelations(ctx context.Context, seqName string)
 }
 
 func (lc *Coordinator) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error {
-	return lc.qdb.AlterSequenceDetachRelation(ctx, rel)
+	stmts, err := lc.qdb.AlterSequenceDetachRelation(ctx, rel)
+	if err != nil {
+		return err
+	}
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 func (lc *Coordinator) ExecNoTran(ctx context.Context, chunk *mtran.MetaTransactionChunk) error {

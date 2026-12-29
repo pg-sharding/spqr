@@ -511,13 +511,8 @@ func createReplicatedDistribution(ctx context.Context, mngr EntityMgr) (*distrib
 			Id:       distributions.REPLICATED,
 			ColTypes: nil,
 		}
-		tranMngr := NewTranEntityManager(mngr)
-		if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
+		if err := mngr.CreateDistribution(ctx, distribution); err != nil {
 			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (prepare phase)")
-			return nil, err
-		}
-		if err = tranMngr.ExecNoTran(ctx); err != nil {
-			spqrlog.Zero.Debug().Err(err).Msg("failed to setup REPLICATED distribution (execute phase)")
 			return nil, err
 		}
 		return distribution, nil
@@ -551,11 +546,7 @@ func createNonReplicatedDistribution(ctx context.Context,
 		}
 	}
 
-	tranMngr := NewTranEntityManager(mngr)
-	if err := tranMngr.CreateDistribution(ctx, distribution); err != nil {
-		return nil, err
-	}
-	if err := tranMngr.ExecNoTran(ctx); err != nil {
+	if err := mngr.CreateDistribution(ctx, distribution); err != nil {
 		return nil, err
 	}
 	if defaultShard != nil {
@@ -1207,14 +1198,14 @@ func ProcMetadataCommand(ctx context.Context,
 	spqrlog.Zero.Debug().Interface("tstmt", tstmt).Type("type", tstmt).Msg("proc query")
 
 	if _, ok := tstmt.(*spqrparser.Show); ok {
-		if err := catalog.GC.CheckGrants(catalog.RoleReader, rule); err != nil {
+		if err := catalog.CurrentGrantChecker().CheckGrants(catalog.RoleReader, rule); err != nil {
 			return nil, err
 		}
 		return ProcessShow(ctx, tstmt.(*spqrparser.Show), mgr, ci, ro)
 	}
 
 	if _, ok := tstmt.(*spqrparser.Help); ok {
-		if err := catalog.GC.CheckGrants(catalog.RoleReader, rule); err != nil {
+		if err := catalog.CurrentGrantChecker().CheckGrants(catalog.RoleReader, rule); err != nil {
 			return nil, err
 		}
 		return ProcessHelp(ctx, tstmt.(*spqrparser.Help))
@@ -1224,7 +1215,7 @@ func ProcMetadataCommand(ctx context.Context,
 		return nil, fmt.Errorf("console is in read only mode")
 	}
 
-	if err := catalog.GC.CheckGrants(catalog.RoleAdmin, rule); err != nil {
+	if err := catalog.CurrentGrantChecker().CheckGrants(catalog.RoleAdmin, rule); err != nil {
 		return nil, err
 	}
 

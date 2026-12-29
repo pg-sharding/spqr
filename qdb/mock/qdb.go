@@ -614,11 +614,12 @@ func (mr *MockQDBMockRecorder) AddMoveTaskGroupStopFlag(ctx, id, immediate any) 
 }
 
 // AlterDistributedRelation mocks base method.
-func (m *MockQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) error {
+func (m *MockQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributedRelation", ctx, id, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributedRelation indicates an expected call of AlterDistributedRelation.
@@ -670,11 +671,12 @@ func (mr *MockQDBMockRecorder) AlterDistributionAttach(ctx, id, rels any) *gomoc
 }
 
 // AlterDistributionDetach mocks base method.
-func (m *MockQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error {
+func (m *MockQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributionDetach", ctx, id, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributionDetach indicates an expected call of AlterDistributionDetach.
@@ -727,11 +729,12 @@ func (mr *MockQDBMockRecorder) AlterSequenceAttach(ctx, seqName, relationFQN, co
 }
 
 // AlterSequenceDetachRelation mocks base method.
-func (m *MockQDB) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error {
+func (m *MockQDB) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterSequenceDetachRelation", ctx, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterSequenceDetachRelation indicates an expected call of AlterSequenceDetachRelation.
@@ -919,11 +922,12 @@ func (mr *MockQDBMockRecorder) DropBalancerTask(ctx any) *gomock.Call {
 }
 
 // DropDistribution mocks base method.
-func (m *MockQDB) DropDistribution(ctx context.Context, id string) error {
+func (m *MockQDB) DropDistribution(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropDistribution", ctx, id)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropDistribution indicates an expected call of DropDistribution.
@@ -1004,11 +1008,12 @@ func (mr *MockQDBMockRecorder) DropRedistributeTask(ctx, task any) *gomock.Call 
 }
 
 // DropReferenceRelation mocks base method.
-func (m *MockQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
+func (m *MockQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropReferenceRelation", ctx, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropReferenceRelation indicates an expected call of DropReferenceRelation.
@@ -2459,11 +2464,12 @@ func (mr *MockXQDBMockRecorder) AddShard(ctx, shard any) *gomock.Call {
 }
 
 // AlterDistributedRelation mocks base method.
-func (m *MockXQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) error {
+func (m *MockXQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributedRelation", ctx, id, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributedRelation indicates an expected call of AlterDistributedRelation.
@@ -2515,11 +2521,12 @@ func (mr *MockXQDBMockRecorder) AlterDistributionAttach(ctx, id, rels any) *gomo
 }
 
 // AlterDistributionDetach mocks base method.
-func (m *MockXQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error {
+func (m *MockXQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributionDetach", ctx, id, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributionDetach indicates an expected call of AlterDistributionDetach.
@@ -2572,11 +2579,12 @@ func (mr *MockXQDBMockRecorder) AlterSequenceAttach(ctx, seqName, relationFQN, c
 }
 
 // AlterSequenceDetachRelation mocks base method.
-func (m *MockXQDB) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error {
+func (m *MockXQDB) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterSequenceDetachRelation", ctx, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterSequenceDetachRelation indicates an expected call of AlterSequenceDetachRelation.
@@ -2877,11 +2885,12 @@ func (mr *MockXQDBMockRecorder) DropBalancerTask(ctx any) *gomock.Call {
 }
 
 // DropDistribution mocks base method.
-func (m *MockXQDB) DropDistribution(ctx context.Context, id string) error {
+func (m *MockXQDB) DropDistribution(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropDistribution", ctx, id)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropDistribution indicates an expected call of DropDistribution.
@@ -2976,11 +2985,12 @@ func (mr *MockXQDBMockRecorder) DropRedistributeTaskLock(ctx, id any) *gomock.Ca
 }
 
 // DropReferenceRelation mocks base method.
-func (m *MockXQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
+func (m *MockXQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropReferenceRelation", ctx, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropReferenceRelation indicates an expected call of DropReferenceRelation.
@@ -4062,11 +4072,12 @@ func (mr *MockStateKeeperQDBMockRecorder) AddShard(ctx, shard any) *gomock.Call 
 }
 
 // AlterDistributedRelation mocks base method.
-func (m *MockStateKeeperQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) error {
+func (m *MockStateKeeperQDB) AlterDistributedRelation(ctx context.Context, id string, rel *qdb.DistributedRelation) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributedRelation", ctx, id, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributedRelation indicates an expected call of AlterDistributedRelation.
@@ -4118,11 +4129,12 @@ func (mr *MockStateKeeperQDBMockRecorder) AlterDistributionAttach(ctx, id, rels 
 }
 
 // AlterDistributionDetach mocks base method.
-func (m *MockStateKeeperQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) error {
+func (m *MockStateKeeperQDB) AlterDistributionDetach(ctx context.Context, id string, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterDistributionDetach", ctx, id, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterDistributionDetach indicates an expected call of AlterDistributionDetach.
@@ -4175,11 +4187,12 @@ func (mr *MockStateKeeperQDBMockRecorder) AlterSequenceAttach(ctx, seqName, rela
 }
 
 // AlterSequenceDetachRelation mocks base method.
-func (m *MockStateKeeperQDB) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) error {
+func (m *MockStateKeeperQDB) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AlterSequenceDetachRelation", ctx, rel)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // AlterSequenceDetachRelation indicates an expected call of AlterSequenceDetachRelation.
@@ -4509,11 +4522,12 @@ func (mr *MockStateKeeperQDBMockRecorder) DropBalancerTask(ctx any) *gomock.Call
 }
 
 // DropDistribution mocks base method.
-func (m *MockStateKeeperQDB) DropDistribution(ctx context.Context, id string) error {
+func (m *MockStateKeeperQDB) DropDistribution(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropDistribution", ctx, id)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropDistribution indicates an expected call of DropDistribution.
@@ -4608,11 +4622,12 @@ func (mr *MockStateKeeperQDBMockRecorder) DropRedistributeTaskLock(ctx, id any) 
 }
 
 // DropReferenceRelation mocks base method.
-func (m *MockStateKeeperQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) error {
+func (m *MockStateKeeperQDB) DropReferenceRelation(ctx context.Context, relationFQN *rfqn.RelationFQN) ([]qdb.QdbStatement, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropReferenceRelation", ctx, relationFQN)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].([]qdb.QdbStatement)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DropReferenceRelation indicates an expected call of DropReferenceRelation.

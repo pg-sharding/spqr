@@ -738,9 +738,17 @@ func (a *Adapter) ListDistributions(ctx context.Context) ([]*distributions.Distr
 	return models.ConvertManyWithError(resp.Distributions, distributions.DistributionFromProto)
 }
 
-// DEPRECATED
-func (a *Adapter) CreateDistribution(_ context.Context, _ *distributions.Distribution) ([]qdb.QdbStatement, error) {
-	return nil, spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DEPRECATED (CreateDistribution in Adapter). Use ExecuteNoTran or CommitTran")
+func (a *Adapter) CreateDistribution(ctx context.Context, distribution *distributions.Distribution) error {
+	c := proto.NewDistributionServiceClient(a.conn)
+
+	_, err := c.CreateDistribution(ctx, &proto.CreateDistributionRequest{
+		Distributions: []*proto.Distribution{distributions.DistributionToProto(distribution)},
+	})
+	if err != nil {
+		return spqrerror.CleanGrpcError(err)
+	}
+
+	return err
 }
 
 // TODO : unit tests

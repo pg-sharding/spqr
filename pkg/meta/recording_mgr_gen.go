@@ -86,8 +86,10 @@ func (rec *RecordingEntityMgr) AlterReferenceRelationStorageAdvanced(ctx context
 }
 
 func (rec *RecordingEntityMgr) AlterSequenceDetachRelation(ctx context.Context, rel *rfqn.RelationFQN) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "AlterSequenceDetachRelation is not supported in a transaction")
-	return
+	if err := rec.EntityMgr.AlterSequenceDetachRelation(ctx, rel); err != nil {
+		return err
+	}
+	return rec.appendXRecord("AlterSequenceDetachRelation", rel)
 }
 
 func (rec *RecordingEntityMgr) AlterShardOptions(ctx context.Context, shardID string, options []topology.GenericOption) (err error) {
@@ -115,9 +117,11 @@ func (rec *RecordingEntityMgr) CommitTran(ctx context.Context, transaction *tran
 	return
 }
 
-func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distributions.Distribution) (qa1 []qdb.QdbStatement, err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "CreateDistribution is not supported in a transaction")
-	return
+func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distributions.Distribution) (err error) {
+	if err := rec.EntityMgr.CreateDistribution(ctx, ds); err != nil {
+		return err
+	}
+	return rec.appendXRecord("CreateDistribution", ds)
 }
 
 func (rec *RecordingEntityMgr) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
@@ -186,8 +190,10 @@ func (rec *RecordingEntityMgr) DropReferenceRelation(ctx context.Context, relati
 }
 
 func (rec *RecordingEntityMgr) DropSequence(ctx context.Context, name string, force bool) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DropSequence is not supported in a transaction")
-	return
+	if err := rec.EntityMgr.DropSequence(ctx, name, force); err != nil {
+		return err
+	}
+	return rec.appendXRecord("DropSequence", name, force)
 }
 
 func (rec *RecordingEntityMgr) DropShard(ctx context.Context, id string) (err error) {
@@ -222,7 +228,7 @@ func (rec *RecordingEntityMgr) NextRange(ctx context.Context, seqName string, ra
 	return
 }
 
-func (rec *RecordingEntityMgr) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (res *kr.RebalanceDistributionReply, err error) {
+func (rec *RecordingEntityMgr) RebalanceDistribution(ctx context.Context, req *kr.RebalanceDistribution) (rp1 *kr.RebalanceDistributionReply, err error) {
 	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "RebalanceDistribution is not supported in a transaction")
 	return
 }

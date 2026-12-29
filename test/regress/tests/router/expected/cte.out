@@ -151,6 +151,32 @@ NOTICE: send query to shard(s) : sh4
 ---
 (0 rows)
 
+SELECT q.queue_key
+FROM table1 t
+CROSS JOIN LATERAL (
+	WITH RECURSIVE nextQueue(queue_key) AS (
+		SELECT 10
+		UNION ALL
+		SELECT queue_key + 1
+		FROM nextQueue
+		WHERE queue_key < 11
+	)
+	SELECT queue_key FROM nextQueue
+) q
+ORDER BY q.queue_key;
+NOTICE: send query to shard(s) : sh1,sh2,sh3,sh4
+ queue_key 
+-----------
+        10
+        10
+        10
+        10
+        11
+        11
+        11
+        11
+(8 rows)
+
 INSERT INTO table2 (a,b,c) VALUES (1, 22, 33);
 NOTICE: send query to shard(s) : sh1
 INSERT INTO table2 (a,b,c) VALUES (2, 22, 33);

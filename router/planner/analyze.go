@@ -40,6 +40,10 @@ func analyzeSelectStmt(ctx context.Context, selectStmt lyx.Node, meta *rmeta.Rou
 	case *lyx.SubLink:
 		return analyzeSelectStmt(ctx, s.SubSelect, meta)
 	case *lyx.Select:
+		if err := AnalyzeWithClause(ctx, meta, s.WithClause); err != nil {
+			return err
+		}
+
 		if clause := s.FromClause; clause != nil {
 			// route `insert into rel select from` stmt
 			if err := analyzeFromClauseList(ctx, clause, meta); err != nil {

@@ -1572,7 +1572,8 @@ func (qr *ProxyQrouter) PlanQueryExtended(
 		return p, nil
 	}
 
-	utilityPlan, err := planner.PlanUtility(ctx, rm, rm.Stmt, qr.cfg.ForbidDirectShardQueries || qr.cfg.UseSPQRGuard)
+	qcfg := &config.RouterConfig().Qr
+	utilityPlan, err := planner.PlanUtility(ctx, rm, rm.Stmt, qcfg.ForbidDirectShardQueries || qcfg.UseSPQRGuard)
 
 	if err != nil {
 		return nil, err
@@ -1628,7 +1629,7 @@ func (qr *ProxyQrouter) PlanQueryExtended(
 
 	/* Postprocessing time. XXX: Adjust multishard select query for aux values case. */
 
-	if err := planner.AdjustPlanStateForAutoLinearize(rm, p); err != nil {
+	if err := planner.AdjustPlanStateForAutoLinearize(rm, p, qr.DataShardsRoutes()); err != nil {
 		return nil, err
 	}
 
