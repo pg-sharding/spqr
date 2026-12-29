@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"os"
 	"slices"
 	"strings"
 
@@ -302,6 +303,9 @@ func DumpDistributionsPsql() error {
 		id := string(v.Values[0])
 		types := string(v.Values[1])
 
+		if id == distributions.REPLICATED {
+			return "", nil
+		}
 		return decode.Distribution(
 			&protos.Distribution{
 				Id:          id,
@@ -397,6 +401,7 @@ func init() {
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("")
+		os.Exit(1)
 	}
 }
 
