@@ -1385,6 +1385,9 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 	if krBase.IsLocked {
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "failed to unite key ranges: key range \"%s\" is locked", uniteKeyRange.BaseKeyRangeID)
 	}
+	if _, err := lc.GetShard(ctx, krBase.ShardID); err != nil {
+		return err
+	}
 
 	ds, err := lc.qdb.GetDistribution(ctx, krBase.Distribution)
 	if err != nil {

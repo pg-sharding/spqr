@@ -1119,7 +1119,10 @@ func (qc *ClusteredCoordinator) Move(ctx context.Context, req *kr.MoveKeyRange, 
 			return err
 		}
 		if err := qc.KRMeta.Drop(ctx, "", req.KeyRangeID); err != nil {
-			return err
+			return spqrerror.Newf(
+				spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR,
+				"failed to update key range metadata on shard: %s", err,
+			)
 		}
 		if err := qc.KRMeta.Create(ctx, req.ShardID, req.KeyRangeID); err != nil {
 			return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
