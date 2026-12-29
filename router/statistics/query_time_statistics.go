@@ -73,6 +73,11 @@ func initStatsCommon() {
 	QueryStatistics.lock.Lock()
 	defer QueryStatistics.lock.Unlock()
 	QueryStatistics.NeedToCollectData = len(QueryStatistics.Quantiles) > 0
+}
+
+func ResetStatistics() {
+	QueryStatistics.lock.Lock()
+	defer QueryStatistics.lock.Unlock()
 	QueryStatistics.RouterTimeTotal = TimeDigest{}
 	atomic.StoreInt64(&QueryStatistics.RouterTimeTotalSum, 0)
 	QueryStatistics.ShardTimeTotal = TimeDigest{}
