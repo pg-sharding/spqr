@@ -464,7 +464,7 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 		cacheTSA = config.TargetSessionAttrsAny
 	}
 	sh := s.traverseHostsMatchCBWithCacheTSA(params, key, hosts, cacheTSA, hostToReason, func(shard shard.ShardHostInstance) bool {
-		if kind == AcquireHostKindANY || kind == AcquireHostKindANYNoCheck {
+		if kind == AcquireHostKindANYNoCheck {
 			s.cache.MarkMatched(cacheTSA,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(),
@@ -474,31 +474,32 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 
 		tcr, err := s.checker.CheckTSA(shard, s.CheckTimeout)
 		good := tcr.CR.RW == (kind == AcquireHostKindRW)
+		matchesTSA := good || kind == AcquireHostKindANY
 
 		if err != nil {
 			hostToReason[shard.Instance().Hostname()] = err.Error()
 			_ = s.pool.Discard(shard)
 
-			s.cache.MarkUnmatched(params.Tsa,
+			s.cache.MarkUnmatched(cacheTSA,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(), tcr.CR.Alive, err.Error())
 
 			return false
 		}
 
-		if good {
-			s.cache.MarkMatched(params.Tsa,
+		if tcr.CR.Alive && matchesTSA {
+			s.cache.MarkMatched(cacheTSA,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(),
-				tcr.CR.Alive, tcr.CR.Reason)
+				true, tcr.CR.Reason)
 		} else {
-			s.cache.MarkUnmatched(params.Tsa,
+			s.cache.MarkUnmatched(cacheTSA,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(),
 				tcr.CR.Alive, tcr.CR.Reason)
 		}
 
-		if tcr.CR.Alive && good {
+		if tcr.CR.Alive && matchesTSA {
 			return true
 		}
 
