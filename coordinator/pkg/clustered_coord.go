@@ -893,7 +893,7 @@ func (qc *ClusteredCoordinator) CreateKeyRange(ctx context.Context, keyRange *kr
 	}
 
 	if config.CoordinatorConfig().UseSPQRGuard {
-		if err := coord.CreateKeyRangeMetaOnShard(ctx, keyRange.ShardID, keyRange.ID); err != nil {
+		if err := coord.UpdateKeyRangeMetaOnShards(ctx, coord.InsertKeyRanges(keyRange.ShardID, keyRange.ID)); err != nil {
 			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
 		}
 	}
@@ -959,7 +959,7 @@ func (qc *ClusteredCoordinator) Split(ctx context.Context, req *kr.SplitKeyRange
 		if err != nil {
 			return err
 		}
-		if err := coord.CreateKeyRangeMetaOnShard(ctx, sourceKeyRange.ShardID, req.KeyRangeID); err != nil {
+		if err := coord.UpdateKeyRangeMetaOnShards(ctx, coord.InsertKeyRanges(sourceKeyRange.ShardID, req.KeyRangeID)); err != nil {
 			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
 		}
 	}
@@ -1103,13 +1103,10 @@ func (qc *ClusteredCoordinator) Move(ctx context.Context, req *kr.MoveKeyRange, 
 			return err
 		}
 		if config.CoordinatorConfig().UseSPQRGuard {
-			if err := coord.UpdateKeyRangeMeta(ctx,
-				[]*proto.MetaTransactionGossipCommand{
-					{DropKeyRange: &proto.DropKeyRangeGossip{Id: []string{req.KeyRangeID}}},
-				}); err != nil {
-				return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
-			}
-			if err := coord.CreateKeyRangeMetaOnShard(ctx, req.ShardID, req.KeyRangeID); err != nil {
+			if err := coord.UpdateKeyRangeMetaOnShards(ctx,
+				coord.DeleteKeyRanges("", req.KeyRangeID),
+				coord.InsertKeyRanges(req.ShardID, req.KeyRangeID),
+			); err != nil {
 				return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
 			}
 		}
