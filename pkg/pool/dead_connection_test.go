@@ -117,22 +117,20 @@ func TestTraverseHostsStopsRetryingTimedOutHost(t *testing.T) {
 		AcquireRetryCount: 3,
 	}
 
-	for i := 1; i <= 2; i++ {
-		got := p.traverseHostsMatchCB(
-			ConnAllocParams{Clid: 1, Tsa: tsa.TSA("prefer-replica")},
-			kr.ShardKey{Name: "sh1"},
-			[]config.Host{{Address: "dead:6432"}, {Address: "primary:6432"}},
-			map[string]string{},
-			func(shard.ShardHostInstance) bool { return true },
-		)
-		if got != alive {
-			t.Fatal("healthy host was not selected after the timeout")
-		}
+	got := p.traverseHostsMatchCB(
+		ConnAllocParams{Clid: 1, Tsa: tsa.TSA("prefer-replica")},
+		kr.ShardKey{Name: "sh1"},
+		[]config.Host{{Address: "dead:6432"}, {Address: "primary:6432"}},
+		map[string]string{},
+		func(shard.ShardHostInstance) bool { return true },
+	)
+	if got != alive {
+		t.Fatal("healthy host was not selected after the timeout")
 	}
 	if fixture.deadAttempts != 1 {
-		t.Fatalf("timed out host was tried %d times across two requests, want 1", fixture.deadAttempts)
+		t.Fatalf("timed out host was retried %d times within one request, want 1", fixture.deadAttempts)
 	}
-	if fixture.primaryAttempts != 2 {
-		t.Fatalf("healthy host was tried %d times across two requests, want 2", fixture.primaryAttempts)
+	if fixture.primaryAttempts != 1 {
+		t.Fatalf("healthy host was tried %d times, want 1", fixture.primaryAttempts)
 	}
 }

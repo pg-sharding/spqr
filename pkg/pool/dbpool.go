@@ -353,11 +353,6 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 				Msg("host does not match execute host filter, skipping")
 			continue
 		}
-		if cached, ok := s.cache.Match(params.Tsa, host.Address, host.AZ); ok && !cached.Alive {
-			hostToReason[host.Address] = cached.Reason
-			continue
-		}
-
 		/* NB: pool.ConnectionHost may return cached connections, which are not alive or otherwise bad,
 		* that's what retry loop is here for. */
 
@@ -577,13 +572,13 @@ func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (sha
 		fallthrough
 	case config.TargetSessionAttrsPR:
 		if res, err := s.selectReadOnlyShardHost(effectiveParams, key, posOrder); err != nil {
-			_, anyOrder, err := s.BuildHostOrder(key, config.TargetSessionAttrsAny)
+			_, fallbackOrder, err := s.BuildHostOrder(key, effectiveTargetSessionAttrs)
 			if err != nil {
 				return nil, err
 			}
 			anyParams := effectiveParams
 			anyParams.Tsa = config.TargetSessionAttrsAny
-			return s.selectShardHost(anyParams, key, anyOrder, AcquireHostKindANY)
+			return s.selectShardHost(anyParams, key, fallbackOrder, AcquireHostKindANY)
 		} else {
 			return res, nil
 		}
