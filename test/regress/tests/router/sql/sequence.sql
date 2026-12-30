@@ -31,6 +31,11 @@ SELECT * FROM test2 /* __spqr__execute_on: sh2 */ ORDER BY id, age;
 
 INSERT INTO test3(b,c) VALUES (1001, 1002),(101, 102), (999, 998) /* __spqr__engine_v2: true */;
 
+\c spqr-console
+SHOW sequence_stats (sequence_name, values_issued, range_fetches) ORDER BY sequence_name;
+
+\c regress
+
 SELECT * FROM test3 /* __spqr__execute_on: sh4 */ ORDER BY 1,2,3;
 
 DROP TABLE test;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pg-sharding/spqr/pkg/coord"
 	"github.com/pg-sharding/spqr/pkg/models/sequences"
@@ -14,6 +15,37 @@ import (
 )
 
 const MemQDBPath = "memqdb.json"
+
+type delayedSequenceMgr struct {
+	sequences.SequenceMgr
+}
+
+func (m delayedSequenceMgr) NextRange(ctx context.Context, seqName string, rangeSize uint64) (*qdb.SequenceIdRange, error) {
+	time.Sleep(time.Millisecond)
+	return m.SequenceMgr.NextRange(ctx, seqName, rangeSize)
+}
+
+func TestSequenceRangeFetchTime(t *testing.T) {
+	ctx := context.Background()
+	db, err := qdb.NewMemQDB(MemQDBPath)
+	assert.NoError(t, err)
+	statements, err := db.CreateSequence(ctx, "testSeq", 0)
+	assert.NoError(t, err)
+	assert.NoError(t, db.ExecNoTransaction(ctx, statements))
+
+	lc := coord.NewLocalInstanceMetadataMgr(db, nil, nil, topology.TopMgrFromMap(map[string]*topology.DataShard{}), false, nil, qdb.DefaultMaxTxnSize)
+	var baseMgr sequences.SequenceMgr = lc
+	var seqMgr sequences.SequenceMgr = delayedSequenceMgr{SequenceMgr: baseMgr}
+	identityMgr := planner.NewIdentityRouterCache(2, &seqMgr)
+
+	for range 3 {
+		_, err := identityMgr.NextVal(ctx, "testSeq")
+		assert.NoError(t, err)
+	}
+
+	stats := identityMgr.SequenceStats()
+	assert.GreaterOrEqual(t, stats[0].RangeFetchTime, 2*time.Millisecond)
+}
 
 func TestStepOne(t *testing.T) {
 	assert := assert.New(t)

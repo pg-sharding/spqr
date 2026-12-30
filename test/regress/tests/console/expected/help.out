@@ -380,12 +380,16 @@ HELP SHOW;
      `key_ranges_extended`, `relations`, `reference_relations`, `pools`,         +
      `clients`,                                                                  +
      `backend_connections`, `hosts`, `version`, `status`, `instance`,            +
-     `sequences`,                                                                +
+     `sequences`, `sequence_stats`,                                              +
      `users`, `task_group`, `task_groups`, `task_group_ext`, `task_groups_ext`,  +
      `move_task`, `move_tasks`, `redistribute_tasks`, `prepared_statements`,     +
      `time_quantiles`, `unique_indexes`, `coordinator_address`, `is_read_only`,  +
      `move_stats`, `errors`, `startup_finished`, `two_phase_tx`, `dcs_storage`,  +
      `file_settings`, `tsa_cache`.                                               +
+                                                                                 +
+     `sequence_stats` is local to the connected router. It reports values issued +
+     from each sequence, range fetches through the sequence manager, and their   +
+     cumulative time.                                                            +
                                                                                  +
  PARAMETERS                                                                      +
      <target> - The metadata category to display (e.g., databases, shards,       +
@@ -407,6 +411,8 @@ HELP SHOW;
          SHOW backend_connections WHERE hostname = 'localhost';                  +
      Show clients ordered by user:                                               +
          SHOW clients ORDER BY user DESC;                                        +
+     Show local sequence cache statistics:                                       +
+         SHOW sequence_stats;                                                    +
      Show backend connections grouped by shard:                                  +
          SHOW backend_connections GROUP BY shard_key_name;                       +
                                                                                  +

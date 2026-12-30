@@ -1184,7 +1184,7 @@ show_statement_type:
 			KeyRangesStr, KeyRangesExtendedStr, StatusStr,
 			DistributionsStr, CoordinatorAddrStr, VersionStr,
 			ReferenceRelationsStr, TaskGroupStr, TaskGroupsStr,
-			PreparedStatementsStr, QuantilesStr, SequencesStr,
+			PreparedStatementsStr, QuantilesStr, SequencesStr, SequenceStatsStr,
 			IsReadOnlyStr, TransactionReadOnlyStr, MoveStatsStr, TsaCacheStr, Users,
 			MoveTaskStr, MoveTasksStr, UniqueIndexesStr,
 			TaskGroupExtendedStr, TaskGroupsExtendedStr, RedistributeTasksStr,
