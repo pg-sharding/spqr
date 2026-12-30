@@ -18,7 +18,7 @@ availability_zone: local
 prefer_same_availability_zone: true
 notice_message_format: "{shard}"
 dbpool_tsa_recheck_period: 250ms
-dbpool_dead_check_interval: 500ms
+dbpool_dead_check_interval: 1h
 dbpool_recheck_tcp: true
 query_routing:
     forbid_direct_shard_queries: true

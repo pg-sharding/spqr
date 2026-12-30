@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/pg-sharding/spqr/pkg/config"
 	mockinst "github.com/pg-sharding/spqr/pkg/mock/conn"
@@ -19,15 +20,23 @@ import (
 
 type checkoutFixture struct {
 	ShardHostsPool
-	queue     []shard.ShardHostInstance
-	discarded int
-	acquired  int
+	queue           []shard.ShardHostInstance
+	discarded       int
+	acquired        int
+	deadAddress     string
+	deadErr         error
+	deadAttempts    int
+	primaryAttempts int
 }
 
-func (f *checkoutFixture) ConnectionHost(_ uint, _ kr.ShardKey, _ config.Host) (shard.ShardHostInstance, error) {
-	s := f.queue[f.acquired]
+func (f *checkoutFixture) ConnectionHost(_ uint, _ kr.ShardKey, host config.Host) (shard.ShardHostInstance, error) {
+	if host.Address == f.deadAddress {
+		f.deadAttempts++
+		return nil, f.deadErr
+	}
 	f.acquired++
-	return s, nil
+	f.primaryAttempts++
+	return f.queue[f.acquired-1], nil
 }
 func (f *checkoutFixture) Discard(_ shard.ShardHostInstance) error { f.discarded++; return nil }
 
@@ -72,7 +81,7 @@ func TestDeadTLSCheckoutReacquiresBeforeCallback(t *testing.T) {
 			dead := makeShard(tls.Client(closed, &tls.Config{ServerName: "fixture"}))
 			alive := makeShard(tls.Client(tcp, &tls.Config{ServerName: "fixture"}))
 			f := &checkoutFixture{queue: []shard.ShardHostInstance{dead, alive}}
-			p := &DBPool{pool: f, recheckTCP: true, AcquireRetryCount: attempts}
+			p := &DBPool{pool: f, cache: NewDbpoolCacheWithCleanup(time.Minute, 0), recheckTCP: true, AcquireRetryCount: attempts}
 			calls := 0
 			got := p.traverseHostsMatchCB(ConnAllocParams{Clid: 1, Tsa: tsa.TSA("read-only")}, kr.ShardKey{Name: "primary"}, []config.Host{{Address: "primary:5432"}}, map[string]string{}, func(s shard.ShardHostInstance) bool {
 				calls++
@@ -91,5 +100,37 @@ func TestDeadTLSCheckoutReacquiresBeforeCallback(t *testing.T) {
 				t.Fatal("fresh TLS socket rejected")
 			}
 		})
+	}
+}
+
+func TestTraverseHostsStopsRetryingTimedOutHost(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	alive := mockshard.NewMockShardHostInstance(ctrl)
+	fixture := &checkoutFixture{
+		queue:       []shard.ShardHostInstance{alive, alive},
+		deadAddress: "dead:6432",
+		deadErr:     &net.DNSError{Err: "i/o timeout", Name: "dead:6432", IsTimeout: true},
+	}
+	p := &DBPool{
+		pool:              fixture,
+		cache:             NewDbpoolCacheWithCleanup(time.Minute, 0),
+		AcquireRetryCount: 3,
+	}
+
+	got := p.traverseHostsMatchCB(
+		ConnAllocParams{Clid: 1, Tsa: tsa.TSA("prefer-replica")},
+		kr.ShardKey{Name: "sh1"},
+		[]config.Host{{Address: "dead:6432"}, {Address: "primary:6432"}},
+		map[string]string{},
+		func(shard.ShardHostInstance) bool { return true },
+	)
+	if got != alive {
+		t.Fatal("healthy host was not selected after the timeout")
+	}
+	if fixture.deadAttempts != 1 {
+		t.Fatalf("timed out host was retried %d times within one request, want 1", fixture.deadAttempts)
+	}
+	if fixture.primaryAttempts != 1 {
+		t.Fatalf("healthy host was tried %d times, want 1", fixture.primaryAttempts)
 	}
 }

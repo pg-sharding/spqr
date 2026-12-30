@@ -24,6 +24,10 @@ SET __spqr__execute_host_filter TO ':6437';
 SELECT 1+2;
 RESET __spqr__execute_host_filter;
 
+RESET __spqr__execute_on;
+SELECT tsa, host, az, alive, match FROM __spqr__show('tsa_cache') WHERE tsa = 'any' OR tsa = 'prefer-standby' ORDER BY tsa, host /* __spqr__allow_postprocessing: true */;
+SET __spqr__execute_on TO sh1;
+
 SELECT 1+2;
 
 RESET __spqr__execute_on;
