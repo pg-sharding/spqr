@@ -184,8 +184,7 @@ func processDrop(ctx context.Context,
 				}
 			}
 
-			tranMngr := NewTranEntityManager(mngr)
-			err := dropKeyRange(ctx, tranMngr, stmt.KeyRangeID)
+			err := mngr.DropKeyRange(ctx, stmt.KeyRangeID)
 			if err != nil {
 				return nil, err
 			}
@@ -279,8 +278,7 @@ func processDrop(ctx context.Context,
 		}
 		// TODO: need pack to batch
 		for _, kr := range krs {
-			tranMngr := NewTranEntityManager(mngr)
-			err := dropKeyRange(ctx, tranMngr, kr.ID)
+			err := mngr.DropKeyRange(ctx, kr.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -374,8 +372,7 @@ func processDrop(ctx context.Context,
 		}
 		// TODO: need pack to batch
 		for _, kr := range shardKrs {
-			tranMngr := NewTranEntityManager(mngr)
-			err := dropKeyRange(ctx, tranMngr, kr.ID)
+			err := mngr.DropKeyRange(ctx, kr.ID)
 			if err != nil {
 				return nil, err
 			}

@@ -485,6 +485,7 @@ func (lc *LocalInstanceMetadataMgr) Snapshot() meta.EntityMgr {
 	topologySnap := lc.tmgr.Snapshot()
 
 	lcSnap := NewLocalInstanceMetadataMgr(qdbSnap, lc.dcs, lc.cache, topologySnap, lc.updateTopology, lc.poolShardHosts, lc.maxTxnBatch)
+	lcSnap.(*LocalInstanceMetadataMgr).KRMeta = NoopKeyRangeMetaUpdater{}
 	return lcSnap
 }
 func (lc *LocalInstanceMetadataMgr) Begin(_ context.Context) error {

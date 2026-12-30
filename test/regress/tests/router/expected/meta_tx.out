@@ -127,6 +127,7 @@ COMMIT;
  Commit
 (1 row)
 
+\c spqr-console
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
  distribution_id | column_types | default_shard 
 -----------------+--------------+---------------
@@ -186,6 +187,12 @@ CREATE DISTRIBUTION ds4 COLUMN TYPES integer;
  distribution id -> ds4
 (1 row)
 
+DROP KEY RANGE kr3;
+ key_range_id 
+--------------
+ kr3
+(1 row)
+
 DROP UNIQUE INDEX ui;
  id 
 ----
@@ -224,6 +231,7 @@ ROLLBACK;
  Rollback
 (1 row)
 
+\c spqr-console
 SHOW DISTRIBUTIONS(distribution_id, column_types, default_shard) ORDER BY distribution_id;
  distribution_id | column_types | default_shard 
 -----------------+--------------+---------------

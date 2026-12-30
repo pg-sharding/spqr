@@ -107,16 +107,6 @@ func (rec *RecordingEntityMgr) BatchMoveKeyRange(ctx context.Context, req *kr.Ba
 	return
 }
 
-func (rec *RecordingEntityMgr) BeginTran(ctx context.Context) (mp1 *transaction.MetaTransaction, err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "BeginTran is not supported in a transaction")
-	return
-}
-
-func (rec *RecordingEntityMgr) CommitTran(ctx context.Context, transaction *transaction.MetaTransaction) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "CommitTran is not supported in a transaction")
-	return
-}
-
 func (rec *RecordingEntityMgr) CreateDistribution(ctx context.Context, ds *distributions.Distribution) (err error) {
 	if err := rec.EntityMgr.CreateDistribution(ctx, ds); err != nil {
 		return err
@@ -157,9 +147,11 @@ func (rec *RecordingEntityMgr) DropDistribution(ctx context.Context, id string) 
 	return rec.appendXRecord("DropDistribution", id)
 }
 
-func (rec *RecordingEntityMgr) DropKeyRange(ctx context.Context, krid string) (qa1 []qdb.QdbStatement, err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "DropKeyRange is not supported in a transaction")
-	return
+func (rec *RecordingEntityMgr) DropKeyRange(ctx context.Context, krid string) (err error) {
+	if err := rec.EntityMgr.DropKeyRange(ctx, krid); err != nil {
+		return err
+	}
+	return rec.appendXRecord("DropKeyRange", krid)
 }
 
 func (rec *RecordingEntityMgr) DropKeyRangeAll(ctx context.Context) (err error) {
@@ -206,11 +198,6 @@ func (rec *RecordingEntityMgr) DropUniqueIndex(ctx context.Context, idxID string
 		return err
 	}
 	return rec.appendXRecord("DropUniqueIndex", idxID)
-}
-
-func (rec *RecordingEntityMgr) ExecNoTran(ctx context.Context, chunk *transaction.MetaTransactionChunk) (err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "ExecNoTran is not supported in a transaction")
-	return
 }
 
 func (rec *RecordingEntityMgr) LockKeyRange(ctx context.Context, krid string) (kp1 *kr.KeyRange, err error) {
@@ -330,9 +317,11 @@ func (rec *RecordingEntityMgr) UpdateCoordinator(ctx context.Context, address st
 	return
 }
 
-func (rec *RecordingEntityMgr) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) (qa1 []qdb.QdbStatement, err error) {
-	err = spqrerror.New(spqrerror.SPQR_NOT_IMPLEMENTED, "UpdateKeyRange is not supported in a transaction")
-	return
+func (rec *RecordingEntityMgr) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) (err error) {
+	if err := rec.EntityMgr.UpdateKeyRange(ctx, kr); err != nil {
+		return err
+	}
+	return rec.appendXRecord("UpdateKeyRange", kr)
 }
 
 func (rec *RecordingEntityMgr) WriteBalancerTask(ctx context.Context, task *tasks.BalancerTask) (err error) {

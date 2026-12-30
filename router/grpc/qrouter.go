@@ -14,7 +14,6 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/rrelation"
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
-	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
 	"github.com/pg-sharding/spqr/pkg/pool"
 	protos "github.com/pg-sharding/spqr/pkg/protos"
 	"github.com/pg-sharding/spqr/pkg/rebootstrap"
@@ -42,7 +41,6 @@ type LocalQrouterServer struct {
 	protos.UnimplementedShardServiceServer
 	protos.UnimplementedBalancerTaskServiceServer
 	protos.UnimplementedReferenceRelationsServiceServer
-	protos.UnimplementedMetaTransactionGossipServiceServer
 	protos.UnimplementedTwoPhaseTxMetaServiceServer
 
 	qr  qrouter.QueryRouter
@@ -385,8 +383,13 @@ func (l *LocalQrouterServer) CloseRouter(_ context.Context, _ *emptypb.Empty) (*
 
 // TODO : unit tests
 
-func (l *LocalQrouterServer) DropKeyRange(_ context.Context, _ *protos.DropKeyRangeRequest) (*protos.ModifyReply, error) {
-	return nil, fmt.Errorf("DEPRECATED (DropKeyRange), remove after meta transaction implementation")
+func (l *LocalQrouterServer) DropKeyRange(ctx context.Context, req *protos.DropKeyRangeRequest) (*protos.ModifyReply, error) {
+	for _, krID := range req.GetId() {
+		if err := l.mgr.DropKeyRange(ctx, krID); err != nil {
+			return nil, err
+		}
+	}
+	return &protos.ModifyReply{}, nil
 }
 
 // TODO : unit tests
@@ -801,11 +804,6 @@ func (l *LocalQrouterServer) AlterSequenceDetachRelation(ctx context.Context, re
 	return nil, err
 }
 
-func (l *LocalQrouterServer) ApplyMeta(ctx context.Context, request *protos.MetaTransactionGossipRequest) (*emptypb.Empty, error) {
-	chunkCmd := mtran.NewMetaTransactionChunk(request.Commands)
-	return nil, l.mgr.ExecNoTran(ctx, chunkCmd)
-}
-
 func (l *LocalQrouterServer) CurrVal(ctx context.Context, req *protos.CurrValRequest) (*protos.CurrValReply, error) {
 	val, err := l.mgr.CurrVal(ctx, req.Seq)
 	if err != nil {
@@ -918,7 +916,6 @@ func Register(server reflection.GRPCServer, qrouter qrouter.QueryRouter, mgr met
 	protos.RegisterMoveTasksServiceServer(server, lqr)
 	protos.RegisterBalancerTaskServiceServer(server, lqr)
 	protos.RegisterReferenceRelationsServiceServer(server, lqr)
-	protos.RegisterMetaTransactionGossipServiceServer(server, lqr)
 	protos.RegisterShardServiceServer(server, lqr)
 	protos.RegisterTwoPhaseTxMetaServiceServer(server, lqr)
 }
@@ -934,5 +931,4 @@ var _ protos.RedistributeTaskServiceServer = &LocalQrouterServer{}
 var _ protos.BalancerTaskServiceServer = &LocalQrouterServer{}
 var _ protos.ShardServiceServer = &LocalQrouterServer{}
 var _ protos.ReferenceRelationsServiceServer = &LocalQrouterServer{}
-var _ protos.MetaTransactionGossipServiceServer = &LocalQrouterServer{}
 var _ protos.TwoPhaseTxMetaServiceServer = &LocalQrouterServer{}

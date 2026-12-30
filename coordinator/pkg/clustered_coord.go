@@ -572,8 +572,11 @@ func (qc *ClusteredCoordinator) watchRouters(ctx context.Context) {
 }
 
 func (qc *ClusteredCoordinator) Snapshot() meta.EntityMgr {
-	coord, _ := NewClusteredCoordinator(qc.tlsconfig.Load(), qc.db, qc.maxTxnBatch)
-	return coord
+	snap, _ := NewClusteredCoordinator(qc.tlsconfig.Load(), qc.db, qc.maxTxnBatch)
+	if snap != nil {
+		snap.KRMeta = coord.NoopKeyRangeMetaUpdater{}
+	}
+	return snap
 }
 
 func NewClusteredCoordinator(tlsconfig *tls.Config, db qdb.XQDB, maxTxnBatch uint16) (*ClusteredCoordinator, error) {
@@ -893,7 +896,7 @@ func (qc *ClusteredCoordinator) CreateKeyRange(ctx context.Context, keyRange *kr
 	}
 
 	if config.CoordinatorConfig().UseSPQRGuard {
-		if err := coord.CreateKeyRangeMetaOnShard(ctx, keyRange.ShardID, keyRange.ID); err != nil {
+		if err := qc.KRMeta.Create(ctx, keyRange.ShardID, keyRange.ID); err != nil {
 			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
 		}
 	}
@@ -959,7 +962,7 @@ func (qc *ClusteredCoordinator) Split(ctx context.Context, req *kr.SplitKeyRange
 		if err != nil {
 			return err
 		}
-		if err := coord.CreateKeyRangeMetaOnShard(ctx, sourceKeyRange.ShardID, req.KeyRangeID); err != nil {
+		if err := qc.KRMeta.Create(ctx, sourceKeyRange.ShardID, req.KeyRangeID); err != nil {
 			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
 		}
 	}
@@ -1000,18 +1003,31 @@ func (qc *ClusteredCoordinator) DropKeyRangeAll(ctx context.Context) error {
 		resp, err := cl.DropAllKeyRanges(ctx, nil)
 		spqrlog.Zero.Debug().Err(err).
 			Interface("response", resp).
-			Msg("drop key range response")
+			Msg("drop key all ranges response")
 		return err
 	})
 }
 
 // TODO : unit tests
-func (qc *ClusteredCoordinator) DropKeyRange(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
+func (qc *ClusteredCoordinator) DropKeyRange(ctx context.Context, id string) error {
 	// TODO: exclusive lock all routers
 	spqrlog.Zero.Debug().Msg("qdb coordinator dropping all sharding keys")
 
 	// Drop key range from qdb.
-	return qc.Coordinator.DropKeyRange(ctx, id)
+	if err := qc.Coordinator.DropKeyRange(ctx, id); err != nil {
+		return err
+	}
+
+	return qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {
+		cl := proto.NewKeyRangeServiceClient(cc)
+		resp, err := cl.DropKeyRange(ctx, &proto.DropKeyRangeRequest{
+			Id: []string{id},
+		})
+		spqrlog.Zero.Debug().Err(err).
+			Interface("response", resp).
+			Msg("drop key range response")
+		return err
+	})
 }
 
 // TODO : unit tests
@@ -1102,16 +1118,14 @@ func (qc *ClusteredCoordinator) Move(ctx context.Context, req *kr.MoveKeyRange, 
 		if err := qc.Coordinator.Move(ctx, req, icpCH); err != nil {
 			return err
 		}
-		if config.CoordinatorConfig().UseSPQRGuard {
-			if err := coord.UpdateKeyRangeMeta(ctx,
-				[]*proto.MetaTransactionGossipCommand{
-					{DropKeyRange: &proto.DropKeyRangeGossip{Id: []string{req.KeyRangeID}}},
-				}); err != nil {
-				return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
-			}
-			if err := coord.CreateKeyRangeMetaOnShard(ctx, req.ShardID, req.KeyRangeID); err != nil {
-				return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
-			}
+		if err := qc.KRMeta.Drop(ctx, "", req.KeyRangeID); err != nil {
+			return spqrerror.Newf(
+				spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR,
+				"failed to update key range metadata on shard: %s", err,
+			)
+		}
+		if err := qc.KRMeta.Create(ctx, req.ShardID, req.KeyRangeID); err != nil {
+			return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
 		}
 		return qc.traverseRouters(ctx, func(cc *grpc.ClientConn) error {
 			cl := proto.NewKeyRangeServiceClient(cc)
@@ -1241,12 +1255,8 @@ func (qc *ClusteredCoordinator) Move(ctx context.Context, req *kr.MoveKeyRange, 
 				}
 			}
 
-			tranMngr := meta.NewTranEntityManager(qc)
-			if err := tranMngr.UpdateKeyRange(ctx, keyRange, ds.ColTypes); err != nil {
+			if err := qc.UpdateKeyRange(ctx, keyRange); err != nil {
 				return err
-			}
-			if err := tranMngr.ExecNoTran(ctx); err != nil {
-				return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to update a new key range: %s", err)
 			}
 
 			if config.CoordinatorConfig().EnableICP {
@@ -3697,61 +3707,6 @@ func (qc *ClusteredCoordinator) AlterDistributionDetach(ctx context.Context, id 
 
 func (qc *ClusteredCoordinator) IsReadOnly() bool {
 	return !qc.acquiredLock
-}
-
-func gossipMetaChanges(ctx context.Context, gossip *proto.MetaTransactionGossipRequest) func(cc *grpc.ClientConn) error {
-	return func(cc *grpc.ClientConn) error {
-		cl := proto.NewMetaTransactionGossipServiceClient(cc)
-		resp, err := cl.ApplyMeta(ctx, gossip)
-		spqrlog.Zero.Debug().Err(err).
-			Interface("response", resp).
-			Msg("send meta transaction gossip")
-		return err
-	}
-}
-
-func (qc *ClusteredCoordinator) ExecNoTran(ctx context.Context, chunk *mtran.MetaTransactionChunk) error {
-	for _, gossipRequest := range chunk.GossipRequests {
-		if _, ok := mtran.GetGossipRequestType(gossipRequest); !ok {
-			return fmt.Errorf("invalid meta transaction request (exec no tran)")
-		}
-	}
-	if err := qc.Coordinator.ExecNoTran(ctx, chunk); err != nil {
-		return spqrerror.Wrap(err, spqrerror.SPQR_KEYRANGE_ERROR, "failed to execute chunk in QDB: %w", err)
-	}
-
-	if err := coord.UpdateKeyRangeMeta(ctx, chunk.GossipRequests); err != nil {
-		return spqrerror.Wrap(err, spqrerror.SPQR_KEYRANGE_ERROR, "failed to update key range metadata: %w", err)
-	}
-
-	return qc.traverseRouters(ctx,
-		gossipMetaChanges(ctx, &proto.MetaTransactionGossipRequest{Commands: chunk.GossipRequests}),
-	)
-}
-
-func (qc *ClusteredCoordinator) CommitTran(ctx context.Context, transaction *mtran.MetaTransaction) error {
-	for _, gossipRequest := range transaction.Operations.GossipRequests {
-		if _, ok := mtran.GetGossipRequestType(gossipRequest); !ok {
-			return fmt.Errorf("invalid meta transaction request (commit tran)")
-		}
-	}
-
-	if err := qc.Coordinator.CommitTran(ctx, transaction); err != nil {
-		return err
-	}
-
-	if err := coord.UpdateKeyRangeMeta(ctx, transaction.Operations.GossipRequests); err != nil {
-		return err
-	}
-	return qc.traverseRouters(ctx,
-		gossipMetaChanges(ctx,
-			&proto.MetaTransactionGossipRequest{Commands: transaction.Operations.GossipRequests},
-		),
-	)
-}
-
-func (qc *ClusteredCoordinator) BeginTran(ctx context.Context) (*mtran.MetaTransaction, error) {
-	return qc.Coordinator.BeginTran(ctx)
 }
 
 func (qc *ClusteredCoordinator) GetTxnBatchSize() uint16 {

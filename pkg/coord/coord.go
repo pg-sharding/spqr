@@ -19,7 +19,6 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
-	proto "github.com/pg-sharding/spqr/pkg/protos"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/pkg/transferworker"
 	"github.com/pg-sharding/spqr/qdb"
@@ -32,6 +31,7 @@ type Coordinator struct {
 	qdb         qdb.XQDB
 	dcs         qdb.DCStateKeeper
 	maxTxnBatch uint16
+	KRMeta      KeyRangeMetaUpdater
 }
 
 var _ meta.EntityMgr = &Coordinator{}
@@ -41,6 +41,7 @@ func NewCoordinator(q qdb.XQDB, d qdb.DCStateKeeper, maxTxnBatch uint16) Coordin
 		qdb:         q,
 		dcs:         d,
 		maxTxnBatch: maxTxnBatch,
+		KRMeta:      shardKeyRangeMetaUpdater{},
 	}
 }
 
@@ -48,6 +49,7 @@ func (lc *Coordinator) Snapshot() meta.EntityMgr {
 	qdbSnap := lc.qdb.Snapshot()
 
 	coord := NewCoordinator(qdbSnap, lc.dcs, lc.maxTxnBatch)
+	coord.KRMeta = NoopKeyRangeMetaUpdater{}
 	return &coord
 }
 
@@ -428,8 +430,15 @@ func (lc *Coordinator) DropDistribution(ctx context.Context, id string) error {
 }
 
 // DropKeyRange implements meta.EntityMgr.
-func (lc *Coordinator) DropKeyRange(ctx context.Context, id string) ([]qdb.QdbStatement, error) {
-	return lc.qdb.DropKeyRange(ctx, id)
+func (lc *Coordinator) DropKeyRange(ctx context.Context, id string) error {
+	stmts, err := lc.qdb.DropKeyRange(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
+		return err
+	}
+	return lc.KRMeta.Drop(ctx, "", id)
 }
 
 // DropKeyRangeAll implements meta.EntityMgr.
@@ -442,18 +451,13 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 		return err
 	}
 
-	krIDs := make([]string, len(krs))
 	for _, kr := range krs {
-		krIDs = append(krIDs, kr.KeyRangeID)
+		if err := lc.KRMeta.Drop(ctx, "", kr.KeyRangeID); err != nil {
+			return err
+		}
 	}
 
-	return UpdateKeyRangeMeta(ctx, []*proto.MetaTransactionGossipCommand{
-		{
-			DropKeyRange: &proto.DropKeyRangeGossip{
-				Id: krIDs,
-			},
-		},
-	})
+	return nil
 }
 
 // DropReferenceRelation implements meta.EntityMgr.
@@ -609,14 +613,7 @@ func (lc *Coordinator) Move(ctx context.Context, req *kr.MoveKeyRange, _ icp.ICP
 	if err := meta.ValidateKeyRangeForModify(ctx, lc, reqKr); err != nil {
 		return err
 	}
-	tranMngr := meta.NewTranEntityManager(lc)
-	if err := tranMngr.UpdateKeyRange(ctx, reqKr, ds.ColTypes); err != nil {
-		return err
-	}
-	if err := tranMngr.ExecNoTran(ctx); err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to update a new key range: %s", err)
-	}
-	return nil
+	return lc.UpdateKeyRange(ctx, reqKr)
 }
 
 // NextVal implements meta.EntityMgr.
@@ -671,13 +668,13 @@ func (lc *Coordinator) RenameKeyRange(ctx context.Context, krID string, krIDNew 
 	if !config.CoordinatorConfig().UseSPQRGuard {
 		return lc.qdb.RenameKeyRange(ctx, krID, krIDNew)
 	}
-	if err := updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.InsertKeyRangeMeta, krIDNew); err != nil {
+	if err := lc.KRMeta.Create(ctx, keyRange.ShardID, krIDNew); err != nil {
 		return err
 	}
 	if err := lc.qdb.RenameKeyRange(ctx, krID, krIDNew); err != nil {
 		return err
 	}
-	return updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.DeleteKeyRangeMeta, krID)
+	return lc.KRMeta.Drop(ctx, keyRange.ShardID, krID)
 }
 
 // RetryMoveTaskGroup implements meta.EntityMgr.
@@ -1232,8 +1229,12 @@ func (lc *Coordinator) CreateKeyRange(ctx context.Context, kr *kr.KeyRange) erro
 // Returns:
 // - []qdb.QdbStatement: qdb statements to apply changes
 // - error: An error if the creation encounters any issues.
-func (lc *Coordinator) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) ([]qdb.QdbStatement, error) {
-	return lc.qdb.UpdateKeyRange(ctx, kr.ToDB())
+func (lc *Coordinator) UpdateKeyRange(ctx context.Context, kr *kr.KeyRange) error {
+	stmts, err := lc.qdb.UpdateKeyRange(ctx, kr.ToDB())
+	if err != nil {
+		return err
+	}
+	return lc.qdb.ExecNoTransaction(ctx, stmts)
 }
 
 // TODO : unit tests
@@ -1384,6 +1385,9 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 	if krBase.IsLocked {
 		return spqrerror.Newf(spqrerror.SPQR_UNEXPECTED, "failed to unite key ranges: key range \"%s\" is locked", uniteKeyRange.BaseKeyRangeID)
 	}
+	if _, err := lc.GetShard(ctx, krBase.ShardID); err != nil {
+		return err
+	}
 
 	ds, err := lc.qdb.GetDistribution(ctx, krBase.Distribution)
 	if err != nil {
@@ -1426,25 +1430,22 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 		}
 	}
 
-	tranMngr := meta.NewTranEntityManager(lc)
-	if err := tranMngr.DropKeyRange(ctx, krAppendage.ID); err != nil {
-		return err
-	}
-
 	if krLeft.ID != krBase.ID {
 		krBase.LowerBound = krAppendage.LowerBound
 	}
-	// TODO: move check to meta layer
-	if err := meta.ValidateKeyRangeForModify(ctx, tranMngr, krBase); err != nil {
+	stmts, err := lc.qdb.DropKeyRange(ctx, krAppendage.ID)
+	if err != nil {
 		return err
 	}
-	if err := tranMngr.UpdateKeyRange(ctx, krBase, ds.ColTypes); err != nil {
+	updateKrStmts, err := lc.qdb.UpdateKeyRange(ctx, krBase.ToDB())
+	if err != nil {
 		return err
 	}
-	if err := tranMngr.ExecNoTran(ctx); err != nil {
-		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "failed to exec transaction: %s", err)
+	stmts = append(stmts, updateKrStmts...)
+	if err := lc.qdb.ExecNoTransaction(ctx, stmts); err != nil {
+		return err
 	}
-	return nil
+	return lc.KRMeta.Drop(ctx, "", krAppendage.ID)
 }
 
 // Caller should lock key range
@@ -1604,42 +1605,6 @@ func (lc *Coordinator) AlterSequenceDetachRelation(ctx context.Context, rel *rfq
 		return err
 	}
 	return lc.qdb.ExecNoTransaction(ctx, stmts)
-}
-
-func (lc *Coordinator) ExecNoTran(ctx context.Context, chunk *mtran.MetaTransactionChunk) error {
-	qdbStatements, err := transactionChunkToQdbStatements(ctx, lc, chunk)
-	if err != nil {
-		return err
-	}
-	if err := lc.qdb.ExecNoTransaction(ctx, qdbStatements); err != nil {
-		return err
-	}
-
-	return UpdateKeyRangeMeta(ctx, chunk.GossipRequests)
-}
-
-func (lc *Coordinator) CommitTran(ctx context.Context, transaction *mtran.MetaTransaction) error {
-	qdbStatements, err := transactionChunkToQdbStatements(ctx, lc, transaction.Operations)
-	if err != nil {
-		return err
-	}
-	qdbTran := qdb.NewTransactionWithCmd(transaction.TransactionId, qdbStatements)
-	if err := lc.qdb.CommitTransaction(ctx, qdbTran); err != nil {
-		return err
-	}
-
-	return UpdateKeyRangeMeta(ctx, transaction.Operations.GossipRequests)
-}
-
-func (lc *Coordinator) BeginTran(ctx context.Context) (*mtran.MetaTransaction, error) {
-	if qdbTran, err := qdb.NewTransaction(); err != nil {
-		return nil, err
-	} else {
-		if err := lc.qdb.BeginTransaction(ctx, qdbTran); err != nil {
-			return nil, err
-		}
-		return mtran.NewMetaTransaction(*qdbTran), nil
-	}
 }
 
 func (lc *Coordinator) GetTxnBatchSize() uint16 {

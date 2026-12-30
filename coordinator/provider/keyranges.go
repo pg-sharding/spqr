@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
 
@@ -30,9 +29,13 @@ func (c *CoordinatorService) DropAllKeyRanges(ctx context.Context, _ *emptypb.Em
 	return &protos.DropAllKeyRangesResponse{}, nil
 }
 
-// DEPRECATED
-func (c *CoordinatorService) DropKeyRange(_ context.Context, _ *protos.DropKeyRangeRequest) (*protos.ModifyReply, error) {
-	return nil, fmt.Errorf("DEPRECATED (DropKeyRange in CoordinatorService). Use ExecuteNoTran or CommitTran")
+func (c *CoordinatorService) DropKeyRange(ctx context.Context, req *protos.DropKeyRangeRequest) (*protos.ModifyReply, error) {
+	for _, krID := range req.Id {
+		if err := c.impl.DropKeyRange(ctx, krID); err != nil {
+			return nil, err
+		}
+	}
+	return &protos.ModifyReply{}, nil
 }
 
 func (c *CoordinatorService) CreateKeyRange(ctx context.Context, req *protos.CreateKeyRangeRequest) (*protos.ModifyReply, error) {

@@ -250,21 +250,6 @@ func (mr *MockCoordinatorMockRecorder) Begin(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Begin", reflect.TypeOf((*MockCoordinator)(nil).Begin), ctx)
 }
 
-// BeginTran mocks base method.
-func (m *MockCoordinator) BeginTran(ctx context.Context) (*transaction.MetaTransaction, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "BeginTran", ctx)
-	ret0, _ := ret[0].(*transaction.MetaTransaction)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// BeginTran indicates an expected call of BeginTran.
-func (mr *MockCoordinatorMockRecorder) BeginTran(ctx any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BeginTran", reflect.TypeOf((*MockCoordinator)(nil).BeginTran), ctx)
-}
-
 // Cache mocks base method.
 func (m *MockCoordinator) Cache() *cache.SchemaCache {
 	m.ctrl.T.Helper()
@@ -291,20 +276,6 @@ func (m *MockCoordinator) Commit(ctx context.Context) error {
 func (mr *MockCoordinatorMockRecorder) Commit(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Commit", reflect.TypeOf((*MockCoordinator)(nil).Commit), ctx)
-}
-
-// CommitTran mocks base method.
-func (m *MockCoordinator) CommitTran(ctx context.Context, arg1 *transaction.MetaTransaction) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CommitTran", ctx, arg1)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// CommitTran indicates an expected call of CommitTran.
-func (mr *MockCoordinatorMockRecorder) CommitTran(ctx, arg1 any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CommitTran", reflect.TypeOf((*MockCoordinator)(nil).CommitTran), ctx, arg1)
 }
 
 // CreateDistribution mocks base method.
@@ -421,12 +392,11 @@ func (mr *MockCoordinatorMockRecorder) DropDistribution(ctx, id any) *gomock.Cal
 }
 
 // DropKeyRange mocks base method.
-func (m *MockCoordinator) DropKeyRange(ctx context.Context, krid string) ([]qdb.QdbStatement, error) {
+func (m *MockCoordinator) DropKeyRange(ctx context.Context, krid string) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DropKeyRange", ctx, krid)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // DropKeyRange indicates an expected call of DropKeyRange.
@@ -545,20 +515,6 @@ func (m *MockCoordinator) DropUniqueIndex(ctx context.Context, idxID string) err
 func (mr *MockCoordinatorMockRecorder) DropUniqueIndex(ctx, idxID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DropUniqueIndex", reflect.TypeOf((*MockCoordinator)(nil).DropUniqueIndex), ctx, idxID)
-}
-
-// ExecNoTran mocks base method.
-func (m *MockCoordinator) ExecNoTran(ctx context.Context, chunk *transaction.MetaTransactionChunk) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ExecNoTran", ctx, chunk)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// ExecNoTran indicates an expected call of ExecNoTran.
-func (mr *MockCoordinatorMockRecorder) ExecNoTran(ctx, chunk any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ExecNoTran", reflect.TypeOf((*MockCoordinator)(nil).ExecNoTran), ctx, chunk)
 }
 
 // GetAllTaskGroupStatuses mocks base method.
@@ -1478,12 +1434,11 @@ func (mr *MockCoordinatorMockRecorder) UpdateCoordinator(ctx, address any) *gomo
 }
 
 // UpdateKeyRange mocks base method.
-func (m *MockCoordinator) UpdateKeyRange(ctx context.Context, arg1 *kr.KeyRange) ([]qdb.QdbStatement, error) {
+func (m *MockCoordinator) UpdateKeyRange(ctx context.Context, arg1 *kr.KeyRange) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "UpdateKeyRange", ctx, arg1)
-	ret0, _ := ret[0].([]qdb.QdbStatement)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // UpdateKeyRange indicates an expected call of UpdateKeyRange.
