@@ -478,11 +478,11 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 			return false
 		}
 
-		if tcr.CR.Alive && matchesTSA {
+		if good {
 			s.cache.MarkMatched(params.Tsa,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(),
-				true, tcr.CR.Reason)
+				tcr.CR.Alive, tcr.CR.Reason)
 		} else {
 			s.cache.MarkUnmatched(params.Tsa,
 				shard.Instance().Hostname(),
