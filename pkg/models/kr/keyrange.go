@@ -529,7 +529,6 @@ func (kr *KeyRange) ToProto() *proto.KeyRangeInfo {
 }
 
 // GetKRCondition returns SQL condition for elements of distributed relation between two key ranges
-// TODO support multidimensional key ranges
 //
 // Parameters:
 //   - ds: The distribution object.
@@ -541,13 +540,14 @@ func (kr *KeyRange) ToProto() *proto.KeyRangeInfo {
 // Returns:
 //   - string: The SQL condition for the key range.
 func GetKRCondition(rel *distributions.DistributedRelation, kRange *KeyRange, upperBound KeyRangeBound, prefix string) (string, error) {
-	buf := make([]string, len(rel.DistributionKey))
-	for i, entry := range rel.DistributionKey {
-		// TODO remove after multidimensional key range support
-		if i > 0 {
-			break
-		}
+	colExprs := make([]string, len(rel.DistributionKey))
+	lowerBounds := make([]string, len(rel.DistributionKey))
+	var upperBounds []string
+	if upperBound != nil {
+		upperBounds = make([]string, len(rel.DistributionKey))
+	}
 
+	for i, entry := range rel.DistributionKey {
 		colExpr := ""
 		var err error
 		if len(entry.Expr.ColRefs) > 0 {
@@ -586,18 +586,30 @@ func GetKRCondition(rel *distributions.DistributedRelation, kRange *KeyRange, up
 			}
 		}
 
-		krTmp := KeyRange{
-			LowerBound:  upperBound,
-			ColumnTypes: kRange.ColumnTypes,
-		}
-
+		colExprs[i] = colExpr
+		lowerBounds[i] = kRange.SendFunc(i)
 		if upperBound != nil {
-			buf[i] = fmt.Sprintf("%s >= %s AND %s < %s", colExpr, kRange.SendFunc(i), colExpr, krTmp.SendFunc(i))
-		} else {
-			buf[i] = fmt.Sprintf("%s >= %s", colExpr, kRange.SendFunc(i))
+			krTmp := KeyRange{
+				LowerBound:  upperBound,
+				ColumnTypes: kRange.ColumnTypes,
+			}
+			upperBounds[i] = krTmp.SendFunc(i)
 		}
 	}
-	return strings.Join(buf, " AND "), nil
+
+	colExpr := formatKeyRangeTuple(colExprs)
+	condition := fmt.Sprintf("%s >= %s", colExpr, formatKeyRangeTuple(lowerBounds))
+	if upperBound != nil {
+		condition += fmt.Sprintf(" AND %s < %s", colExpr, formatKeyRangeTuple(upperBounds))
+	}
+	return condition, nil
+}
+
+func formatKeyRangeTuple(values []string) string {
+	if len(values) == 1 {
+		return values[0]
+	}
+	return "(" + strings.Join(values, ", ") + ")"
 }
 
 func CustomDataTypeRangeFromSQL(colTypes []string, customRange *spqrparser.CustomDistributionRange) (*CustomDataTypeRange, error) {

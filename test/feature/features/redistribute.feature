@@ -2147,4 +2147,49 @@ Feature: Redistribution test
     """
     []
     """
-    
+
+  Scenario: REDISTRIBUTE KEY RANGE supports a multicolumn distribution key
+    When I execute SQL on host "coordinator"
+    """
+    CREATE DISTRIBUTION ds_multicolumn COLUMN TYPES integer, integer;
+    CREATE KEY RANGE kr_hot FROM 1, 1000 ROUTE TO sh1 FOR DISTRIBUTION ds_multicolumn;
+    CREATE KEY RANGE kr_cold FROM 0, 0 ROUTE TO sh1 FOR DISTRIBUTION ds_multicolumn;
+    ALTER DISTRIBUTION ds_multicolumn ATTACH RELATION messages DISTRIBUTION KEY chat_id, message_id;
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "router"
+    """
+    CREATE TABLE messages (chat_id INT, message_id INT, PRIMARY KEY (chat_id, message_id));
+    """
+    Then command return code should be "0"
+    When I run SQL on host "shard1"
+    """
+    INSERT INTO messages VALUES (0, 0), (1, 999), (1, 1000), (2, 0);
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "coordinator" with timeout "150" seconds
+    """
+    REDISTRIBUTE KEY RANGE kr_hot TO sh2;
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "shard1"
+    """
+    SELECT count(*) FROM messages;
+    """
+    Then command return code should be "0"
+    And SQL result should match regexp
+    """
+    2
+    """
+    When I run SQL on host "shard2"
+    """
+    SELECT count(*) FROM messages;
+    """
+    Then command return code should be "0"
+    And SQL result should match regexp
+    """
+    2
+    """
