@@ -74,7 +74,7 @@ type AcquireHostKind int
 
 const (
 	AcquireHostKindANY = AcquireHostKind(iota)
-	AcquireHostKindANYNoCheck
+	AcquireHostKindAnyUnchecked
 	AcquireHostKindRW
 	AcquireHostKindRO
 )
@@ -341,10 +341,6 @@ func (s *DBPool) ConnectionHost(clid uint, shardKey kr.ShardKey, host config.Hos
 //
 // TODO : unit tests
 func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, hosts []config.Host, hostToReason map[string]string, cb func(shard.ShardHostInstance) bool) shard.ShardHostInstance {
-	return s.traverseHostsMatchCBWithCacheTSA(params, key, hosts, params.Tsa, hostToReason, cb)
-}
-
-func (s *DBPool) traverseHostsMatchCBWithCacheTSA(params ConnAllocParams, key kr.ShardKey, hosts []config.Host, cacheTSA tsa.TSA, hostToReason map[string]string, cb func(shard.ShardHostInstance) bool) shard.ShardHostInstance {
 	for _, host := range hosts {
 
 		/* skip	hosts whose hostname does not match the filter. */
@@ -370,7 +366,7 @@ func (s *DBPool) traverseHostsMatchCBWithCacheTSA(params ConnAllocParams, key kr
 				sh = nil
 				hostToReason[host.Address] = err.Error()
 
-				s.cache.MarkUnmatched(cacheTSA, host.Address, host.AZ, false, err.Error())
+				s.cache.MarkUnmatched(params.Tsa, host.Address, host.AZ, false, err.Error())
 
 				spqrlog.Zero.Debug().
 					Err(err).
@@ -458,14 +454,9 @@ func (s *DBPool) selectReadWriteShardHost(params ConnAllocParams, key kr.ShardKe
 // // TODO : unit tests
 func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts []config.Host, kind AcquireHostKind) (shard.ShardHostInstance, error) {
 	hostToReason := map[string]string{}
-	cacheTSA := params.Tsa
-	if kind == AcquireHostKindANYNoCheck {
-		// Keep fallback reachability in the Any cache for subsequent fallbacks.
-		cacheTSA = config.TargetSessionAttrsAny
-	}
-	sh := s.traverseHostsMatchCBWithCacheTSA(params, key, hosts, cacheTSA, hostToReason, func(shard shard.ShardHostInstance) bool {
-		if kind == AcquireHostKindANYNoCheck {
-			s.cache.MarkMatched(cacheTSA,
+	sh := s.traverseHostsMatchCB(params, key, hosts, hostToReason, func(shard shard.ShardHostInstance) bool {
+		if kind == AcquireHostKindAnyUnchecked {
+			s.cache.MarkMatched(params.Tsa,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(),
 				true, "target session attrs any")
@@ -480,7 +471,7 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 			hostToReason[shard.Instance().Hostname()] = err.Error()
 			_ = s.pool.Discard(shard)
 
-			s.cache.MarkUnmatched(cacheTSA,
+			s.cache.MarkUnmatched(params.Tsa,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(), tcr.CR.Alive, err.Error())
 
@@ -488,12 +479,12 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 		}
 
 		if tcr.CR.Alive && matchesTSA {
-			s.cache.MarkMatched(cacheTSA,
+			s.cache.MarkMatched(params.Tsa,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(),
 				true, tcr.CR.Reason)
 		} else {
-			s.cache.MarkUnmatched(cacheTSA,
+			s.cache.MarkUnmatched(params.Tsa,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(),
 				tcr.CR.Alive, tcr.CR.Reason)
@@ -587,7 +578,7 @@ func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (sha
 			if err != nil {
 				return nil, err
 			}
-			return s.selectShardHost(effectiveParams, key, anyOrder, AcquireHostKindANYNoCheck)
+			return s.selectShardHost(effectiveParams, key, anyOrder, AcquireHostKindAnyUnchecked)
 		} else {
 			return res, nil
 		}
