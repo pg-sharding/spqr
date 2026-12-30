@@ -359,7 +359,7 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 		}
 
 		/* NB: pool.ConnectionHost may return cached connections, which are not alive or otherwise bad,
-		* thats what retry loop here for. */
+		* that's what retry loop is here for. */
 
 		var sh shard.ShardHostInstance
 		var err error
