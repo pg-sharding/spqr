@@ -358,7 +358,8 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 			continue
 		}
 
-		/* XXX: Retries? */
+		/* NB: pool.ConnectionHost may return cached connections, which are not alive or otherwise bad,
+		* thats what retry loop here for. */
 
 		var sh shard.ShardHostInstance
 		var err error
@@ -550,7 +551,7 @@ func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (sha
 		Str("effective tsa", string(effectiveTargetSessionAttrs)).
 		Msg("acquiring new instance connection for client to shard with target session attrs")
 
-	hostOrder, err := s.BuildHostOrder(key, effectiveTargetSessionAttrs)
+	posOrder, hostOrder, err := s.BuildHostOrder(key, effectiveTargetSessionAttrs)
 	if err != nil {
 		return nil, err
 	}
@@ -575,8 +576,14 @@ func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (sha
 	case config.TargetSessionAttrsPS:
 		fallthrough
 	case config.TargetSessionAttrsPR:
-		if res, err := s.selectReadOnlyShardHost(effectiveParams, key, hostOrder); err != nil {
-			return s.selectReadWriteShardHost(effectiveParams, key, hostOrder)
+		if res, err := s.selectReadOnlyShardHost(effectiveParams, key, posOrder); err != nil {
+			_, anyOrder, err := s.BuildHostOrder(key, config.TargetSessionAttrsAny)
+			if err != nil {
+				return nil, err
+			}
+			anyParams := effectiveParams
+			anyParams.Tsa = config.TargetSessionAttrsAny
+			return s.selectShardHost(anyParams, key, anyOrder, AcquireHostKindANY)
 		} else {
 			return res, nil
 		}
@@ -595,7 +602,7 @@ const (
 	DisablePriority     = -1
 )
 
-func (s *DBPool) BuildHostOrder(key kr.ShardKey, targetSessionAttrs tsa.TSA) ([]config.Host, error) {
+func (s *DBPool) BuildHostOrder(key kr.ShardKey, targetSessionAttrs tsa.TSA) ([]config.Host, []config.Host, error) {
 	var hostOrder []config.Host
 	var posCache []config.Host
 	var negCache []config.Host
@@ -603,7 +610,7 @@ func (s *DBPool) BuildHostOrder(key kr.ShardKey, targetSessionAttrs tsa.TSA) ([]
 
 	sh, err := s.tmgr.ShardById(key.Name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	for _, host := range sh.HostsAZ() {
@@ -665,7 +672,7 @@ func (s *DBPool) BuildHostOrder(key kr.ShardKey, targetSessionAttrs tsa.TSA) ([]
 
 	hostOrder = append(posCache, negCache...)
 	hostOrder = append(hostOrder, deadCache...)
-	return hostOrder, nil
+	return posCache, hostOrder, nil
 }
 
 // SetRule initializes the backend rule in the instance pool.

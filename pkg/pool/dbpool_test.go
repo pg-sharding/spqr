@@ -588,7 +588,7 @@ func TestBuildHostOrder(t *testing.T) {
 			dbpool.ShuffleHosts = tt.shuffleHosts
 			dbpool.PreferAZ = tt.preferAZ
 
-			hostOrder, err := dbpool.BuildHostOrder(tt.shardKey, tt.targetSessionAttrs)
+			_, hostOrder, err := dbpool.BuildHostOrder(tt.shardKey, tt.targetSessionAttrs)
 			assert.NoError(t, err)
 
 			var hostAddresses []string
@@ -629,13 +629,14 @@ func TestBuildHostOrderWithCache(t *testing.T) {
 	dbpool := pool.NewDBPoolFromMultiPool(topology.TopMgrFromMap(shMp), &startup.StartupParams{}, underlyingPool, time.Hour)
 
 	tests := []struct {
-		name          string
-		cacheState    *sync.Map
-		tsa           tsa.TSA
-		shuffleHosts  bool
-		preferAZ      string
-		expectedOrder []string
-		checkCacheHit bool
+		name             string
+		cacheState       *sync.Map
+		tsa              tsa.TSA
+		shuffleHosts     bool
+		preferAZ         string
+		expectedOrder    []string
+		expectedPosOrder []string
+		checkCacheHit    bool
 	}{
 		{
 			name: "Mix of alive good, alive bad, and dead hosts",
@@ -670,6 +671,7 @@ func TestBuildHostOrderWithCache(t *testing.T) {
 				"h3:6432", // alive but not good
 				"h2:6432", // dead
 			},
+			expectedPosOrder: []string{"h1:6432", "h4:6432", "h5:6432"},
 		},
 		{
 			name: "All hosts dead",
@@ -704,6 +706,7 @@ func TestBuildHostOrderWithCache(t *testing.T) {
 				"h2:6432", // dead
 				"h3:6432", // dead
 			},
+			expectedPosOrder: []string{"h4:6432", "h5:6432"},
 		},
 		{
 			name: "Prefer AZ with mixed cache states",
@@ -739,6 +742,7 @@ func TestBuildHostOrderWithCache(t *testing.T) {
 				"h4:6432", // no cache, treated as good, but not preferred AZ
 				"h5:6432", // dead, but preferred AZ comes first in dead cache
 			},
+			expectedPosOrder: []string{"h1:6432", "h2:6432", "h3:6432", "h4:6432"},
 		},
 		{
 			name: "All hosts alive but some not good",
@@ -779,6 +783,7 @@ func TestBuildHostOrderWithCache(t *testing.T) {
 				"h2:6432", // alive but not good
 				"h3:6432", // alive but not good
 			},
+			expectedPosOrder: []string{"h1:6432", "h4:6432", "h5:6432"},
 		},
 		{
 			name:       "Empty cache - all hosts treated as good",
@@ -791,6 +796,7 @@ func TestBuildHostOrderWithCache(t *testing.T) {
 				"h4:6432",
 				"h5:6432",
 			},
+			expectedPosOrder: []string{"h1:6432", "h2:6432", "h3:6432", "h4:6432", "h5:6432"},
 		},
 	}
 
@@ -801,9 +807,13 @@ func TestBuildHostOrderWithCache(t *testing.T) {
 			dbpool.ShuffleHosts = tt.shuffleHosts
 			dbpool.PreferAZ = tt.preferAZ
 
-			hostOrder, err := dbpool.BuildHostOrder(key, tt.tsa)
+			posOrder, hostOrder, err := dbpool.BuildHostOrder(key, tt.tsa)
 			assert.NoError(t, err)
 
+			var posAddresses []string
+			for _, host := range posOrder {
+				posAddresses = append(posAddresses, host.Address)
+			}
 			var hostAddresses []string
 			for _, host := range hostOrder {
 				hostAddresses = append(hostAddresses, host.Address)
@@ -812,8 +822,10 @@ func TestBuildHostOrderWithCache(t *testing.T) {
 			if tt.shuffleHosts {
 				// For shuffled tests, we can only check that all expected hosts are present
 				assert.ElementsMatch(t, tt.expectedOrder, hostAddresses)
+				assert.ElementsMatch(t, tt.expectedPosOrder, posAddresses)
 			} else {
 				assert.Equal(t, tt.expectedOrder, hostAddresses)
+				assert.Equal(t, tt.expectedPosOrder, posAddresses)
 			}
 		})
 	}
@@ -837,7 +849,7 @@ func TestBuildHostOrderNonExistentShard(t *testing.T) {
 		Name: "non_existent_shard",
 	}
 
-	_, err := dbpool.BuildHostOrder(key, config.TargetSessionAttrsAny)
+	_, _, err := dbpool.BuildHostOrder(key, config.TargetSessionAttrsAny)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "shard with name \"non_existent_shard\" not found")
 }
