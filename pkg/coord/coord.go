@@ -446,7 +446,7 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 		krIDs = append(krIDs, kr.KeyRangeID)
 	}
 
-	return UpdateKeyRangeMetaOnShards(ctx, "", DeleteKeyRanges(krIDs...))
+	return UpdateKeyRangeMetaOnShards(ctx, DeleteKeyRanges("", krIDs...))
 }
 
 // DropReferenceRelation implements meta.EntityMgr.
@@ -667,9 +667,9 @@ func (lc *Coordinator) RenameKeyRange(ctx context.Context, krID string, krIDNew 
 	if err := lc.qdb.RenameKeyRange(ctx, krID, krIDNew); err != nil {
 		return err
 	}
-	return UpdateKeyRangeMetaOnShards(ctx, keyRange.ShardID,
-		DeleteKeyRanges(krID),
-		InsertKeyRanges(krIDNew),
+	return UpdateKeyRangeMetaOnShards(ctx,
+		DeleteKeyRanges(keyRange.ShardID, krID),
+		InsertKeyRanges(keyRange.ShardID, krIDNew),
 	)
 }
 
