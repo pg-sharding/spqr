@@ -83,7 +83,7 @@ func TestDeadTLSCheckoutReacquiresBeforeCallback(t *testing.T) {
 			f := &checkoutFixture{queue: []shard.ShardHostInstance{dead, alive}}
 			p := &DBPool{pool: f, cache: NewDbpoolCacheWithCleanup(time.Minute, 0), recheckTCP: true, AcquireRetryCount: attempts}
 			calls := 0
-			got := p.traverseHostsMatchCB(ConnAllocParams{Clid: 1, Tsa: tsa.TSA("read-only")}, kr.ShardKey{Name: "primary"}, []config.Host{{Address: "primary:5432"}}, map[string]string{}, func(s shard.ShardHostInstance) bool {
+			got := p.traverseHostsMatchCB(ConnAllocParams{Clid: 1, Tsa: tsa.TSA("read-only")}, kr.ShardKey{Name: "primary"}, []config.Host{{Address: "primary:5432"}}, map[string]string{}, true, func(s shard.ShardHostInstance) bool {
 				calls++
 				if s != alive {
 					t.Fatal("discarded socket reached callback")
@@ -122,6 +122,7 @@ func TestTraverseHostsStopsRetryingTimedOutHost(t *testing.T) {
 		kr.ShardKey{Name: "sh1"},
 		[]config.Host{{Address: "dead:6432"}, {Address: "primary:6432"}},
 		map[string]string{},
+		true,
 		func(shard.ShardHostInstance) bool { return true },
 	)
 	if got != alive {

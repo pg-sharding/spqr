@@ -70,13 +70,12 @@ RESET __spqr__execute_on;
 SELECT tsa, host, az, alive, match FROM __spqr__show('tsa_cache') WHERE tsa = 'any' OR tsa = 'prefer-standby' ORDER BY tsa, host /* __spqr__allow_postprocessing: true */;
       tsa       |      host      |  az   | alive | match 
 ----------------+----------------+-------+-------+-------
- any            | 127.0.0.1:6434 | local | true  | true
  prefer-standby | 127.0.0.1:6433 | far   | true  | true
  prefer-standby | 127.0.0.1:6434 | local | true  | true
  prefer-standby | 127.0.0.1:6435 | far   | true  | true
  prefer-standby | 127.0.0.1:6436 | far   | true  | true
  prefer-standby | 127.0.0.1:6437 | far   | true  | true
-(6 rows)
+(5 rows)
 
 SET __spqr__execute_on TO sh1;
 SELECT 1+2;
