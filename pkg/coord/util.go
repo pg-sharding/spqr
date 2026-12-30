@@ -66,9 +66,9 @@ func UpdateKeyRangeMetaOnShards(ctx context.Context, ops ...ShardMetaOp) error {
 
 	conns := config.ShardsDataConfig()
 
-	grouppedByShard := map[string][]ShardMetaOp{}
+	groupedByShard := map[string][]ShardMetaOp{}
 	for _, op := range ops {
-		grouppedByShard[op.shardId] = append(grouppedByShard[op.shardId], op)
+		groupedByShard[op.shardId] = append(groupedByShard[op.shardId], op)
 		if op.shardId == "" {
 			continue
 		}
@@ -82,7 +82,7 @@ func UpdateKeyRangeMetaOnShards(ctx context.Context, ops ...ShardMetaOp) error {
 	errs := make([]string, 0)
 	for shardId, shardData := range conns.ShardsData {
 		if err := func(shardId string) error {
-			shardOps := append(grouppedByShard[""], grouppedByShard[shardId]...)
+			shardOps := append(groupedByShard[""], groupedByShard[shardId]...)
 			if len(shardOps) == 0 {
 				return nil
 			}
