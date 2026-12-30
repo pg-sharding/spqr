@@ -572,13 +572,13 @@ func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (sha
 		fallthrough
 	case config.TargetSessionAttrsPR:
 		if res, err := s.selectReadOnlyShardHost(effectiveParams, key, posOrder); err != nil {
-			_, fallbackOrder, err := s.BuildHostOrder(key, effectiveTargetSessionAttrs)
+			_, anyOrder, err := s.BuildHostOrder(key, config.TargetSessionAttrsAny)
 			if err != nil {
 				return nil, err
 			}
 			anyParams := effectiveParams
 			anyParams.Tsa = config.TargetSessionAttrsAny
-			return s.selectShardHost(anyParams, key, fallbackOrder, AcquireHostKindANY)
+			return s.selectShardHost(anyParams, key, anyOrder, AcquireHostKindANY)
 		} else {
 			return res, nil
 		}
