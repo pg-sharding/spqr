@@ -41,8 +41,8 @@ ORDER BY (%s) %s;
 `
 
 const (
-	InsertKeyRangeMeta = "INSERT INTO spqr_metadata.spqr_local_key_ranges (spqr_distribution, key_range_id, lower_bound) VALUES ('TODO', $1, 67) ON CONFLICT (key_range_id) DO NOTHING;"
-	DeleteKeyRangeMeta = "DELETE FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = $1;"
+	InsertKeyRangesMeta = "INSERT INTO spqr_metadata.spqr_local_key_ranges (spqr_distribution, key_range_id, lower_bound) SELECT 'TODO', x, 67 FROM unnest($1::text[]) AS x ON CONFLICT (key_range_id) DO NOTHING;"
+	DeleteKeyRangesMeta = "DELETE FROM spqr_metadata.spqr_local_key_ranges WHERE key_range_id = ANY($1);"
 )
 
 func getAwaitPIDsQuery() string {

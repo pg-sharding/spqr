@@ -56,6 +56,7 @@ func genTestClient(t *testing.T, tim time.Time) client.RouterClient {
 func TestStatisticsForOneUser(t *testing.T) {
 	assert := assert.New(t)
 
+	statistics.ResetStatistics()
 	statistics.InitStatistics([]float64{0.5})
 	tim := time.Unix(11, 0)
 	ca := genTestClient(t, tim)
@@ -88,6 +89,7 @@ func TestStatisticsForOneUser(t *testing.T) {
 func TestStatisticsForDifferentUsers(t *testing.T) {
 	assert := assert.New(t)
 
+	statistics.ResetStatistics()
 	statistics.InitStatistics([]float64{0.5})
 
 	tim := time.Unix(11, 0)
@@ -124,6 +126,7 @@ func TestStatisticsForDifferentUsers(t *testing.T) {
 func TestNoStatisticsWhenNotNeeded(t *testing.T) {
 	assert := assert.New(t)
 
+	statistics.ResetStatistics()
 	statistics.InitStatistics([]float64{})
 	tim := time.Now()
 
@@ -187,6 +190,7 @@ func TestStatisticsInit(t *testing.T) {
 
 func TestTimeQuantileWindows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		statistics.ResetStatistics()
 		statistics.InitStatistics([]float64{0.5})
 		cl := &client.PsqlClient{}
 		const router = statistics.StatisticsTypeRouter

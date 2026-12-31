@@ -159,11 +159,7 @@ func TestClusteredCoordinatorAddDataShardStoresShardMetadata(t *testing.T) {
 func TestClusteredCoordinatorSplitUpdatesShardMetadataFirst(t *testing.T) {
 	prevCfg := *config.CoordinatorConfig()
 	t.Cleanup(func() { *config.CoordinatorConfig() = prevCfg })
-
-	shardData := filepath.Join(t.TempDir(), "shard_data.yaml")
-	require.NoError(t, os.WriteFile(shardData, []byte("shards: {}\n"), 0o600))
 	config.CoordinatorConfig().UseSPQRGuard = true
-	config.CoordinatorConfig().ShardDataCfg = shardData
 
 	ctx := context.Background()
 	bound := func(v int64) [][]byte {

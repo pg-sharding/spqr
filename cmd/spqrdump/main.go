@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"os"
 	"slices"
 	"strings"
 
@@ -259,7 +260,11 @@ func DumpDistributions() error {
 	} else {
 		for _, ds := range dss.Distributions {
 			if ds.Id != distributions.REPLICATED {
-				fmt.Println(decode.Distribution(ds))
+				distributionDef, err := decode.Distribution(ds)
+				if err != nil {
+					return err
+				}
+				fmt.Println(distributionDef)
 				for _, rel := range ds.Relations {
 					fmt.Println(decode.DistributedRelation(rel, ds.Id))
 				}
@@ -298,11 +303,14 @@ func DumpDistributionsPsql() error {
 		id := string(v.Values[0])
 		types := string(v.Values[1])
 
+		if id == distributions.REPLICATED {
+			return "", nil
+		}
 		return decode.Distribution(
 			&protos.Distribution{
 				Id:          id,
 				ColumnTypes: strings.Split(types, ","),
-			}), nil
+			})
 	})
 }
 
@@ -393,6 +401,7 @@ func init() {
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		spqrlog.Zero.Error().Err(err).Msg("")
+		os.Exit(1)
 	}
 }
 

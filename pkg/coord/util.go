@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/pg-sharding/spqr/pkg/config"
 	"github.com/pg-sharding/spqr/pkg/datatransfers"
 	"github.com/pg-sharding/spqr/pkg/models/spqrerror"
@@ -23,41 +24,69 @@ func UpdateKeyRangeMeta(ctx context.Context, gossipRequests []*proto.MetaTransac
 		reqType, _ := mtran.GetGossipRequestType(gossipRequest)
 		switch reqType {
 		case mtran.GRDropKeyRange:
-			for _, id := range gossipRequest.DropKeyRange.Id {
-				if err := updateKeyRangeMetaOnShard(ctx, "", datatransfers.DeleteKeyRangeMeta, id); err != nil {
-					return err
-				}
+			if err := UpdateKeyRangeMetaOnShards(ctx, DeleteKeyRanges("", gossipRequest.DropKeyRange.Id...)); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-func CreateKeyRangeMetaOnShard(ctx context.Context, shardID string, krID string) error {
-	return updateKeyRangeMetaOnShard(ctx, shardID, datatransfers.InsertKeyRangeMeta, krID)
+type ShardMetaOp struct {
+	shardId string
+	op      func(ctx context.Context, tx pgx.Tx) error
 }
 
-func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string, args ...any) error {
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
+// DeleteKeyRanges returns an op deleting the given key ranges on every shard it runs on.
+func DeleteKeyRanges(shardId string, ids ...string) ShardMetaOp {
+	return ShardMetaOp{
+		shardId: shardId,
+		op: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, datatransfers.DeleteKeyRangesMeta, ids)
+			return err
+		},
+	}
+}
+
+// InsertKeyRanges returns an op inserting the given key ranges on every shard it runs on.
+func InsertKeyRanges(shardId string, ids ...string) ShardMetaOp {
+	return ShardMetaOp{
+		shardId: shardId,
+		op: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, datatransfers.InsertKeyRangesMeta, ids)
+			return err
+		},
+	}
+}
+
+func UpdateKeyRangeMetaOnShards(ctx context.Context, ops ...ShardMetaOp) error {
+	if !config.CoordinatorConfig().UseSPQRGuard {
+		return nil
 	}
 
-	shardDataArr := make([]*config.ShardConnect, 0)
-	if shardId != "" {
-		shardData, ok := conns.ShardsData[shardId]
-		if !ok {
-			return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("could not update key range on shard: shard \"%s\" does not exist in shard data config", shardId))
+	conns := config.ShardsDataConfig()
+
+	groupedByShard := map[string][]ShardMetaOp{}
+	for _, op := range ops {
+		groupedByShard[op.shardId] = append(groupedByShard[op.shardId], op)
+		if op.shardId == "" {
+			continue
 		}
-		shardDataArr = append(shardDataArr, shardData)
-	} else {
-		for _, shardData := range conns.ShardsData {
-			shardDataArr = append(shardDataArr, shardData)
+
+		_, ok := conns.ShardsData[op.shardId]
+		if !ok {
+			return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("could not update key range on shard: shard \"%s\" does not exist in shard data config", op.shardId))
 		}
 	}
+
 	errs := make([]string, 0)
-	for _, shardData := range shardDataArr {
-		if err := func() error {
+	for shardId, shardData := range conns.ShardsData {
+		if err := func(shardId string) error {
+			shardOps := append(groupedByShard[""], groupedByShard[shardId]...)
+			if len(shardOps) == 0 {
+				return nil
+			}
+
 			conn, err := datatransfers.GetMasterConnection(ctx, shardData, "key_range_meta_update")
 			if err != nil {
 				return err
@@ -73,12 +102,17 @@ func updateKeyRangeMetaOnShard(ctx context.Context, shardId string, query string
 				_ = tx.Rollback(ctx)
 			}()
 
-			if _, err := tx.Exec(ctx, query, args...); err != nil {
-				return err
+			for _, op := range shardOps {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if err := op.op(ctx, tx); err != nil {
+					return err
+				}
 			}
 
 			return tx.Commit(ctx)
-		}(); err != nil {
+		}(shardId); err != nil {
 			errs = append(errs, err.Error())
 		}
 	}

@@ -66,7 +66,7 @@ var (
 				_, _ = fmt.Printf("2;corruption found, check \"%s\" file\n", stateFilePath)
 				return
 			}
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			shardData, err := config.ReadShardDataConfig(shardDataFilePath)
 			if err != nil {
 				_, _ = fmt.Println("0;no shard data file found, skipping...")
 				return
@@ -121,7 +121,7 @@ var (
 			if preparedTxMaxAge < 0 {
 				return fmt.Errorf("--max-age must not be negative")
 			}
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			shardData, err := config.ReadShardDataConfig(shardDataFilePath)
 			if err != nil {
 				return fmt.Errorf("could not load shard data: %w", err)
 			}
@@ -147,7 +147,7 @@ var (
 		Use:   "recover --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database`... [--dry-run]",
 		Short: "run locked key range recovery iteration",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			shardData, err := config.ReadShardDataConfig(shardDataFilePath)
 			if err != nil {
 				_, _ = fmt.Println("no shard data file found, skipping...")
 				return nil
@@ -210,7 +210,7 @@ var (
 		Short:        "verify key range for unlock",
 		SilenceUsage: true,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			shardData, err := config.ReadShardDataConfig(shardDataFilePath)
 			if err != nil {
 				_, _ = fmt.Println("no shard data file found, skipping...")
 				return nil
@@ -274,7 +274,7 @@ var (
 				return
 			}
 
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			shardData, err := config.ReadShardDataConfig(shardDataFilePath)
 			if err != nil {
 				_, _ = fmt.Println("0;no shard data file found, skipping...")
 				return
@@ -448,7 +448,7 @@ var (
 		Use:   "check-ref --shard-data `path-to-shard-data config` --etcd-addr `address of etcd database`... --coordinator-config  `path to coordinator config` [--host localhost --port 6432 --user `username` --database `dbname` --password `password`]",
 		Short: "run check iteration on reference relations",
 		Run: func(_ *cobra.Command, _ []string) {
-			shardData, err := config.LoadShardDataCfg(shardDataFilePath)
+			shardData, err := config.ReadShardDataConfig(shardDataFilePath)
 			if err != nil {
 				_, _ = fmt.Println("0;no shard data file found, skipping...")
 				return

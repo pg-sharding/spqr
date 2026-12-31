@@ -115,6 +115,21 @@ const (
 	ColumnTypeUUIDHashed        = spqrparser.ColumnTypeUUIDHashed
 )
 
+func ColumnTypeDeclaration(colType string) (string, error) {
+	switch colType {
+	case ColumnTypeVarchar, ColumnTypeUUID, ColumnTypeInteger:
+		return colType, nil
+	case ColumnTypeVarcharHashed:
+		return "varchar hash", nil
+	case ColumnTypeUUIDHashed:
+		return "uuid hash", nil
+	case ColumnTypeUinteger:
+		return "integer hash", nil
+	default:
+		return "", fmt.Errorf("incorrect column type \"%s\"", colType)
+	}
+}
+
 type TypedColRef struct {
 	ColName string `json:"column_name"`
 	ColType string `json:"column_type"`

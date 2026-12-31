@@ -55,35 +55,43 @@ func TestKeyRange(t *testing.T) {
 // - None.
 func TestDistribution(t *testing.T) {
 	assert := assert.New(t)
+	dd, err := Distribution(&protos.Distribution{
+		Id:          "ds1",
+		ColumnTypes: []string{"integer"},
+	})
+	assert.NoError(err)
 	assert.Equal("CREATE DISTRIBUTION ds1 COLUMN TYPES integer;",
-		Distribution(&protos.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"integer"},
-		}))
+		dd)
 
 	// relations ignored
+	dd, err = Distribution(&protos.Distribution{
+		Id:          "ds1",
+		ColumnTypes: []string{"integer"},
+		Relations: []*protos.DistributedRelation{
+			{Name: "rel", DistributionKey: []*protos.DistributionKeyEntry{{Column: "id", HashFunction: "identity"}}},
+		},
+	})
+	assert.NoError(err)
 	assert.Equal("CREATE DISTRIBUTION ds1 COLUMN TYPES integer;",
-		Distribution(&protos.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"integer"},
-			Relations: []*protos.DistributedRelation{
-				{Name: "rel", DistributionKey: []*protos.DistributionKeyEntry{{Column: "id", HashFunction: "identity"}}},
-			},
-		}))
+		dd)
 
 	// multiple types
+	dd, err = Distribution(&protos.Distribution{
+		Id:          "ds1",
+		ColumnTypes: []string{"integer", "varchar"},
+	})
+	assert.NoError(err)
 	assert.Equal("CREATE DISTRIBUTION ds1 COLUMN TYPES integer, varchar;",
-		Distribution(&protos.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"integer", "varchar"},
-		}))
+		dd)
 
 	// order is preserved
+	dd, err = Distribution(&protos.Distribution{
+		Id:          "ds1",
+		ColumnTypes: []string{"varchar", "integer"},
+	})
+	assert.NoError(err)
 	assert.Equal("CREATE DISTRIBUTION ds1 COLUMN TYPES varchar, integer;",
-		Distribution(&protos.Distribution{
-			Id:          "ds1",
-			ColumnTypes: []string{"varchar", "integer"},
-		}))
+		dd)
 }
 
 // TestDistributedRelation is a unit test function for the DistributedRelation function.

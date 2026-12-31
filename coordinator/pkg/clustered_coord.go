@@ -703,41 +703,33 @@ func (qc *ClusteredCoordinator) RunCoordinator(ctx context.Context, initialRoute
 
 	// sync shards
 	if config.CoordinatorConfig().ShardDataCfg != "" {
-		shards, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
-		if err != nil {
-			spqrlog.Zero.Error().
-				Err(err).
-				Msg("failed to load shard data config")
-		}
-
-		if shards != nil {
-			topologyMap := topology.DataShardMapFromShardConnectConfig(shards.ShardsData)
-			for id, shard := range topologyMap {
-				if _, err := qc.db.GetShard(context.TODO(), id); err == nil {
-					spqrlog.Zero.Debug().
-						Str("shard", id).
-						Msg("already exists. creating shard skipped")
-					continue
-				}
-				if err := qc.AddDataShard(context.TODO(), shard, true, false); err != nil {
-					spqrlog.Zero.Error().
-						Err(err).
-						Msg("failed to add shard")
-				}
+		shards := config.ShardsDataConfig()
+		topologyMap := topology.DataShardMapFromShardConnectConfig(shards.ShardsData)
+		for id, shard := range topologyMap {
+			if _, err := qc.db.GetShard(context.TODO(), id); err == nil {
+				spqrlog.Zero.Debug().
+					Str("shard", id).
+					Msg("already exists. creating shard skipped")
+				continue
 			}
-			shardList, err := qc.db.GetTxMetaStorage(ctx)
-			if err != nil {
-				spqrlog.Zero.Error().Err(err).Msg("failed to get two phase tx storage shards")
-			} else if len(shardList) == 0 && len(shards.ShardsData) > 0 {
-				shardIDs := make([]string, 0, len(shards.ShardsData))
-				for id := range shards.ShardsData {
-					shardIDs = append(shardIDs, id)
-				}
-				firstShardID := slices.Min(shardIDs)
-				s := []string{firstShardID}
-				if err := qc.db.SetTxMetaStorage(ctx, s); err != nil {
-					spqrlog.Zero.Error().Err(err).Strs("shard ids", s).Msg("failed to set two phase tx storage shards")
-				}
+			if err := qc.AddDataShard(context.TODO(), shard, true, false); err != nil {
+				spqrlog.Zero.Error().
+					Err(err).
+					Msg("failed to add shard")
+			}
+		}
+		shardList, err := qc.db.GetTxMetaStorage(ctx)
+		if err != nil {
+			spqrlog.Zero.Error().Err(err).Msg("failed to get two phase tx storage shards")
+		} else if len(shardList) == 0 && len(shards.ShardsData) > 0 {
+			shardIDs := make([]string, 0, len(shards.ShardsData))
+			for id := range shards.ShardsData {
+				shardIDs = append(shardIDs, id)
+			}
+			firstShardID := slices.Min(shardIDs)
+			s := []string{firstShardID}
+			if err := qc.db.SetTxMetaStorage(ctx, s); err != nil {
+				spqrlog.Zero.Error().Err(err).Strs("shard ids", s).Msg("failed to set two phase tx storage shards")
 			}
 		}
 		if err := qc.setUpSPQRGuard(ctx); err != nil {
@@ -901,7 +893,7 @@ func (qc *ClusteredCoordinator) CreateKeyRange(ctx context.Context, keyRange *kr
 	}
 
 	if config.CoordinatorConfig().UseSPQRGuard {
-		if err := coord.CreateKeyRangeMetaOnShard(ctx, keyRange.ShardID, keyRange.ID); err != nil {
+		if err := coord.UpdateKeyRangeMetaOnShards(ctx, coord.InsertKeyRanges(keyRange.ShardID, keyRange.ID)); err != nil {
 			return fmt.Errorf("failed to create key range metadata on shard: %w", err)
 		}
 	}
@@ -958,7 +950,7 @@ func (qc *ClusteredCoordinator) UnlockKeyRange(ctx context.Context, keyRangeID s
 // Split splits key range by req.bound
 // TODO : unit tests
 func (qc *ClusteredCoordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
-	if err := qc.SplitWithShardMeta(ctx, req, config.CoordinatorConfig().UseSPQRGuard); err != nil {
+	if err := qc.SplitWithShardMeta(ctx, req, true); err != nil {
 		return spqrerror.Wrap(err, spqrerror.SPQR_UNEXPECTED, "failed to split key range in coordinator: %w", err)
 	}
 
@@ -1101,13 +1093,10 @@ func (qc *ClusteredCoordinator) Move(ctx context.Context, req *kr.MoveKeyRange, 
 			return err
 		}
 		if config.CoordinatorConfig().UseSPQRGuard {
-			if err := coord.UpdateKeyRangeMeta(ctx,
-				[]*proto.MetaTransactionGossipCommand{
-					{DropKeyRange: &proto.DropKeyRangeGossip{Id: []string{req.KeyRangeID}}},
-				}); err != nil {
-				return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
-			}
-			if err := coord.CreateKeyRangeMetaOnShard(ctx, req.ShardID, req.KeyRangeID); err != nil {
+			if err := coord.UpdateKeyRangeMetaOnShards(ctx,
+				coord.DeleteKeyRanges("", req.KeyRangeID),
+				coord.InsertKeyRanges(req.ShardID, req.KeyRangeID),
+			); err != nil {
 				return spqrerror.Newf(spqrerror.SPQR_RECOVERABLE_TRANSFER_ERROR, "failed to update key range metadata on shard: %s", err)
 			}
 		}
@@ -1323,10 +1312,7 @@ func (qc *ClusteredCoordinator) checkKeyRangeMove(ctx context.Context, req *kr.B
 	if _, err = qc.GetKeyRange(ctx, req.DestKeyRangeID); err == nil {
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "key range \"%s\" already exists", req.DestKeyRangeID)
 	}
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
-	}
+	conns := config.ShardsDataConfig()
 	destShardConn, ok := conns.ShardsData[req.ShardID]
 	if !ok {
 		return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("destination shard of key range '%s' does not exist in shard data config", keyRange.ID))
@@ -1473,7 +1459,7 @@ func (qc *ClusteredCoordinator) checkKeyRangeMove(ctx context.Context, req *kr.B
 		}
 	}
 
-	if _, err := datatransfers.SetupFDW(ctx, destConn, keyRange.ShardID, req.ShardID, schemas, nil); err != nil {
+	if _, err := datatransfers.SetupFDW(ctx, destConn, keyRange.ShardID, req.ShardID, schemas, conns); err != nil {
 		spqrlog.Zero.Error().Str("shard-id", req.ShardID).Err(err).Msg("failed to setup move data FDW")
 		return spqrerror.Newf(spqrerror.SPQR_TRANSFER_ERROR, "failed to setup move data FDW: %v", err).Detail("setup failed on destination shard")
 	}
@@ -1654,10 +1640,7 @@ func (qc *ClusteredCoordinator) BatchMoveKeyRange(ctx context.Context, req *kr.B
 	}
 
 	// Get connection to source shard's master
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
-	}
+	conns := config.ShardsDataConfig()
 	if _, ok := conns.ShardsData[keyRange.ShardID]; !ok {
 		return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("shard of key range '%s' does not exist in shard data config", keyRange.ID))
 	}
@@ -2113,10 +2096,7 @@ func (qc *ClusteredCoordinator) executeMoveTaskGroup(ctx context.Context, taskGr
 		}
 	}
 	// Get connection to source shard's master
-	conns, err := config.LoadShardDataCfg(config.CoordinatorConfig().ShardDataCfg)
-	if err != nil {
-		return err
-	}
+	conns := config.ShardsDataConfig()
 	if _, ok := conns.ShardsData[keyRange.ShardID]; !ok {
 		return spqrerror.New(spqrerror.SPQR_METADATA_CORRUPTION, fmt.Sprintf("shard of key range '%s' does not exist in shard data config", keyRange.ID))
 	}

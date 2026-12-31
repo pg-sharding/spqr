@@ -2,6 +2,7 @@ package pool
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"net"
@@ -73,8 +74,9 @@ type AcquireHostKind int
 
 const (
 	AcquireHostKindANY = AcquireHostKind(iota)
-	AcquireHostKindRW  = AcquireHostKind(iota)
-	AcquireHostKindRO  = AcquireHostKind(iota)
+	AcquireHostKindAnyUnchecked
+	AcquireHostKindRW
+	AcquireHostKindRO
 )
 
 // StartBackgroundHealthCheck starts background health checking for failed hosts
@@ -352,8 +354,8 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 				Msg("host does not match execute host filter, skipping")
 			continue
 		}
-
-		/* XXX: Retries? */
+		/* NB: pool.ConnectionHost may return cached connections, which are not alive or otherwise bad,
+		* that's what retry loop is here for. */
 
 		var sh shard.ShardHostInstance
 		var err error
@@ -373,6 +375,11 @@ func (s *DBPool) traverseHostsMatchCB(params ConnAllocParams, key kr.ShardKey, h
 					Uint("client", params.Clid).
 					Int("retry", retry).
 					Msg("failed to get connection to host for client")
+
+				var netErr net.Error
+				if errors.As(err, &netErr) && netErr.Timeout() {
+					break
+				}
 				continue
 			}
 
@@ -448,7 +455,7 @@ func (s *DBPool) selectReadWriteShardHost(params ConnAllocParams, key kr.ShardKe
 func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts []config.Host, kind AcquireHostKind) (shard.ShardHostInstance, error) {
 	hostToReason := map[string]string{}
 	sh := s.traverseHostsMatchCB(params, key, hosts, hostToReason, func(shard shard.ShardHostInstance) bool {
-		if kind == AcquireHostKindANY {
+		if kind == AcquireHostKindAnyUnchecked {
 			s.cache.MarkMatched(params.Tsa,
 				shard.Instance().Hostname(),
 				shard.Instance().AvailabilityZone(),
@@ -458,6 +465,7 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 
 		tcr, err := s.checker.CheckTSA(shard, s.CheckTimeout)
 		good := tcr.CR.RW == (kind == AcquireHostKindRW)
+		matchesTSA := good || kind == AcquireHostKindANY
 
 		if err != nil {
 			hostToReason[shard.Instance().Hostname()] = err.Error()
@@ -482,7 +490,7 @@ func (s *DBPool) selectShardHost(params ConnAllocParams, key kr.ShardKey, hosts 
 				tcr.CR.Alive, tcr.CR.Reason)
 		}
 
-		if tcr.CR.Alive && good {
+		if tcr.CR.Alive && matchesTSA {
 			return true
 		}
 
@@ -540,7 +548,7 @@ func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (sha
 		Str("effective tsa", string(effectiveTargetSessionAttrs)).
 		Msg("acquiring new instance connection for client to shard with target session attrs")
 
-	hostOrder, err := s.BuildHostOrder(key, effectiveTargetSessionAttrs)
+	posOrder, hostOrder, err := s.BuildHostOrder(key, effectiveTargetSessionAttrs)
 	if err != nil {
 		return nil, err
 	}
@@ -565,8 +573,12 @@ func (s *DBPool) ConnectionWithTSA(params ConnAllocParams, key kr.ShardKey) (sha
 	case config.TargetSessionAttrsPS:
 		fallthrough
 	case config.TargetSessionAttrsPR:
-		if res, err := s.selectReadOnlyShardHost(effectiveParams, key, hostOrder); err != nil {
-			return s.selectReadWriteShardHost(effectiveParams, key, hostOrder)
+		if res, err := s.selectReadOnlyShardHost(effectiveParams, key, posOrder); err != nil {
+			_, anyOrder, err := s.BuildHostOrder(key, config.TargetSessionAttrsAny)
+			if err != nil {
+				return nil, err
+			}
+			return s.selectShardHost(effectiveParams, key, anyOrder, AcquireHostKindAnyUnchecked)
 		} else {
 			return res, nil
 		}
@@ -585,7 +597,7 @@ const (
 	DisablePriority     = -1
 )
 
-func (s *DBPool) BuildHostOrder(key kr.ShardKey, targetSessionAttrs tsa.TSA) ([]config.Host, error) {
+func (s *DBPool) BuildHostOrder(key kr.ShardKey, targetSessionAttrs tsa.TSA) ([]config.Host, []config.Host, error) {
 	var hostOrder []config.Host
 	var posCache []config.Host
 	var negCache []config.Host
@@ -593,7 +605,7 @@ func (s *DBPool) BuildHostOrder(key kr.ShardKey, targetSessionAttrs tsa.TSA) ([]
 
 	sh, err := s.tmgr.ShardById(key.Name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	for _, host := range sh.HostsAZ() {
@@ -655,7 +667,7 @@ func (s *DBPool) BuildHostOrder(key kr.ShardKey, targetSessionAttrs tsa.TSA) ([]
 
 	hostOrder = append(posCache, negCache...)
 	hostOrder = append(hostOrder, deadCache...)
-	return hostOrder, nil
+	return posCache, hostOrder, nil
 }
 
 // SetRule initializes the backend rule in the instance pool.

@@ -488,6 +488,13 @@ var BoolGUCs = []*BoolGUCimpl{
 		},
 	},
 	{
+		n:         SPQR_PARTIAL_DELINEARIZE_DISPATCH,
+		shortName: "allow partial dispatch de-linearize",
+		initBoot: func() bool {
+			return config.RouterConfig().Qr.ExperimentalPartialDeLinearize
+		},
+	},
+	{
 		n:         SPQR_ALLOW_AUTOPROTECT_2PC,
 		shortName: "Allow auto protect 2pc",
 		initBoot: func() bool {

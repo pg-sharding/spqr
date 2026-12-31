@@ -20,7 +20,6 @@ import (
 	"github.com/pg-sharding/spqr/pkg/models/tasks"
 	"github.com/pg-sharding/spqr/pkg/models/topology"
 	mtran "github.com/pg-sharding/spqr/pkg/models/transaction"
-	proto "github.com/pg-sharding/spqr/pkg/protos"
 	"github.com/pg-sharding/spqr/pkg/spqrlog"
 	"github.com/pg-sharding/spqr/pkg/transferworker"
 	"github.com/pg-sharding/spqr/qdb"
@@ -443,18 +442,12 @@ func (lc *Coordinator) DropKeyRangeAll(ctx context.Context) error {
 		return err
 	}
 
-	krIDs := make([]string, len(krs))
+	krIDs := make([]string, 0, len(krs))
 	for _, kr := range krs {
 		krIDs = append(krIDs, kr.KeyRangeID)
 	}
 
-	return UpdateKeyRangeMeta(ctx, []*proto.MetaTransactionGossipCommand{
-		{
-			DropKeyRange: &proto.DropKeyRangeGossip{
-				Id: krIDs,
-			},
-		},
-	})
+	return UpdateKeyRangeMetaOnShards(ctx, DeleteKeyRanges("", krIDs...))
 }
 
 // DropReferenceRelation implements meta.EntityMgr.
@@ -672,13 +665,13 @@ func (lc *Coordinator) RenameKeyRange(ctx context.Context, krID string, krIDNew 
 	if !config.CoordinatorConfig().UseSPQRGuard {
 		return lc.qdb.RenameKeyRange(ctx, krID, krIDNew)
 	}
-	if err := updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.InsertKeyRangeMeta, krIDNew); err != nil {
-		return err
-	}
 	if err := lc.qdb.RenameKeyRange(ctx, krID, krIDNew); err != nil {
 		return err
 	}
-	return updateKeyRangeMetaOnShard(ctx, keyRange.ShardID, datatransfers.DeleteKeyRangeMeta, krID)
+	return UpdateKeyRangeMetaOnShards(ctx,
+		DeleteKeyRanges(keyRange.ShardID, krID),
+		InsertKeyRanges(keyRange.ShardID, krIDNew),
+	)
 }
 
 // RetryMoveTaskGroup implements meta.EntityMgr.
@@ -1474,8 +1467,8 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 	return lc.SplitWithShardMeta(ctx, req, false)
 }
 
-// SplitWithShardMeta splits a key range. With updateShard set, it adds the new key range
-// to the metadata table on the shard before the split is committed to QDB.
+// SplitWithShardMeta splits a key range. With updateShard set and use_spqrguard on, it adds
+// the new key range to the metadata table on the shard before the split is committed to QDB.
 func (lc *Coordinator) SplitWithShardMeta(ctx context.Context, req *kr.SplitKeyRange, updateShard bool) error {
 	spqrlog.Zero.Debug().
 		Str("krid", req.KeyRangeID).
@@ -1511,7 +1504,7 @@ func (lc *Coordinator) SplitWithShardMeta(ctx context.Context, req *kr.SplitKeyR
 		if kr.CmpRangesEqual(cmpRange.LowerBound, reqRange.LowerBound, ds.ColTypes) {
 			// already split, only make sure that the shard knows the key range
 			if updateShard {
-				return CreateKeyRangeMetaOnShard(ctx, kRange.ShardID, req.KeyRangeID)
+				return UpdateKeyRangeMetaOnShards(ctx, InsertKeyRanges(kRange.ShardID, req.KeyRangeID))
 			}
 			return nil
 		}
@@ -1582,7 +1575,7 @@ func (lc *Coordinator) SplitWithShardMeta(ctx context.Context, req *kr.SplitKeyR
 	}
 
 	if updateShard {
-		if err := CreateKeyRangeMetaOnShard(ctx, krOld.ShardID, req.KeyRangeID); err != nil {
+		if err := UpdateKeyRangeMetaOnShards(ctx, InsertKeyRanges(krOld.ShardID, req.KeyRangeID)); err != nil {
 			return err
 		}
 	}

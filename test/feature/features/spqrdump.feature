@@ -63,9 +63,11 @@ Feature: spqr-dump test
     When I run SQL on host "coordinator"
     """
     CREATE DISTRIBUTION ds1 COLUMN TYPES integer hash;
+    CREATE DISTRIBUTION ds2 COLUMN TYPES uuid hash;
     CREATE KEY RANGE krid2 FROM 11 ROUTE TO sh2 FOR DISTRIBUTION ds1;
     CREATE KEY RANGE krid1 FROM 0 ROUTE TO sh1 FOR DISTRIBUTION ds1;
     ALTER DISTRIBUTION ds1 ATTACH RELATION test DISTRIBUTION KEY id HASH FUNCTION murmur;
+    CREATE RELATION test_uuid (id HASH MURMUR) FOR DISTRIBUTION ds2;
     """
     Then command return code should be "0"
 
@@ -76,8 +78,10 @@ Feature: spqr-dump test
     Then command return code should be "0"
     And command output should match regexp
     """
-    CREATE DISTRIBUTION ds1 COLUMN TYPES uinteger;
+    CREATE DISTRIBUTION ds1 COLUMN TYPES integer hash;
     ALTER DISTRIBUTION ds1 ATTACH RELATION test DISTRIBUTION KEY id HASH FUNCTION murmur;
+    CREATE DISTRIBUTION ds2 COLUMN TYPES uuid hash;
+    ALTER DISTRIBUTION ds2 ATTACH RELATION test_uuid DISTRIBUTION KEY id HASH FUNCTION murmur;
     CREATE KEY RANGE krid2 FROM 11 ROUTE TO sh2 FOR DISTRIBUTION ds1;
     CREATE KEY RANGE krid1 FROM 0 ROUTE TO sh1 FOR DISTRIBUTION ds1;
     """

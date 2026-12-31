@@ -281,17 +281,17 @@ func (mr *MockRuleRouterMockRecorder) ReleaseConnection() *gomock.Call {
 }
 
 // Reload mocks base method.
-func (m *MockRuleRouter) Reload(configPath string) error {
+func (m *MockRuleRouter) Reload() error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Reload", configPath)
+	ret := m.ctrl.Call(m, "Reload")
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // Reload indicates an expected call of Reload.
-func (mr *MockRuleRouterMockRecorder) Reload(configPath any) *gomock.Call {
+func (mr *MockRuleRouterMockRecorder) Reload() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Reload", reflect.TypeOf((*MockRuleRouter)(nil).Reload), configPath)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Reload", reflect.TypeOf((*MockRuleRouter)(nil).Reload))
 }
 
 // ReportError mocks base method.

@@ -8,6 +8,18 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestLoadShardDataCfgRejectsNull(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shard_data.yaml")
+	for input, field := range map[string]string{
+		"shards: null":         "shards",
+		"shards:\n  sh1: null": "sh1",
+	} {
+		assert.NoError(t, os.WriteFile(path, []byte(input), 0600))
+		_, err := LoadShardDataConfig(path)
+		assert.ErrorContains(t, err, field)
+	}
+}
+
 func TestCompareConfigs(t *testing.T) {
 	cases := []struct {
 		cfg1          any
