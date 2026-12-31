@@ -42,9 +42,8 @@ func (cir *CachedIDRange) nextVal() (int64, bool) {
 }
 
 type IdentityRouterCacheImpl struct {
-	cachedIdentities map[string]*CachedIDRange
+	cachedIdentities sync.Map
 	defaultRangeSize uint64
-	mu               sync.Mutex
 	mngr             *sequences.SequenceMgr
 }
 
@@ -54,21 +53,17 @@ func NewIdentityRouterCache(defaultRangeSize uint64, mgr *sequences.SequenceMgr)
 		rngSize = defaultRangeSize
 	}
 
-	return &IdentityRouterCacheImpl{defaultRangeSize: rngSize,
-		cachedIdentities: make(map[string]*CachedIDRange, 0),
-		mu:               sync.Mutex{},
-		mngr:             mgr,
-	}
+	return &IdentityRouterCacheImpl{defaultRangeSize: rngSize, mngr: mgr}
 }
 
 func (irc *IdentityRouterCacheImpl) getRangeForSeq(sequenceName string) *CachedIDRange {
-	irc.mu.Lock()
-	defer irc.mu.Unlock()
-	if _, ok := irc.cachedIdentities[sequenceName]; !ok {
-		newRng := NewCachedIDRange()
-		irc.cachedIdentities[sequenceName] = &newRng
+	if rng, ok := irc.cachedIdentities.Load(sequenceName); ok {
+		return rng.(*CachedIDRange)
 	}
-	return irc.cachedIdentities[sequenceName]
+
+	newRng := NewCachedIDRange()
+	rng, _ := irc.cachedIdentities.LoadOrStore(sequenceName, &newRng)
+	return rng.(*CachedIDRange)
 }
 
 func (irc *IdentityRouterCacheImpl) NextVal(ctx context.Context, sequenceName string) (int64, error) {
