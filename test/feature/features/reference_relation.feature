@@ -278,6 +278,42 @@ Feature: Reference relation test
     ]
     """
   
+    When I run SQL on host "shard1"
+    """
+    CREATE SCHEMA nsp1;
+    CREATE TABLE nsp1.rr(id int);
+    INSERT INTO nsp1.rr VALUES (42);
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "shard2"
+    """
+    CREATE SCHEMA nsp1;
+    CREATE TABLE nsp1.rr(id int);
+    """
+    Then command return code should be "0"
+
+    When I run SQL on host "coordinator"
+    """
+    CREATE REFERENCE TABLE nsp1.rr ON sh1;
+    SYNC REFERENCE TABLE nsp1.rr ON sh2;
+    """
+    Then command return code should be "0"
+    And SQL result should match json_exactly
+    """
+    [{"relation": "nsp1.rr", "shard": "sh2"}]
+    """
+
+    When I run SQL on host "shard2"
+    """
+    SELECT id FROM nsp1.rr;
+    """
+    Then command return code should be "0"
+    And SQL result should match json_exactly
+    """
+    [{"id": 42}]
+    """
+
     When I run SQL on host "coordinator"
     """
     ALTER REFERENCE TABLE t STORAGE TO (sh1, sh2, sh3);

@@ -371,7 +371,7 @@ type Invalidate struct {
 
 type SyncReferenceTables struct {
 	ShardID          string
-	RelationSelector string
+	RelationSelector *rfqn.RelationFQN
 }
 
 type AlterReferenceTableStorage struct {

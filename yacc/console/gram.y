@@ -2356,9 +2356,8 @@ sync_reference_tables_stmt:
 	{
 		$$ = &SyncReferenceTables {
 			ShardID: $5,
-			RelationSelector: "*",
 		}
-	} | SYNC REFERENCE table_or_relation any_id ON any_id
+	} | SYNC REFERENCE table_or_relation qualified_name ON any_id
 	{
 		$$ = &SyncReferenceTables {
 			ShardID: $6,

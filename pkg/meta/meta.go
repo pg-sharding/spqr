@@ -1554,13 +1554,10 @@ func ProcMetadataCommand(ctx context.Context,
 
 		return tts, nil
 	case *spqrparser.SyncReferenceTables:
-		/* TODO: fix RelationSelector logic */
-		if stmt.RelationSelector == "*" {
+		if stmt.RelationSelector == nil {
 			return nil, fmt.Errorf("SYNC REFERENCE TABLES/RELATIONS currently unsupported")
 		}
-		if err := mgr.SyncReferenceRelations(ctx, []*rfqn.RelationFQN{
-			{RelationName: stmt.RelationSelector},
-		}, stmt.ShardID); err != nil {
+		if err := mgr.SyncReferenceRelations(ctx, []*rfqn.RelationFQN{stmt.RelationSelector}, stmt.ShardID); err != nil {
 			return nil, err
 		}
 
