@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -1272,7 +1273,7 @@ func (lc *Coordinator) LockKeyRangeOps(ctx context.Context, keyRangeID string) (
 	}
 	ds, err := lc.qdb.GetDistribution(ctx, keyRangeDB.DistributionId)
 	if err != nil {
-		_ = lc.UnlockKeyRangeOps(ctx, keyRangeID)
+		_ = lc.releaseKeyRangeOps(ctx, keyRangeID)
 		return nil, err
 	}
 
@@ -1311,6 +1312,17 @@ func (lc *Coordinator) UnlockKeyRangeOps(ctx context.Context, keyRangeID string)
 		func(ctx context.Context) error {
 			return lc.qdb.UnlockKeyRangeOps(ctx, keyRangeID)
 		})
+}
+
+// releaseKeyRangeOps unlocks even if the caller is gone, but then doesn't wait forever.
+// Without etcd the lock expires with its lease.
+func (lc *Coordinator) releaseKeyRangeOps(ctx context.Context, keyRangeID string) error {
+	unlockCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	defer context.AfterFunc(ctx, func() {
+		time.AfterFunc(2*qdb.KeyRangeOpLockLeaseTTL*time.Second, cancel)
+	})()
+	return lc.UnlockKeyRangeOps(unlockCtx, keyRangeID)
 }
 
 // TODO : unit tests
@@ -1452,6 +1464,12 @@ func (lc *Coordinator) Unite(ctx context.Context, uniteKeyRange *kr.UniteKeyRang
 // Returns:
 // - error: an error if the split operation encounters any issues.
 func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
+	return lc.SplitWithShardMeta(ctx, req, false)
+}
+
+// SplitWithShardMeta splits a key range. With updateShard set and use_spqrguard on, it adds
+// the new key range to the metadata table on the shard before the split is committed to QDB.
+func (lc *Coordinator) SplitWithShardMeta(ctx context.Context, req *kr.SplitKeyRange, updateShard bool) error {
 	spqrlog.Zero.Debug().
 		Str("krid", req.KeyRangeID).
 		Interface("bound", req.Bound).
@@ -1484,7 +1502,10 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 			}
 		}
 		if kr.CmpRangesEqual(cmpRange.LowerBound, reqRange.LowerBound, ds.ColTypes) {
-			// already split, so no-op
+			// already split, only make sure that the shard knows the key range
+			if updateShard {
+				return UpdateKeyRangeMetaOnShards(ctx, InsertKeyRanges(kRange.ShardID, req.KeyRangeID))
+			}
 			return nil
 		}
 		return spqrerror.Newf(spqrerror.SPQR_KEYRANGE_ERROR, "key range %v already present in qdb", req.KeyRangeID)
@@ -1497,7 +1518,7 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		return err
 	}
 	defer func() {
-		if err := lc.UnlockKeyRangeOps(ctx, req.SourceID); err != nil {
+		if err := lc.releaseKeyRangeOps(ctx, req.SourceID); err != nil {
 			spqrlog.Zero.Error().Err(err).Msg("failed to unlock key range in Split")
 		}
 	}()
@@ -1553,6 +1574,12 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		return err
 	}
 
+	if updateShard {
+		if err := UpdateKeyRangeMetaOnShards(ctx, InsertKeyRanges(krOld.ShardID, req.KeyRangeID)); err != nil {
+			return err
+		}
+	}
+
 	if req.SplitLeft {
 		krTemp.ID = req.SourceID
 		krOld.ID = req.KeyRangeID
@@ -1573,7 +1600,7 @@ func (lc *Coordinator) Split(ctx context.Context, req *kr.SplitKeyRange) error {
 		krTemp.ID = req.KeyRangeID
 		err = lc.CreateKeyRange(ctx, krTemp)
 		if err != nil {
-			return fmt.Errorf("could not create new key range in right key range split: %s", err)
+			return spqrerror.Wrap(err, spqrerror.SPQR_UNEXPECTED, "could not create new key range in right key range split: %w", err)
 		}
 	}
 	return nil
