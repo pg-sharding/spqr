@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - master  # Build on every push to master
+  release:
+    types: [published]
   workflow_dispatch:
 
 env:
@@ -11,7 +13,11 @@ env:
   IMAGE_NAME: pgsharding/spqr-router
 
 jobs:
-  build-and-push-nightly:
+  build-and-push:
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    concurrency:
+      group: spqr-image-${{ github.event_name == 'release' && 'release' || github.run_id }}
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,30 +45,38 @@ jobs:
         id: meta
         run: |
           GIT_REVISION=$(git rev-parse --short HEAD)
-          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "0.0.0")
-          COMMIT_COUNT=$(git rev-list --count HEAD)
-          SPQR_VERSION="${LAST_TAG#v}-${COMMIT_COUNT}-${GIT_REVISION}"
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            SPQR_VERSION="$GITHUB_REF_NAME"
+            TAGS="$IMAGE_NAME:$SPQR_VERSION"
+          else
+            LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "0.0.0")
+            COMMIT_COUNT=$(git rev-list --count HEAD)
+            SPQR_VERSION="${LAST_TAG#v}-${COMMIT_COUNT}-${GIT_REVISION}"
+            TAGS="$IMAGE_NAME:nightly,$IMAGE_NAME:nightly-$SPQR_VERSION"
+          fi
           BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
-          echo "git_revision=${GIT_REVISION}" >> $GITHUB_OUTPUT
-          echo "commit_count=${COMMIT_COUNT}" >> $GITHUB_OUTPUT
-          echo "spqr_version=${SPQR_VERSION}" >> $GITHUB_OUTPUT
-          echo "build_date=${BUILD_DATE}" >> $GITHUB_OUTPUT
+          {
+            echo "tags=${TAGS}"
+            echo "git_revision=${GIT_REVISION}"
+            echo "spqr_version=${SPQR_VERSION}"
+            echo "build_date=${BUILD_DATE}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           push: true
-          tags: |
-            ${{ env.IMAGE_NAME }}:nightly
-            ${{ env.IMAGE_NAME }}:nightly-${{ steps.meta.outputs.spqr_version }}
+          tags: ${{ steps.meta.outputs.tags }}
           build-args: |
             GIT_REVISION=${{ steps.meta.outputs.git_revision }}
             SPQR_VERSION=${{ steps.meta.outputs.spqr_version }}
           labels: |
             org.opencontainers.image.title=SPQR Router
-            org.opencontainers.image.description=Stateless Postgres Query Router - Nightly Build
+            org.opencontainers.image.description=Stateless Postgres Query Router
             org.opencontainers.image.url=https://github.com/pg-sharding/spqr
             org.opencontainers.image.source=https://github.com/pg-sharding/spqr
             org.opencontainers.image.version=${{ steps.meta.outputs.spqr_version }}
@@ -72,7 +86,19 @@ jobs:
           cache-to: type=gha,mode=max
           platforms: linux/amd64,linux/arm64
 
+      - name: Update stable and latest for the latest release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          LATEST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$LATEST" == "$GITHUB_REF_NAME" ]]; then
+            docker buildx imagetools create -t "$IMAGE_NAME:stable" -t "$IMAGE_NAME:latest" "$IMAGE_NAME@$DIGEST"
+          fi
+
       - name: Update Docker Hub description
+        if: github.event_name != 'release'
         uses: peter-evans/dockerhub-description@v5
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}

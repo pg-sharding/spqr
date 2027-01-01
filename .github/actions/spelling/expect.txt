@@ -25,7 +25,7 @@ attrelid
 authed
 Autoattach
 autoprotect
-Backticks
+backticks
 basebackup
 bcad
 bcc
@@ -71,6 +71,7 @@ colname
 colocation
 colref
 coltypes
+commitish
 compositeds
 confrelid
 connectiterator
@@ -234,6 +235,7 @@ idxs
 IExecute
 ijojooji
 IKill
+imagetools
 indisprimary
 indisunique
 indkey
