@@ -1,6 +1,7 @@
 package kr_test
 
 import (
+	"encoding/binary"
 	"testing"
 
 	"github.com/pg-sharding/spqr/pkg/models/distributions"
@@ -437,4 +438,148 @@ func TestCmpRangesLess_PanicOnTypeMismatch(t *testing.T) {
 	types := []string{qdb.ColumnTypeUinteger}
 
 	kr.CmpRangesLess(bound, key, types)
+}
+
+func TestKeyRangeFromDB(t *testing.T) {
+	tests := []struct {
+		name     string
+		krdb     *qdb.KeyRange
+		colTypes []string
+		want     *kr.KeyRange
+		wantErr  bool
+	}{
+		{
+			name: "integer column and metadata fields",
+			krdb: &qdb.KeyRange{
+				ShardID:        "sh1",
+				KeyRangeID:     "kr1",
+				DistributionId: "ds1",
+				Locked:         true,
+				Version:        3,
+				LowerBound:     [][]byte{binary.AppendVarint(nil, -42)},
+			},
+			colTypes: []string{qdb.ColumnTypeInteger},
+			want: &kr.KeyRange{
+				ShardID:      "sh1",
+				ID:           "kr1",
+				Distribution: "ds1",
+				IsLocked:     true,
+				Version:      3,
+				ColumnTypes:  []string{qdb.ColumnTypeInteger},
+				LowerBound:   kr.KeyRangeBound{int64(-42)},
+			},
+		},
+		{
+			name: "uinteger column",
+			krdb: &qdb.KeyRange{
+				ShardID:        "sh2",
+				KeyRangeID:     "kr2",
+				DistributionId: "ds2",
+				LowerBound:     [][]byte{binary.AppendUvarint(nil, 100500)},
+			},
+			colTypes: []string{qdb.ColumnTypeUinteger},
+			want: &kr.KeyRange{
+				ShardID:      "sh2",
+				ID:           "kr2",
+				Distribution: "ds2",
+				ColumnTypes:  []string{qdb.ColumnTypeUinteger},
+				LowerBound:   kr.KeyRangeBound{uint64(100500)},
+			},
+		},
+		{
+			name: "hashed columns (varchar hashed and uuid hashed)",
+			krdb: &qdb.KeyRange{
+				KeyRangeID: "kr3",
+				LowerBound: [][]byte{
+					binary.AppendUvarint(nil, 777),
+					binary.AppendUvarint(nil, 888),
+				},
+			},
+			colTypes: []string{qdb.ColumnTypeVarcharHashed, qdb.ColumnTypeUUIDHashed},
+			want: &kr.KeyRange{
+				ID:          "kr3",
+				ColumnTypes: []string{qdb.ColumnTypeVarcharHashed, qdb.ColumnTypeUUIDHashed},
+				LowerBound:  kr.KeyRangeBound{uint64(777), uint64(888)},
+			},
+		},
+		{
+			name: "varchar and deprecated varchar columns",
+			krdb: &qdb.KeyRange{
+				KeyRangeID: "kr4",
+				LowerBound: [][]byte{[]byte("alpha"), []byte("beta")},
+			},
+			colTypes: []string{qdb.ColumnTypeVarchar, qdb.ColumnTypeVarcharDeprecated},
+			want: &kr.KeyRange{
+				ID:          "kr4",
+				ColumnTypes: []string{qdb.ColumnTypeVarchar, qdb.ColumnTypeVarcharDeprecated},
+				LowerBound:  kr.KeyRangeBound{"alpha", "beta"},
+			},
+		},
+		{
+			name: "uuid column canonicalizes input",
+			krdb: &qdb.KeyRange{
+				KeyRangeID: "kr5",
+				LowerBound: [][]byte{[]byte("018F4B8E-37F0-7CC4-B5F2-0F62D09CA662")},
+			},
+			colTypes: []string{qdb.ColumnTypeUUID},
+			want: &kr.KeyRange{
+				ID:          "kr5",
+				ColumnTypes: []string{qdb.ColumnTypeUUID},
+				LowerBound:  kr.KeyRangeBound{"018f4b8e-37f0-7cc4-b5f2-0f62d09ca662"},
+			},
+		},
+		{
+			name: "composite key with integer and varchar",
+			krdb: &qdb.KeyRange{
+				KeyRangeID: "kr6",
+				LowerBound: [][]byte{
+					binary.AppendVarint(nil, 10),
+					[]byte("shard-key"),
+				},
+			},
+			colTypes: []string{qdb.ColumnTypeInteger, qdb.ColumnTypeVarchar},
+			want: &kr.KeyRange{
+				ID:          "kr6",
+				ColumnTypes: []string{qdb.ColumnTypeInteger, qdb.ColumnTypeVarchar},
+				LowerBound:  kr.KeyRangeBound{int64(10), "shard-key"},
+			},
+		},
+		{
+			name: "empty column types",
+			krdb: &qdb.KeyRange{
+				KeyRangeID: "kr7",
+				LowerBound: [][]byte{},
+			},
+			colTypes: []string{},
+			want: &kr.KeyRange{
+				ID:          "kr7",
+				ColumnTypes: []string{},
+				LowerBound:  kr.KeyRangeBound{},
+			},
+		},
+		{
+			name: "invalid uuid returns error",
+			krdb: &qdb.KeyRange{
+				KeyRangeID: "kr-invalid",
+				LowerBound: [][]byte{[]byte("not-a-valid-uuid")},
+			},
+			colTypes: []string{qdb.ColumnTypeUUID},
+			want:     nil,
+			wantErr:  true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := kr.KeyRangeFromDB(tt.krdb, tt.colTypes)
+			if tt.wantErr {
+				assert.Error(t, err)
+				assert.Nil(t, got)
+				return
+			}
+
+			assert.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
