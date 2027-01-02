@@ -4431,6 +4431,82 @@ func TestExtendedErrorRollbackAfterSync(t *testing.T) {
 	protoTestRunner(t, frontend, tt)
 }
 
+/*
+ * The unnamed statement parsed before the transaction went bad must not
+ * swallow the ROLLBACK issued over the extended protocol in the failed
+ * transaction: PostgreSQL accepts Parse for transaction-exit statements
+ * while aborted (25P02 is only for the rest), so the backend unnamed
+ * statement is replaced, and the following unnamed Bind must execute the
+ * new statement, not the stale cached one.
+ */
+func TestExtendedErrorRollbackAfterSyncUnnamedCached(t *testing.T) {
+	frontend, conn, err := bootstrapConnection(t)
+	assert.NoError(t, err, "startup failed")
+
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	tt := []MessageGroup{
+		{
+			CheckCodeOnly: true,
+			Request: []pgproto3.FrontendMessage{
+				&pgproto3.Query{
+					String: "BEGIN",
+				},
+				&pgproto3.Parse{
+					// cache the unnamed statement before the error
+					Query:         "SELECT 1 / $1 /* __spqr__execute_on: sh1 */",
+					ParameterOIDs: []uint32{23},
+				},
+				&pgproto3.Sync{},
+				// Division by zero: 22012, tx failed.
+				&pgproto3.Bind{
+					Parameters: [][]byte{[]byte("0")},
+				},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+				&pgproto3.Parse{
+					Query: "ROLLBACK",
+				},
+				&pgproto3.Bind{},
+				&pgproto3.Execute{},
+				&pgproto3.Sync{},
+			},
+			Response: []pgproto3.BackendMessage{
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("BEGIN"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.ParseComplete{},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXACT),
+				},
+				&pgproto3.BindComplete{},
+				&pgproto3.ErrorResponse{
+					Severity: "ERROR",
+					Code:     "22012",
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXERR),
+				},
+				&pgproto3.ParseComplete{},
+				&pgproto3.BindComplete{},
+				&pgproto3.CommandComplete{
+					CommandTag: []byte("ROLLBACK"),
+				},
+				&pgproto3.ReadyForQuery{
+					TxStatus: byte(txstatus.TXIDLE),
+				},
+			},
+		},
+	}
+
+	protoTestRunner(t, frontend, tt)
+}
+
 func TestExtendedErrorWithFlush(t *testing.T) {
 
 	frontend, conn, err := bootstrapConnection(t)
